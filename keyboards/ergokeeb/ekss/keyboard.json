@@ -28,7 +28,7 @@
     },
     "matrix_pins": {
             "cols": ["GP29","GP28","GP27","GP26","GP22","GP20","GP23"],
-            "rows": ["GP5" ,"GP4", "GP3", "GP2"]          
+            "rows": ["GP2" ,"GP3", "GP4", "GP5"]          
     },
     "bootmagic": {
         "enabled": true,
@@ -42,7 +42,7 @@
         "matrix_pins": {
             "right": {
                 "cols": ["GP29","GP28","GP27","GP26","GP22","GP20","GP23"],
-                "rows": ["GP5" ,"GP4", "GP3", "GP2"]      
+                "rows": ["GP2" ,"GP3", "GP4", "GP5"]      
             }
         },
         "serial": {
