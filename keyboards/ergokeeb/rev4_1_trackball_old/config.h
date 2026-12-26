@@ -16,18 +16,24 @@
 #define PICO_XOSC_STARTUP_DELAY_MULTIPLIER 64
 
 /* trackball settings*/
-#define POINTING_DEVICE_RIGHT //POINTING_DEVICE_COMBINED
+#define POINTING_DEVICE_COMBINED
 #define SPLIT_POINTING_ENABLE
 
 #define SPI_SCK_PIN   GP6
 #define SPI_MOSI_PIN  GP7
-#define SPI_MISO_PIN  GP4
-#define SPI_CS_PIN    GP5     
+#define SPI_MISO_PIN  GP4   
 
 #define SPI_DRIVER      SPID0
 #define SPI_DIVISOR     1    // SPI Clock Divisor
 #define SPI_MODE        3
 
 #define PMW33XX_CS_PIN      GP5    
-#define PMW3389_CPI         16000  // Sets default tracking speed (CPI range: 50-16000 
 #define POINTING_DEVICE_INVERT_Y
+
+
+#define PMW3389_CPI         1000  // Sets default tracking speed 
+#define POINTING_DEVICE_INVERT_Y
+#define POINTING_DEVICE_ROTATION_270
+#define POINTING_DEVICE_ROTATION_LEFT_90
+
+#define AUTO_MOUSE_DEFAULT_LAYER 4

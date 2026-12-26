@@ -1,0 +1,1053 @@
+// ErgoKeeb Firmware Studio v2 - Core Frontend Controller
+
+const BUILTIN_FEATURES = [
+  { key: 'vial', title: 'Vial Live Configurator', desc: 'Real-time keymap, macro, tap-dance, and custom keycode editing in Vial.' },
+  { key: 'via', title: 'VIA Protocol Support', desc: 'Core dynamic keymap EEPROM protocol required by Vial.' },
+  { key: 'vialRgb', title: 'VialRGB Lighting Control', desc: 'Configure RGB Matrix effects & brightness directly inside Vial.' },
+  { key: 'rgbMatrix', title: 'RGB Matrix (WS2812)', desc: 'Per-key addressable RGB animations (23 LEDs per half).' },
+  { key: 'oled', title: 'OLED Display Support', desc: 'I2C OLED layer/keylog status & ErgoKeeb logo rendering.' },
+  { key: 'combo', title: 'Vial Combos', desc: 'Press multiple keys simultaneously to emit custom outputs.' },
+  { key: 'tapDance', title: 'Vial Tap Dance', desc: 'Different actions on tap, hold, double-tap, and tap-hold.' },
+  { key: 'keyOverride', title: 'Key Overrides', desc: 'Customize shifted or modified key behavior in Vial.' },
+  { key: 'capsWord', title: 'Caps Word', desc: 'Automatically capitalizes a single identifier/word until space.' },
+  { key: 'mousekey', title: 'Mouse Keys', desc: 'Keyboard mouse clicks (BTN1-BTN5) and wheel keys on mouse layer.' },
+  { key: 'nkro', title: 'N-Key Rollover (NKRO)', desc: 'Full simultaneous multi-key rollover over USB.' },
+  { key: 'bootmagic', title: 'Bootmagic Reset', desc: 'Hold corner key while plugging in to enter bootloader.' },
+  { key: 'extrakey', title: 'Media & System Keys', desc: 'Volume, mute, playback, and system power controls.' },
+  { key: 'console', title: 'HID Debug Console', desc: 'Enable QMK Toolbox / hid_listen print debugging.' },
+];
+
+const TAB_META = {
+  trackball: { title: 'Trackball & Scroll', subtitle: 'Configure left scroll trackball, right cursor trackball, and auto-mouse behavior.' },
+  pins: { title: 'RP2040 MCU Pinout', subtitle: 'Assign peripheral & matrix GPIO pins with live conflict detection.' },
+  display: { title: 'Display Content Manager', subtitle: 'Configure OLED or TFT LVGL screen text, widgets, layer labels, and orientation.' },
+  layout: { title: 'Keyboard Layout & Keymap Editor', subtitle: 'Visually edit layers, QMK/Vial keycodes, macros, and physical switch geometry.' },
+  features: { title: 'Features & Custom Modules', subtitle: 'Toggle built-in QMK/Vial features and add, edit, or manage custom firmware modules.' },
+  board: { title: 'Board Identity & Presets', subtitle: 'Manage USB VID/PID, split handedness, Vial unlock combo, and customer build presets.' },
+  build: { title: 'Build & Test Firmware', subtitle: 'Compile RP2040 Vial .uf2 firmware via QMK MSYS and run C unit tests.' },
+  flash: { title: 'Flash RP2040 Firmware', subtitle: 'Detect RPI-RP2 bootloader drives and flash left & right halves safely.' },
+  tester: { title: 'Typing & Hardware QC Test', subtitle: 'Test typing WPM/layers, verify every switch, and test live left-scroll & right-cursor trackballs.' },
+  backup: { title: 'GitHub Backup & Restore', subtitle: 'Commit and push ErgoKeeb firmware, Studio configs, snapshot tags, and .uf2 releases to GitHub.' },
+};
+
+const Studio = {
+  keyboard: 'ergokeeb/rev4_1_trackball_dual',
+  keymap: 'default',
+  boards: [],
+  activeBoardInfo: null,
+  settings: null,
+  previews: {},
+  activePreviewFile: 'ergokeeb_generated_config.h',
+  dirty: false,
+  buildRunning: false,
+  artifacts: [],
+  selectedArtifact: null,
+  drives: [],
+  selectedDrive: null,
+  driveTimer: null,
+  activeTab: 'trackball',
+  simLayer: 0,
+  sim: { dragging: false, lastX: 0, lastY: 0, accumX: 0, accumY: 0, totalH: 0, totalV: 0 },
+  hooks: {},
+};
+window.Studio = Studio;
+
+const $ = (id) => document.getElementById(id);
+window.$ = $;
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+window.escapeHtml = escapeHtml;
+
+function showToast(message, type = 'info') {
+  const container = $('toastContainer');
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = message;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transition = 'opacity 0.25s ease';
+    setTimeout(() => el.remove(), 260);
+  }, 3500);
+}
+window.showToast = showToast;
+
+function setDirty(isDirty) {
+  Studio.dirty = isDirty;
+  $('unsavedBanner').classList.toggle('hidden', !isDirty);
+}
+window.setDirty = setDirty;
+
+async function api(url, options = {}) {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+window.api = api;
+
+function switchTab(tabId) {
+  Studio.activeTab = tabId;
+  document.querySelectorAll('.nav-item').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === tabId);
+  });
+  document.querySelectorAll('.tab-panel').forEach((panel) => {
+    panel.classList.toggle('active', panel.id === `tab-${tabId}`);
+  });
+  const meta = TAB_META[tabId];
+  if (meta) {
+    $('pageTitle').textContent = meta.title;
+    $('pageSubtitle').textContent = meta.subtitle;
+  }
+  if (tabId === 'build') refreshPreviewFromServer();
+  if (tabId === 'flash') { loadArtifacts(); scanDrives(); }
+  if (tabId === 'pins' && Studio.hooks.loadPins) Studio.hooks.loadPins();
+  if (tabId === 'display' && Studio.hooks.loadDisplay) Studio.hooks.loadDisplay();
+  if (tabId === 'layout' && Studio.hooks.loadLayout) Studio.hooks.loadLayout();
+  if (tabId === 'tester' && Studio.hooks.onOpenTester) Studio.hooks.onOpenTester();
+  if (tabId === 'backup' && Studio.hooks.loadBackup) Studio.hooks.loadBackup();
+}
+window.switchTab = switchTab;
+
+// Multi-board selector & badges
+function renderBoardSelectors() {
+  const boardSel = $('boardSelect');
+  boardSel.innerHTML = '';
+  for (const b of Studio.boards) {
+    const opt = document.createElement('option');
+    opt.value = b.keyboard;
+    const tag = b.pointingType === 'dual_trackball' ? ' [Dual TB]' : b.displayType === 'tft_lvgl' ? ' [TFT]' : '';
+    opt.textContent = `${b.slug}${tag}`;
+    if (b.keyboard === Studio.keyboard) opt.selected = true;
+    boardSel.appendChild(opt);
+  }
+
+  Studio.activeBoardInfo = Studio.boards.find((b) => b.keyboard === Studio.keyboard) || Studio.boards[0];
+  const kmSel = $('keymapSelect');
+  kmSel.innerHTML = '';
+  const keymaps = Studio.activeBoardInfo?.keymaps || ['default'];
+  if (!keymaps.includes(Studio.keymap)) Studio.keymap = Studio.activeBoardInfo?.defaultKeymap || keymaps[0] || 'default';
+  for (const km of keymaps) {
+    const opt = document.createElement('option');
+    opt.value = km;
+    opt.textContent = `km: ${km}`;
+    if (km === Studio.keymap) opt.selected = true;
+    kmSel.appendChild(opt);
+  }
+
+  // Badges
+  const badges = $('targetMetaBadges');
+  badges.innerHTML = '';
+  if (Studio.activeBoardInfo) {
+    const b = Studio.activeBoardInfo;
+    badges.innerHTML = `
+      <span class="pill pill-cyan">${b.matrixType.toUpperCase()}</span>
+      <span class="pill pill-violet">${b.pointingType.replace(/_/g, ' ')}</span>
+      <span class="pill pill-amber">${b.displayType.toUpperCase()}</span>
+    `;
+    $('displayTypeBadge').textContent = b.displayType === 'tft_lvgl' ? 'TFT' : b.displayType === 'oled' ? 'OLED' : 'NONE';
+  }
+
+  const cmdEl = $('buildCmdPreview');
+  if (cmdEl) {
+    cmdEl.innerHTML = `Runs <code>qmk compile -j 0 -kb ${escapeHtml(Studio.keyboard)} -km ${escapeHtml(Studio.keymap)}</code> via QMK MSYS.`;
+  }
+}
+
+async function selectBoardAndKeymap(keyboard, keymap) {
+  Studio.keyboard = keyboard;
+  if (keymap) Studio.keymap = keymap;
+  renderBoardSelectors();
+
+  try {
+    const res = await api(
+      `/api/settings?keyboard=${encodeURIComponent(Studio.keyboard)}&keymap=${encodeURIComponent(Studio.keymap)}`
+    );
+    Studio.keyboard = res.keyboard;
+    Studio.keymap = res.keymap;
+    Studio.settings = res.settings;
+    Studio.previews = res.previews;
+    setDirty(false);
+    renderBoardSelectors();
+    renderAll();
+
+    // Refresh sub-modules in background so badges and active tab stay fresh
+    loadArtifacts();
+    if (Studio.hooks.loadPins) Studio.hooks.loadPins(true);
+    if (Studio.hooks.loadDisplay) Studio.hooks.loadDisplay(true);
+    if (Studio.hooks.loadLayout) Studio.hooks.loadLayout(true);
+    if (Studio.hooks.loadBackup) Studio.hooks.loadBackup(true);
+  } catch (err) {
+    showToast(`Failed loading ${keyboard}: ${err.message}`, 'error');
+  }
+}
+
+// Clone Keyboard Modal
+function openCloneModal() {
+  const srcSel = $('cloneSourceSelect');
+  srcSel.innerHTML = '';
+  for (const b of Studio.boards) {
+    const opt = document.createElement('option');
+    opt.value = b.keyboard;
+    opt.textContent = `${b.keyboard} (${b.displayName})`;
+    if (b.keyboard === Studio.keyboard) opt.selected = true;
+    srcSel.appendChild(opt);
+  }
+  const baseSlug = Studio.keyboard.replace(/^ergokeeb\//, '').replace(/\//g, '_');
+  $('cloneNewSlug').value = `${baseSlug}_v2`;
+  $('cloneKeyboardName').value = `${Studio.settings?.metadata?.keyboardName || 'EKBoard'} v2`;
+  $('cloneManufacturer').value = Studio.settings?.metadata?.manufacturer || 'ergokeeb';
+  $('cloneVid').value = Studio.settings?.metadata?.vid || '0x4653';
+  // Suggest next PID
+  const curPid = parseInt(Studio.settings?.metadata?.pid || '0x0004', 16);
+  const nextPid = Number.isFinite(curPid) ? `0x${(curPid + 1).toString(16).toUpperCase().padStart(4, '0')}` : '0x0005';
+  $('clonePid').value = nextPid;
+  $('cloneNewUid').checked = true;
+  $('cloneModal').classList.remove('hidden');
+  $('cloneNewSlug').focus();
+}
+
+function closeCloneModal() {
+  $('cloneModal').classList.add('hidden');
+}
+
+async function confirmCloneKeyboard() {
+  const payload = {
+    sourceKeyboard: $('cloneSourceSelect').value,
+    sourceKeymap: Studio.keymap,
+    newSlug: $('cloneNewSlug').value.trim(),
+    keyboardName: $('cloneKeyboardName').value.trim(),
+    manufacturer: $('cloneManufacturer').value.trim() || 'ergokeeb',
+    vid: $('cloneVid').value.trim(),
+    pid: $('clonePid').value.trim(),
+    generateNewUid: $('cloneNewUid').checked,
+  };
+  if (!payload.newSlug) return showToast('Enter a new folder slug.', 'error');
+
+  $('btnConfirmClone').disabled = true;
+  try {
+    const res = await api('/api/boards/clone', { method: 'POST', body: JSON.stringify(payload) });
+    Studio.boards = res.boards || Studio.boards;
+    closeCloneModal();
+    await selectBoardAndKeymap(res.cloned.keyboard, res.cloned.keymap);
+    showToast(`Cloned into ${res.cloned.keyboard} (new Vial UID generated)!`, 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    $('btnConfirmClone').disabled = false;
+  }
+}
+
+function isSideScrollEffective(tb, side, layerIdx) {
+  const isLeft = side === 'left';
+  let scroll = isLeft ? tb.leftScrollDefault !== false : Boolean(tb.rightScrollDefault);
+  const ruleOn = isLeft ? Boolean(tb.leftScrollLayerEnable) : Boolean(tb.rightScrollLayerEnable);
+  const layers = isLeft ? (tb.leftScrollLayers || []) : (tb.rightScrollLayers || []);
+  const action = isLeft ? (tb.leftScrollLayerAction || 'scroll') : (tb.rightScrollLayerAction || 'scroll');
+  if (ruleOn && layers.includes(layerIdx)) {
+    scroll = action !== 'cursor';
+  }
+  return scroll;
+}
+
+function renderLayerScrollChips(containerId, side, tb, layerCount, layerNames) {
+  const el = $(containerId);
+  if (!el) return;
+  const isLeft = side === 'left';
+  const enabled = isLeft ? Boolean(tb.leftScrollLayerEnable) : Boolean(tb.rightScrollLayerEnable);
+  const action = isLeft ? (tb.leftScrollLayerAction || 'scroll') : (tb.rightScrollLayerAction || 'scroll');
+  const selected = new Set((isLeft ? tb.leftScrollLayers : tb.rightScrollLayers) || []);
+
+  el.classList.toggle('disabled', !enabled);
+  el.innerHTML = '';
+  const total = Math.max(6, Math.min(16, Number(layerCount) || 6));
+  for (let i = 0; i < total; i++) {
+    const label = layerNames[i] ? `L${i} ${layerNames[i]}` : `L${i}`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const isSel = selected.has(i);
+    btn.className = `layer-chip-btn ${isSel ? (action === 'cursor' ? 'active-cursor' : 'active') : ''}`;
+    btn.textContent = label;
+    btn.title = `Toggle Layer ${i} for ${side} trackball`;
+    btn.addEventListener('click', () => {
+      if (selected.has(i)) selected.delete(i);
+      else selected.add(i);
+      const arr = Array.from(selected).sort((a, b) => a - b);
+      if (isLeft) {
+        Studio.settings.trackball.leftScrollLayers = arr;
+        if (arr.length && !Studio.settings.trackball.leftScrollLayerEnable) {
+          Studio.settings.trackball.leftScrollLayerEnable = true;
+        }
+      } else {
+        Studio.settings.trackball.rightScrollLayers = arr;
+        if (arr.length && !Studio.settings.trackball.rightScrollLayerEnable) {
+          Studio.settings.trackball.rightScrollLayerEnable = true;
+        }
+      }
+      renderAll();
+      setDirty(true);
+    });
+    el.appendChild(btn);
+  }
+}
+
+// Render Settings UI
+function renderAll() {
+  if (!Studio.settings) return;
+  const s = Studio.settings;
+  const tb = s.trackball || {};
+  const am = s.autoMouse || {};
+  const md = s.metadata || {};
+  const layerNames = s.display?.layerNames || ['BASE', 'NAV', 'NUM', 'SYM', 'MOUSE', 'EXTRA'];
+  const layerCount = md.layerCount ?? 6;
+
+  $('tbLeftScrollDefault').checked = tb.leftScrollDefault !== false;
+  $('tbLeftScrollLayerEnable').checked = Boolean(tb.leftScrollLayerEnable);
+  $('tbLeftScrollLayerAction').value = tb.leftScrollLayerAction || 'scroll';
+  renderLayerScrollChips('leftScrollLayerChips', 'left', tb, layerCount, layerNames);
+
+  $('tbLeftCpi').value = tb.leftCpi ?? 800;
+  $('valLeftCpi').textContent = tb.leftCpi ?? 800;
+  $('tbScrollDivisorV').value = tb.scrollDivisorV ?? 24;
+  $('valScrollDivisorV').textContent = tb.scrollDivisorV ?? 24;
+  $('tbScrollDivisorH').value = tb.scrollDivisorH ?? 24;
+  $('valScrollDivisorH').textContent = tb.scrollDivisorH ?? 24;
+  $('tbScrollInvertV').checked = tb.scrollInvertV !== false;
+  $('tbScrollInvertH').checked = Boolean(tb.scrollInvertH);
+  $('tbScrollHorizontalEnable').checked = tb.scrollHorizontalEnable !== false;
+  $('tbScrollAxisLock').checked = Boolean(tb.scrollAxisLock);
+  $('tbHiresScrollEnable').checked = Boolean(tb.hiresScrollEnable);
+  $('tbLeftRotation').value = String(tb.leftRotation ?? 90);
+  $('tbLeftInvertX').checked = Boolean(tb.leftInvertX);
+  $('tbLeftInvertY').checked = tb.leftInvertY !== false;
+
+  $('tbRightScrollDefault').checked = Boolean(tb.rightScrollDefault);
+  $('tbRightScrollLayerEnable').checked = Boolean(tb.rightScrollLayerEnable);
+  $('tbRightScrollLayerAction').value = tb.rightScrollLayerAction || 'scroll';
+  renderLayerScrollChips('rightScrollLayerChips', 'right', tb, layerCount, layerNames);
+
+  $('tbRightCpi').value = tb.rightCpi ?? 1000;
+  $('valRightCpi').textContent = tb.rightCpi ?? 1000;
+  $('tbSnipeCpi').value = tb.snipeCpi ?? 400;
+  $('valSnipeCpi').textContent = tb.snipeCpi ?? 400;
+  $('tbCpiStep').value = tb.cpiStep ?? 200;
+  $('valCpiStep').textContent = tb.cpiStep ?? 200;
+  $('tbRightScrollDivisorV').value = tb.rightScrollDivisorV ?? tb.scrollDivisorV ?? 24;
+  $('valRightScrollDivisorV').textContent = tb.rightScrollDivisorV ?? tb.scrollDivisorV ?? 24;
+  $('tbRightScrollDivisorH').value = tb.rightScrollDivisorH ?? tb.scrollDivisorH ?? 24;
+  $('valRightScrollDivisorH').textContent = tb.rightScrollDivisorH ?? tb.scrollDivisorH ?? 24;
+  $('tbRightScrollInvertV').checked = tb.rightScrollInvertV !== false;
+  $('tbRightScrollInvertH').checked = Boolean(tb.rightScrollInvertH);
+  $('tbRightScrollHorizontalEnable').checked = tb.rightScrollHorizontalEnable !== false;
+  $('tbRightScrollAxisLock').checked = Boolean(tb.rightScrollAxisLock);
+  $('tbRightRotation').value = String(tb.rightRotation ?? 270);
+  $('tbRightInvertX').checked = Boolean(tb.rightInvertX);
+  $('tbRightInvertY').checked = tb.rightInvertY !== false;
+
+  $('amEnabled').checked = am.enabled !== false;
+  $('amDefaultLayer').value = am.defaultLayer ?? 4;
+  $('amTimeoutMs').value = am.timeoutMs ?? 650;
+  $('amThreshold').value = am.threshold ?? 10;
+  $('amScrollTriggers').checked = Boolean(am.scrollTriggersAutoMouse);
+
+  // Simulator Layer Switcher Pills
+  const simPills = $('simLayerPills');
+  simPills.innerHTML = '';
+  for (let i = 0; i < Math.min(6, Math.max(6, layerCount)); i++) {
+    const p = document.createElement('button');
+    p.type = 'button';
+    p.className = `sim-layer-pill ${Studio.simLayer === i ? 'active' : ''}`;
+    p.textContent = `L${i}`;
+    p.title = `Preview Layer ${i} (${layerNames[i] || ''})`;
+    p.addEventListener('click', () => {
+      Studio.simLayer = i;
+      renderAll();
+    });
+    simPills.appendChild(p);
+  }
+
+  const leftScrollNow = isSideScrollEffective(tb, 'left', Studio.simLayer);
+  const rightScrollNow = isSideScrollEffective(tb, 'right', Studio.simLayer);
+
+  $('visLeftRole').textContent = `LEFT · ${leftScrollNow ? 'SCROLL' : 'CURSOR'} (L${Studio.simLayer})`;
+  $('visLeftRole').className = `pill ${leftScrollNow ? 'pill-cyan' : 'pill-emerald'}`;
+  $('visRightRole').textContent = `RIGHT · ${rightScrollNow ? 'SCROLL' : 'CURSOR'} (L${Studio.simLayer})`;
+  $('visRightRole').className = `pill ${rightScrollNow ? 'pill-cyan' : 'pill-emerald'}`;
+  $('visLeftCpi').textContent = `${tb.leftCpi ?? 800} CPI`;
+  $('visRightCpi').textContent = `${tb.rightCpi ?? 1000} CPI`;
+  $('visSnipeCpi').textContent = `${tb.snipeCpi ?? 400} CPI`;
+  $('visAutoMouse').textContent = am.enabled !== false ? `Layer ${am.defaultLayer ?? 4} · ${am.timeoutMs ?? 650}ms` : 'Disabled';
+  $('visDivisor').textContent = `L:${tb.scrollDivisorV ?? 24} / R:${tb.rightScrollDivisorV ?? 24}`;
+
+  $('mdKeyboardName').value = md.keyboardName || 'EKCorne TB';
+  $('mdManufacturer').value = md.manufacturer || 'ergokeeb';
+  $('mdVid').value = md.vid || '0x4653';
+  $('mdPid').value = md.pid || '0x0004';
+  $('mdDeviceVersion').value = md.deviceVersion || '4.1.0';
+  $('mdLayerCount').value = md.layerCount ?? 6;
+  $('mdRgbMaxBrightness').value = md.rgbMaxBrightness ?? 50;
+  $('valRgbBrightness').textContent = md.rgbMaxBrightness ?? 50;
+  $('mdHandednessMode').value = md.handednessMode || 'pin';
+  $('mdHandednessPin').value = md.handednessPin || 'GP21';
+  $('handednessPinGroup').classList.toggle('hidden', $('mdHandednessMode').value !== 'pin');
+  $('mdUnlockR0').value = md.vialUnlockRows?.[0] ?? 0;
+  $('mdUnlockR1').value = md.vialUnlockRows?.[1] ?? 0;
+  $('mdUnlockC0').value = md.vialUnlockCols?.[0] ?? 0;
+  $('mdUnlockC1').value = md.vialUnlockCols?.[1] ?? 1;
+
+  renderBuiltinFeatures();
+  renderCustomFeatures();
+  renderPresets();
+  renderCodePreview();
+}
+window.renderAll = renderAll;
+
+function renderBuiltinFeatures() {
+  const grid = $('builtinFeaturesGrid');
+  const f = Studio.settings.features || {};
+  grid.innerHTML = '';
+  for (const item of BUILTIN_FEATURES) {
+    const enabled = Boolean(f[item.key]);
+    const card = document.createElement('div');
+    card.className = `feat-card ${enabled ? 'enabled' : ''}`;
+    card.innerHTML = `
+      <div>
+        <div class="feat-card-title">${item.title}</div>
+        <div class="feat-card-desc">${item.desc}</div>
+      </div>
+      <label class="switch">
+        <input type="checkbox" ${enabled ? 'checked' : ''} />
+        <span class="slider"></span>
+      </label>
+    `;
+    card.querySelector('input').addEventListener('change', (e) => {
+      Studio.settings.features[item.key] = e.target.checked;
+      card.classList.toggle('enabled', e.target.checked);
+      setDirty(true);
+    });
+    grid.appendChild(card);
+  }
+}
+
+function renderCustomFeatures() {
+  const list = $('customFeaturesList');
+  const items = Studio.settings.customFeatures || [];
+  $('customFeatCount').textContent = String(items.filter((x) => x.enabled).length);
+  list.innerHTML = '';
+
+  if (!items.length) {
+    list.innerHTML = '<div class="empty-muted">No custom features added yet. Click "+ Add Custom Feature" to create one.</div>';
+    return;
+  }
+
+  for (const feat of items) {
+    const el = document.createElement('div');
+    el.className = `custom-feat-item ${feat.enabled ? 'enabled' : ''}`;
+    const snippetParts = [];
+    if (feat.configDefines?.trim()) snippetParts.push(`/* config.h */\n${feat.configDefines.trim()}`);
+    if (feat.rulesFlags?.trim()) snippetParts.push(`# rules.mk\n${feat.rulesFlags.trim()}`);
+    if (feat.cCode?.trim()) snippetParts.push(`/* C hook */\n${feat.cCode.trim()}`);
+
+    el.innerHTML = `
+      <div style="flex:1; min-width:0;">
+        <div class="custom-feat-meta">
+          <span class="custom-feat-name">${escapeHtml(feat.name)}</span>
+          <span class="pill pill-violet">${escapeHtml(feat.category || 'Custom')}</span>
+        </div>
+        <div class="card-desc" style="margin-bottom:0;">${escapeHtml(feat.description || 'No description')}</div>
+        ${snippetParts.length ? `<div class="custom-feat-code">${escapeHtml(snippetParts.join('\n\n'))}</div>` : ''}
+      </div>
+      <div class="custom-feat-actions">
+        <label class="switch"><input type="checkbox" class="feat-toggle" ${feat.enabled ? 'checked' : ''} /><span class="slider"></span></label>
+        <button class="btn btn-sm btn-secondary feat-edit">Edit</button>
+        <button class="btn btn-sm btn-danger feat-del">Delete</button>
+      </div>
+    `;
+
+    el.querySelector('.feat-toggle').addEventListener('change', async (e) => {
+      try {
+        const res = await api(`/api/features/${encodeURIComponent(feat.id)}`, {
+          method: 'PUT',
+          body: JSON.stringify({ keyboard: Studio.keyboard, keymap: Studio.keymap, feature: { enabled: e.target.checked } }),
+        });
+        Studio.settings = res.settings;
+        Studio.previews = res.previews;
+        renderCustomFeatures();
+        renderCodePreview();
+        showToast(`${feat.name} ${e.target.checked ? 'enabled' : 'disabled'}.`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+    el.querySelector('.feat-edit').addEventListener('click', () => openFeatureModal(feat));
+    el.querySelector('.feat-del').addEventListener('click', async () => {
+      if (!confirm(`Delete custom feature "${feat.name}"?`)) return;
+      try {
+        const res = await api(
+          `/api/features/${encodeURIComponent(feat.id)}?keyboard=${encodeURIComponent(Studio.keyboard)}&keymap=${encodeURIComponent(Studio.keymap)}`,
+          { method: 'DELETE' }
+        );
+        Studio.settings = res.settings;
+        Studio.previews = res.previews;
+        renderCustomFeatures();
+        renderCodePreview();
+        showToast(`Deleted "${feat.name}".`, 'info');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+    list.appendChild(el);
+  }
+}
+
+function renderPresets() {
+  const presets = Studio.settings.presets || [];
+  const quick = $('presetQuickSelect');
+  quick.innerHTML = '<option value="">Load Preset...</option>';
+  for (const p of presets) {
+    const opt = document.createElement('option');
+    opt.value = p.name;
+    opt.textContent = p.name;
+    if (p.name === Studio.settings.activePreset) opt.selected = true;
+    quick.appendChild(opt);
+  }
+
+  const list = $('presetsList');
+  list.innerHTML = '';
+  if (!presets.length) {
+    list.innerHTML = '<div class="empty-muted">No saved presets for this board yet.</div>';
+    return;
+  }
+
+  for (const p of presets) {
+    const el = document.createElement('div');
+    el.className = `preset-item ${p.name === Studio.settings.activePreset ? 'active' : ''}`;
+    el.innerHTML = `
+      <div>
+        <div class="preset-name">${escapeHtml(p.name)}</div>
+        <div class="preset-desc">${escapeHtml(p.description || '')}</div>
+      </div>
+      <div class="inline-actions">
+        <button class="btn btn-sm btn-secondary preset-load">Apply</button>
+        <button class="btn btn-sm btn-danger preset-del">Delete</button>
+      </div>
+    `;
+    el.querySelector('.preset-load').addEventListener('click', () => applyPresetByName(p.name));
+    el.querySelector('.preset-del').addEventListener('click', async () => {
+      Studio.settings.presets = Studio.settings.presets.filter((x) => x.name !== p.name);
+      await saveSettings('Preset deleted.');
+    });
+    list.appendChild(el);
+  }
+}
+
+function applyPresetByName(name) {
+  const p = (Studio.settings.presets || []).find((x) => x.name === name);
+  if (!p) return;
+  Studio.settings.activePreset = p.name;
+  if (p.trackball) Studio.settings.trackball = { ...Studio.settings.trackball, ...p.trackball };
+  if (p.autoMouse) Studio.settings.autoMouse = { ...Studio.settings.autoMouse, ...p.autoMouse };
+  if (p.features) Studio.settings.features = { ...Studio.settings.features, ...p.features };
+  renderAll();
+  setDirty(true);
+  showToast(`Loaded preset "${p.name}". Click Save & Apply to write files.`, 'info');
+}
+
+function renderCodePreview() {
+  const tabsEl = $('codePreviewTabs');
+  const contentEl = $('codePreviewContent');
+  const keys = Object.keys(Studio.previews || {});
+  tabsEl.innerHTML = '';
+  if (!keys.length) { contentEl.textContent = ''; return; }
+  if (!keys.includes(Studio.activePreviewFile)) Studio.activePreviewFile = keys[0];
+
+  for (const file of keys) {
+    const btn = document.createElement('button');
+    btn.className = `code-tab ${file === Studio.activePreviewFile ? 'active' : ''}`;
+    btn.textContent = file;
+    btn.addEventListener('click', () => { Studio.activePreviewFile = file; renderCodePreview(); });
+    tabsEl.appendChild(btn);
+  }
+  contentEl.textContent = Studio.previews[Studio.activePreviewFile] || '';
+}
+window.renderCodePreview = renderCodePreview;
+
+async function refreshPreviewFromServer() {
+  if (!Studio.settings) return;
+  try {
+    const res = await api('/api/preview', { method: 'POST', body: JSON.stringify({ settings: Studio.settings }) });
+    Studio.previews = res.previews;
+    renderCodePreview();
+  } catch { /* ignore */ }
+}
+
+function bindFormControls() {
+  const bind = (id, handler) => {
+    const el = $(id);
+    if (!el) return;
+    const fn = () => { if (!Studio.settings) return; handler(el); renderAll(); setDirty(true); };
+    el.addEventListener('input', fn);
+    el.addEventListener('change', fn);
+  };
+
+  bind('tbLeftScrollDefault', (el) => (Studio.settings.trackball.leftScrollDefault = el.checked));
+  bind('tbLeftScrollLayerEnable', (el) => (Studio.settings.trackball.leftScrollLayerEnable = el.checked));
+  bind('tbLeftScrollLayerAction', (el) => (Studio.settings.trackball.leftScrollLayerAction = el.value));
+  bind('tbLeftCpi', (el) => (Studio.settings.trackball.leftCpi = Number(el.value)));
+  bind('tbScrollDivisorV', (el) => (Studio.settings.trackball.scrollDivisorV = Number(el.value)));
+  bind('tbScrollDivisorH', (el) => (Studio.settings.trackball.scrollDivisorH = Number(el.value)));
+  bind('tbScrollInvertV', (el) => (Studio.settings.trackball.scrollInvertV = el.checked));
+  bind('tbScrollInvertH', (el) => (Studio.settings.trackball.scrollInvertH = el.checked));
+  bind('tbScrollHorizontalEnable', (el) => (Studio.settings.trackball.scrollHorizontalEnable = el.checked));
+  bind('tbScrollAxisLock', (el) => (Studio.settings.trackball.scrollAxisLock = el.checked));
+  bind('tbHiresScrollEnable', (el) => (Studio.settings.trackball.hiresScrollEnable = el.checked));
+  bind('tbLeftRotation', (el) => (Studio.settings.trackball.leftRotation = Number(el.value)));
+  bind('tbLeftInvertX', (el) => (Studio.settings.trackball.leftInvertX = el.checked));
+  bind('tbLeftInvertY', (el) => (Studio.settings.trackball.leftInvertY = el.checked));
+
+  bind('tbRightScrollDefault', (el) => (Studio.settings.trackball.rightScrollDefault = el.checked));
+  bind('tbRightScrollLayerEnable', (el) => (Studio.settings.trackball.rightScrollLayerEnable = el.checked));
+  bind('tbRightScrollLayerAction', (el) => (Studio.settings.trackball.rightScrollLayerAction = el.value));
+  bind('tbRightCpi', (el) => (Studio.settings.trackball.rightCpi = Number(el.value)));
+  bind('tbSnipeCpi', (el) => (Studio.settings.trackball.snipeCpi = Number(el.value)));
+  bind('tbCpiStep', (el) => (Studio.settings.trackball.cpiStep = Number(el.value)));
+  bind('tbRightScrollDivisorV', (el) => (Studio.settings.trackball.rightScrollDivisorV = Number(el.value)));
+  bind('tbRightScrollDivisorH', (el) => (Studio.settings.trackball.rightScrollDivisorH = Number(el.value)));
+  bind('tbRightScrollInvertV', (el) => (Studio.settings.trackball.rightScrollInvertV = el.checked));
+  bind('tbRightScrollInvertH', (el) => (Studio.settings.trackball.rightScrollInvertH = el.checked));
+  bind('tbRightScrollHorizontalEnable', (el) => (Studio.settings.trackball.rightScrollHorizontalEnable = el.checked));
+  bind('tbRightScrollAxisLock', (el) => (Studio.settings.trackball.rightScrollAxisLock = el.checked));
+  bind('tbRightRotation', (el) => (Studio.settings.trackball.rightRotation = Number(el.value)));
+  bind('tbRightInvertX', (el) => (Studio.settings.trackball.rightInvertX = el.checked));
+  bind('tbRightInvertY', (el) => (Studio.settings.trackball.rightInvertY = el.checked));
+
+  bind('amEnabled', (el) => (Studio.settings.autoMouse.enabled = el.checked));
+  bind('amDefaultLayer', (el) => (Studio.settings.autoMouse.defaultLayer = Number(el.value)));
+  bind('amTimeoutMs', (el) => (Studio.settings.autoMouse.timeoutMs = Number(el.value)));
+  bind('amThreshold', (el) => (Studio.settings.autoMouse.threshold = Number(el.value)));
+  bind('amScrollTriggers', (el) => (Studio.settings.autoMouse.scrollTriggersAutoMouse = el.checked));
+
+  bind('mdKeyboardName', (el) => (Studio.settings.metadata.keyboardName = el.value));
+  bind('mdManufacturer', (el) => (Studio.settings.metadata.manufacturer = el.value));
+  bind('mdVid', (el) => (Studio.settings.metadata.vid = el.value));
+  bind('mdPid', (el) => (Studio.settings.metadata.pid = el.value));
+  bind('mdDeviceVersion', (el) => (Studio.settings.metadata.deviceVersion = el.value));
+  bind('mdLayerCount', (el) => (Studio.settings.metadata.layerCount = Number(el.value)));
+  bind('mdRgbMaxBrightness', (el) => (Studio.settings.metadata.rgbMaxBrightness = Number(el.value)));
+  bind('mdHandednessMode', (el) => (Studio.settings.metadata.handednessMode = el.value));
+  bind('mdHandednessPin', (el) => (Studio.settings.metadata.handednessPin = el.value));
+  bind('mdUnlockR0', (el) => (Studio.settings.metadata.vialUnlockRows[0] = Number(el.value)));
+  bind('mdUnlockR1', (el) => (Studio.settings.metadata.vialUnlockRows[1] = Number(el.value)));
+  bind('mdUnlockC0', (el) => (Studio.settings.metadata.vialUnlockCols[0] = Number(el.value)));
+  bind('mdUnlockC1', (el) => (Studio.settings.metadata.vialUnlockCols[1] = Number(el.value)));
+
+  $('presetQuickSelect').addEventListener('change', (e) => {
+    if (e.target.value) applyPresetByName(e.target.value);
+  });
+}
+
+function initScrollSimulator() {
+  const pad = $('scrollSimPad');
+  const knob = $('scrollSimKnob');
+  const onMove = (clientX, clientY) => {
+    if (!Studio.sim.dragging || !Studio.settings) return;
+    const dx = clientX - Studio.sim.lastX;
+    const dy = clientY - Studio.sim.lastY;
+    Studio.sim.lastX = clientX;
+    Studio.sim.lastY = clientY;
+
+    const tb = Studio.settings.trackball;
+    const scale = (tb.leftCpi || 800) / 400;
+    let lx = Math.round(dx * scale);
+    let ly = Math.round(dy * scale);
+    knob.style.transform = `translate(${Math.max(-24, Math.min(24, dx * 2))}px, ${Math.max(-24, Math.min(24, dy * 2))}px)`;
+
+    if (!isSideScrollEffective(tb, 'left', Studio.simLayer)) {
+      $('simLastDelta').textContent = `cursor x:${lx} y:${ly}`;
+      return;
+    }
+    if (tb.scrollAxisLock && lx !== 0 && ly !== 0) {
+      if (Math.abs(lx) > Math.abs(ly)) ly = 0;
+      else lx = 0;
+    }
+    const divH = Math.max(1, Number(tb.scrollDivisorH) || 24);
+    const divV = Math.max(1, Number(tb.scrollDivisorV) || 24);
+    Studio.sim.accumX = tb.scrollHorizontalEnable !== false ? Studio.sim.accumX + lx / divH : 0;
+    Studio.sim.accumY += ly / divV;
+
+    const hTicks = Math.trunc(Studio.sim.accumX);
+    const vTicks = Math.trunc(Studio.sim.accumY);
+    Studio.sim.accumX -= hTicks;
+    Studio.sim.accumY -= vTicks;
+
+    const hOut = tb.scrollInvertH ? -hTicks : hTicks;
+    const vOut = tb.scrollInvertV !== false ? -vTicks : vTicks;
+    if (hOut !== 0 || vOut !== 0) {
+      Studio.sim.totalH += hOut;
+      Studio.sim.totalV += vOut;
+      $('simHTicks').textContent = String(Studio.sim.totalH);
+      $('simVTicks').textContent = String(Studio.sim.totalV);
+      $('simLastDelta').textContent = `v:${vOut >= 0 ? '+' : ''}${vOut} h:${hOut >= 0 ? '+' : ''}${hOut}`;
+    }
+  };
+
+  pad.addEventListener('pointerdown', (e) => {
+    Studio.sim.dragging = true;
+    Studio.sim.lastX = e.clientX;
+    Studio.sim.lastY = e.clientY;
+    pad.setPointerCapture(e.pointerId);
+  });
+  pad.addEventListener('pointermove', (e) => onMove(e.clientX, e.clientY));
+  const end = () => { Studio.sim.dragging = false; knob.style.transform = 'translate(0px, 0px)'; };
+  pad.addEventListener('pointerup', end);
+  pad.addEventListener('pointercancel', end);
+  $('btnSimReset').addEventListener('click', () => {
+    Studio.sim.accumX = Studio.sim.accumY = Studio.sim.totalH = Studio.sim.totalV = 0;
+    $('simHTicks').textContent = '0';
+    $('simVTicks').textContent = '0';
+    $('simLastDelta').textContent = 'v:0 h:0';
+  });
+}
+
+// Feature Modal
+function openFeatureModal(feat = null) {
+  $('featureModalTitle').textContent = feat ? 'Update Custom Feature' : 'Add Custom Feature';
+  $('featEditId').value = feat ? feat.id : '';
+  $('featName').value = feat ? feat.name : '';
+  $('featCategory').value = feat ? feat.category || 'Custom' : 'Custom';
+  $('featDescription').value = feat ? feat.description || '' : '';
+  $('featEnabled').checked = feat ? Boolean(feat.enabled) : true;
+  $('featConfigDefines').value = feat ? feat.configDefines || '' : '';
+  $('featRulesFlags').value = feat ? feat.rulesFlags || '' : '';
+  $('featCCode').value = feat ? feat.cCode || '' : '';
+  $('featureModal').classList.remove('hidden');
+  $('featName').focus();
+}
+function closeFeatureModal() { $('featureModal').classList.add('hidden'); }
+
+async function saveFeatureFromModal() {
+  const id = $('featEditId').value.trim();
+  const payload = {
+    keyboard: Studio.keyboard,
+    keymap: Studio.keymap,
+    feature: {
+      name: $('featName').value.trim(),
+      category: $('featCategory').value,
+      description: $('featDescription').value.trim(),
+      enabled: $('featEnabled').checked,
+      configDefines: $('featConfigDefines').value,
+      rulesFlags: $('featRulesFlags').value,
+      cCode: $('featCCode').value,
+    },
+  };
+  if (!payload.feature.name) return showToast('Please enter a feature name.', 'error');
+  try {
+    const res = id
+      ? await api(`/api/features/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) })
+      : await api('/api/features', { method: 'POST', body: JSON.stringify(payload) });
+    Studio.settings = res.settings;
+    Studio.previews = res.previews;
+    renderCustomFeatures();
+    renderCodePreview();
+    closeFeatureModal();
+    showToast(id ? `Updated "${payload.feature.name}".` : `Added "${payload.feature.name}".`, 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function saveSettings(successMsg = 'Settings saved and firmware headers updated.') {
+  try {
+    const res = await api('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ keyboard: Studio.keyboard, keymap: Studio.keymap, settings: Studio.settings }),
+    });
+    Studio.previews = res.previews;
+    setDirty(false);
+    renderAll();
+    showToast(successMsg, 'success');
+    return true;
+  } catch (err) {
+    showToast(err.message, 'error');
+    return false;
+  }
+}
+window.saveSettings = saveSettings;
+
+// Build & Test
+function appendTerminalLine(entry) {
+  const term = $('buildTerminal');
+  const div = document.createElement('div');
+  div.className = `term-line term-${entry.stream || 'stdout'}`;
+  div.textContent = entry.text;
+  term.appendChild(div);
+  term.scrollTop = term.scrollHeight;
+}
+
+function updateBuildUiStatus(status) {
+  Studio.buildRunning = status === 'running';
+  const pill = $('buildStatusPill');
+  pill.textContent = status.toUpperCase();
+  pill.className = `status-pill ${status}`;
+  $('buildNavBadge').textContent = status.toUpperCase();
+  $('btnBuildIncremental').disabled = Studio.buildRunning;
+  $('btnBuildClean').disabled = Studio.buildRunning;
+  $('btnQuickBuild').disabled = Studio.buildRunning;
+}
+
+function renderBuildHistory(history) {
+  const el = $('buildHistoryList');
+  if (!history || !history.length) {
+    el.innerHTML = '<div class="empty-muted">No builds run in this session yet.</div>';
+    return;
+  }
+  el.innerHTML = '';
+  for (const h of history) {
+    const row = document.createElement('div');
+    row.className = 'history-row';
+    row.innerHTML = `
+      <div><strong class="mono">#${h.id}</strong> ${escapeHtml(h.keyboard)}:${escapeHtml(h.keymap)} ${h.clean ? '<span class="pill pill-amber">CLEAN</span>' : ''}</div>
+      <div class="inline-actions"><span class="mono-dim">${h.durationSec}s</span><span class="status-pill ${h.status}">${h.status.toUpperCase()}</span></div>
+    `;
+    el.appendChild(row);
+  }
+}
+
+async function triggerBuild(clean = false) {
+  switchTab('build');
+  const saved = await saveSettings(`Settings applied for ${Studio.keyboard}. Starting QMK build...`);
+  if (!saved) return;
+  $('buildTerminal').innerHTML = '';
+  updateBuildUiStatus('running');
+  try {
+    await api('/api/build', {
+      method: 'POST',
+      body: JSON.stringify({ keyboard: Studio.keyboard, keymap: Studio.keymap, clean }),
+    });
+  } catch (err) {
+    updateBuildUiStatus('error');
+    appendTerminalLine({ stream: 'error', text: err.message });
+    showToast(err.message, 'error');
+  }
+}
+
+async function runUnitTests() {
+  switchTab('build');
+  const pill = $('testStatusPill');
+  pill.textContent = 'RUNNING';
+  pill.className = 'status-pill running';
+  try {
+    const res = await api('/api/test', {
+      method: 'POST',
+      body: JSON.stringify({ keyboard: Studio.keyboard, keymap: Studio.keymap }),
+    });
+    pill.textContent = res.ok ? `PASS (${res.tests.length}/${res.tests.length})` : 'FAILED';
+    pill.className = `status-pill ${res.ok ? 'success' : 'error'}`;
+    const list = $('testResultsList');
+    list.innerHTML = '';
+    if (res.tests?.length) {
+      for (const t of res.tests) {
+        const row = document.createElement('div');
+        row.className = 'test-row';
+        row.innerHTML = `<span>${escapeHtml(t.name)}</span><span class="${t.status === 'PASS' ? 'test-pass' : 'test-fail'}">${t.status}</span>`;
+        list.appendChild(row);
+      }
+    } else {
+      list.innerHTML = `<pre class="code-preview mono">${escapeHtml(res.output || res.error || '')}</pre>`;
+    }
+    showToast(res.ok ? `All ${res.tests.length} C scroll unit tests passed!` : 'Unit tests failed!', res.ok ? 'success' : 'error');
+  } catch (err) {
+    pill.textContent = 'ERROR';
+    pill.className = 'status-pill error';
+    showToast(err.message, 'error');
+  }
+}
+
+function connectBuildStream() {
+  const es = new EventSource('/api/build/stream');
+  es.addEventListener('status', (e) => updateBuildUiStatus(JSON.parse(e.data).status));
+  es.addEventListener('log', (e) => appendTerminalLine(JSON.parse(e.data)));
+  es.addEventListener('done', async (e) => {
+    const record = JSON.parse(e.data);
+    updateBuildUiStatus(record.status);
+    showToast(
+      record.status === 'success' ? `Firmware built in ${record.durationSec}s!` : `Build failed (exit ${record.exitCode}).`,
+      record.status === 'success' ? 'success' : 'error'
+    );
+    const statusRes = await api('/api/build/status').catch(() => null);
+    if (statusRes) renderBuildHistory(statusRes.history);
+    loadArtifacts();
+  });
+}
+
+// Artifacts & Flash
+async function loadArtifacts() {
+  try {
+    const res = await api(`/api/artifacts?keyboard=${encodeURIComponent(Studio.keyboard)}`);
+    Studio.artifacts = res.artifacts || [];
+    const exactName = `${Studio.keyboard.replace(/\//g, '_')}_${Studio.keymap}.uf2`;
+    const match = Studio.artifacts.find((a) => a.filename === exactName) || Studio.artifacts.find((a) => a.isTargetMatch) || Studio.artifacts[0];
+    Studio.selectedArtifact = match ? match.filename : null;
+    renderArtifacts();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+function renderArtifacts() {
+  $('selectedArtifactName').textContent = Studio.selectedArtifact || 'None';
+  const list = $('artifactsList');
+  list.innerHTML = '';
+  if (!Studio.artifacts.length) {
+    list.innerHTML = '<div class="empty-muted">No .uf2 firmware files found. Build firmware first.</div>';
+    return;
+  }
+  for (const a of Studio.artifacts) {
+    const el = document.createElement('div');
+    el.className = `artifact-item ${a.filename === Studio.selectedArtifact ? 'selected' : ''}`;
+    el.innerHTML = `
+      <div style="min-width:0;">
+        <div class="artifact-name">${escapeHtml(a.filename)} ${a.isTargetMatch ? '<span class="pill pill-cyan" style="margin-left:5px;">MATCH</span>' : ''}</div>
+        <div class="artifact-meta">${(a.sizeBytes / 1024).toFixed(1)} KB · ${new Date(a.modifiedAt).toLocaleString()} · <span class="mono">${a.sha256Short}</span></div>
+      </div>
+      <a class="btn btn-xs btn-secondary" href="/api/artifacts/${encodeURIComponent(a.filename)}/download" onclick="event.stopPropagation()">Download</a>
+    `;
+    el.addEventListener('click', () => { Studio.selectedArtifact = a.filename; renderArtifacts(); });
+    list.appendChild(el);
+  }
+}
+
+async function scanDrives() {
+  try {
+    const res = await api('/api/drives');
+    Studio.drives = res.drives || [];
+    $('driveNavBadge').textContent = String(Studio.drives.length);
+    if (!Studio.selectedDrive || !Studio.drives.some((d) => d.root === Studio.selectedDrive)) {
+      Studio.selectedDrive = Studio.drives[0]?.root || null;
+    }
+    renderDrives();
+  } catch { /* ignore */ }
+}
+
+function renderDrives() {
+  const list = $('drivesList');
+  list.innerHTML = '';
+  if (!Studio.drives.length) {
+    list.innerHTML = '<div class="empty-muted">No RP2040 bootloader drive (<code>RPI-RP2</code>) detected right now.<br/>Put a keyboard half into bootloader mode to flash.</div>';
+  } else {
+    for (const d of Studio.drives) {
+      const card = document.createElement('div');
+      card.className = `drive-card ${d.root === Studio.selectedDrive ? 'selected' : ''}`;
+      card.innerHTML = `
+        <div><div style="font-weight:700;" class="mono">${escapeHtml(d.root)} (${escapeHtml(d.volumeName || 'RPI-RP2')})</div>
+        <div class="mono-dim">${escapeHtml((d.infoUf2 || '').split(/\r?\n/)[0] || 'RP2040 Bootloader')}</div></div>
+        <span class="pill pill-emerald">${d.hasInfoUf2 ? 'UF2 READY' : 'UNVERIFIED'}</span>
+      `;
+      card.addEventListener('click', () => { Studio.selectedDrive = d.root; renderDrives(); });
+      list.appendChild(card);
+    }
+  }
+  document.querySelectorAll('.flash-side-btn').forEach((btn) => {
+    btn.disabled = !Studio.selectedDrive || !Studio.selectedArtifact;
+  });
+}
+
+async function flashSelectedSide(side) {
+  if (!Studio.selectedDrive || !Studio.selectedArtifact) return showToast('Select UF2 artifact and RPI-RP2 drive.', 'error');
+  try {
+    const res = await api('/api/flash', {
+      method: 'POST',
+      body: JSON.stringify({ filename: Studio.selectedArtifact, driveRoot: Studio.selectedDrive, side }),
+    });
+    const tracker = side === 'left' ? $('trackerLeft') : $('trackerRight');
+    const statusEl = side === 'left' ? $('trackerLeftStatus') : $('trackerRightStatus');
+    tracker.classList.add('done');
+    statusEl.textContent = `Flashed ${new Date(res.flashedAt).toLocaleTimeString()}`;
+    showToast(`Flashed ${res.flashedFile} to ${side.toUpperCase()} half!`, 'success');
+    setTimeout(scanDrives, 1500);
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function initApp() {
+  document.querySelectorAll('.nav-item').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  $('boardSelect').addEventListener('change', (e) => selectBoardAndKeymap(e.target.value, null));
+  $('keymapSelect').addEventListener('change', (e) => selectBoardAndKeymap(Studio.keyboard, e.target.value));
+  $('btnOpenCloneModal').addEventListener('click', openCloneModal);
+  $('btnCloseCloneModal').addEventListener('click', closeCloneModal);
+  $('btnCancelCloneModal').addEventListener('click', closeCloneModal);
+  $('btnConfirmClone').addEventListener('click', confirmCloneKeyboard);
+
+  $('btnSave').addEventListener('click', () => saveSettings());
+  $('btnQuickBackup').addEventListener('click', () => switchTab('backup'));
+  $('btnQuickBuild').addEventListener('click', () => triggerBuild(false));
+  $('btnBuildIncremental').addEventListener('click', () => triggerBuild(false));
+  $('btnBuildClean').addEventListener('click', () => triggerBuild(true));
+  $('btnRunTests').addEventListener('click', () => runUnitTests());
+  $('btnClearLog').addEventListener('click', () => ($('buildTerminal').innerHTML = ''));
+
+  $('btnAddFeature').addEventListener('click', () => openFeatureModal(null));
+  $('btnCloseFeatureModal').addEventListener('click', closeFeatureModal);
+  $('btnCancelFeatureModal').addEventListener('click', closeFeatureModal);
+  $('btnSaveFeatureModal').addEventListener('click', saveFeatureFromModal);
+
+  $('btnSavePreset').addEventListener('click', async () => {
+    const name = $('newPresetName').value.trim();
+    if (!name) return showToast('Enter a preset name first.', 'error');
+    const desc = $('newPresetDesc').value.trim();
+    const presetObj = { name, description: desc || 'Custom ErgoKeeb preset', trackball: { ...Studio.settings.trackball }, autoMouse: { ...Studio.settings.autoMouse } };
+    Studio.settings.presets = Studio.settings.presets || [];
+    const idx = Studio.settings.presets.findIndex((p) => p.name === name);
+    if (idx >= 0) Studio.settings.presets[idx] = presetObj;
+    else Studio.settings.presets.push(presetObj);
+    Studio.settings.activePreset = name;
+    $('newPresetName').value = '';
+    $('newPresetDesc').value = '';
+    await saveSettings(`Saved preset "${name}".`);
+  });
+
+  $('btnRefreshDrives').addEventListener('click', scanDrives);
+  $('btnRefreshArtifacts').addEventListener('click', loadArtifacts);
+  document.querySelectorAll('.flash-side-btn').forEach((btn) => {
+    btn.addEventListener('click', () => flashSelectedSide(btn.dataset.side));
+  });
+
+  bindFormControls();
+  initScrollSimulator();
+  connectBuildStream();
+
+  Studio.driveTimer = setInterval(() => {
+    if ($('chkAutoScanDrives').checked && Studio.activeTab === 'flash') scanDrives();
+  }, 3000);
+
+  try {
+    const info = await api('/api/info');
+    Studio.boards = info.boards || [];
+    Studio.keyboard = info.defaultKeyboard;
+    Studio.keymap = info.defaultKeymap;
+    $('toolchainPill').textContent = info.toolchain.qmkMsysAvailable ? 'QMK MSYS OK' : 'NO QMK MSYS';
+    $('toolchainPill').className = `pill ${info.toolchain.qmkMsysAvailable ? 'pill-emerald' : 'pill-rose'}`;
+    updateBuildUiStatus(info.build.status || 'idle');
+    renderBuildHistory(info.build.history || []);
+
+    await selectBoardAndKeymap(Studio.keyboard, Studio.keymap);
+    await scanDrives();
+  } catch (err) {
+    showToast(`Failed to initialize Studio: ${err.message}`, 'error');
+  }
+}
+
+window.addEventListener('DOMContentLoaded', initApp);

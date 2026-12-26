@@ -1,0 +1,695 @@
+// ErgoKeeb Firmware Studio - Multi-Keyboard Discovery, Settings Synthesis & Cloning
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const DEFAULT_KEYBOARD = 'ergokeeb/rev4_1_trackball_dual';
+const DEFAULT_KEYMAP = 'default';
+
+/**
+ * Strip single-line // and block /* * / comments from QMK JSONC files safely
+ * without breaking URLs like "https://..." inside quoted strings.
+ */
+function stripJsonComments(raw) {
+    let out = '';
+    let inStr = false;
+    let escaped = false;
+    let i = 0;
+    while (i < raw.length) {
+        const ch = raw[i];
+        const next = raw[i + 1];
+        if (inStr) {
+            out += ch;
+            if (escaped) {
+                escaped = false;
+            } else if (ch === '\\') {
+                escaped = true;
+            } else if (ch === '"') {
+                inStr = false;
+            }
+            i++;
+            continue;
+        }
+        if (ch === '"') {
+            inStr = true;
+            out += ch;
+            i++;
+            continue;
+        }
+        if (ch === '/' && next === '/') {
+            i += 2;
+            while (i < raw.length && raw[i] !== '\n') i++;
+            continue;
+        }
+        if (ch === '/' && next === '*') {
+            i += 2;
+            while (i < raw.length && !(raw[i] === '*' && raw[i + 1] === '/')) i++;
+            i += 2;
+            continue;
+        }
+        out += ch;
+        i++;
+    }
+    // Also clean trailing commas before } or ]
+    return out.replace(/,\s*([}\]])/g, '$1');
+}
+
+function readJsonc(filePath) {
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf8');
+    return JSON.parse(stripJsonComments(raw));
+}
+
+function deepMerge(target, source) {
+    if (!source || typeof source !== 'object') return target;
+    const out = Array.isArray(target) ? [...target] : { ...target };
+    for (const [k, v] of Object.entries(source)) {
+        if (v && typeof v === 'object' && !Array.isArray(v) && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) {
+            out[k] = deepMerge(out[k], v);
+        } else {
+            out[k] = v;
+        }
+    }
+    return out;
+}
+
+/**
+ * Resolve all relevant files across QMK keyboard hierarchy for a target like
+ * "ergokeeb/rev4_1_trackball_dual" or "ergokeeb/ekgo/standard".
+ */
+function resolveKeyboardPaths(repoRoot, keyboard, keymap = DEFAULT_KEYMAP) {
+    const parts = keyboard.split('/').filter(Boolean);
+    const kbRoot = path.join(repoRoot, 'keyboards');
+    const chain = [];
+    let cur = kbRoot;
+    for (const p of parts) {
+        cur = path.join(cur, p);
+        chain.push(cur);
+    }
+    const leafDir = chain[chain.length - 1];
+    if (!fs.existsSync(leafDir)) {
+        throw new Error(`Keyboard directory not found: ${keyboard}`);
+    }
+
+    // Merge info.json / keyboard.json top-down
+    let mergedJson = {};
+    let editableKeyboardJsonPath = null;
+    for (const dir of chain) {
+        const infoP = path.join(dir, 'info.json');
+        const kbP = path.join(dir, 'keyboard.json');
+        if (fs.existsSync(infoP)) {
+            const parsed = readJsonc(infoP);
+            if (parsed) {
+                mergedJson = deepMerge(mergedJson, parsed);
+                editableKeyboardJsonPath = infoP;
+            }
+        }
+        if (fs.existsSync(kbP)) {
+            const parsed = readJsonc(kbP);
+            if (parsed) {
+                mergedJson = deepMerge(mergedJson, parsed);
+                editableKeyboardJsonPath = kbP;
+            }
+        }
+    }
+
+    // Nearest config.h, rules.mk, display.c from leaf upward (excluding keyboards/ergokeeb root)
+    const findNearest = (filename) => {
+        for (let i = chain.length - 1; i >= 1; i--) {
+            const candidate = path.join(chain[i], filename);
+            if (fs.existsSync(candidate)) return candidate;
+        }
+        return null;
+    };
+
+    const configHPath = findNearest('config.h') || path.join(leafDir, 'config.h');
+    const rulesMkPath = findNearest('rules.mk') || path.join(leafDir, 'rules.mk');
+    const displayCPath = findNearest('display.c');
+    const settingsDir = path.dirname(configHPath);
+    const settingsPath = path.join(settingsDir, 'ergokeeb_settings.json');
+
+    // Collect available keymaps (local first, then ancestor keymaps/)
+    const keymapMap = new Map();
+    for (let i = chain.length - 1; i >= 0; i--) {
+        const kmParent = path.join(chain[i], 'keymaps');
+        if (!fs.existsSync(kmParent)) continue;
+        for (const entry of fs.readdirSync(kmParent, { withFileTypes: true })) {
+            if (!entry.isDirectory()) continue;
+            if (!keymapMap.has(entry.name)) {
+                keymapMap.set(entry.name, path.join(kmParent, entry.name));
+            }
+        }
+    }
+
+    const availableKeymaps = Array.from(keymapMap.keys());
+    const resolvedKeymap = keymapMap.has(keymap)
+        ? keymap
+        : keymapMap.has('default')
+        ? 'default'
+        : availableKeymaps[0] || 'default';
+    const keymapDir = keymapMap.get(resolvedKeymap) || path.join(leafDir, 'keymaps', resolvedKeymap);
+
+    return {
+        keyboard,
+        keymap: resolvedKeymap,
+        availableKeymaps,
+        leafDir,
+        settingsDir,
+        settingsPath,
+        mergedJson,
+        editableKeyboardJsonPath: editableKeyboardJsonPath || path.join(leafDir, 'keyboard.json'),
+        configHPath,
+        rulesMkPath,
+        displayCPath,
+        keymapDir,
+        vialJsonPath: path.join(keymapDir, 'vial.json'),
+        keymapCPath: path.join(keymapDir, 'keymap.c'),
+        keymapConfigHPath: path.join(keymapDir, 'config.h'),
+        keymapRulesMkPath: path.join(keymapDir, 'rules.mk'),
+    };
+}
+
+function readAllConfigText(paths) {
+    let text = '';
+    const files = [
+        paths.configHPath,
+        path.join(paths.settingsDir, 'ergokeeb_generated_config.h'),
+        paths.keymapConfigHPath,
+    ];
+    for (const f of files) {
+        if (f && fs.existsSync(f)) {
+            text += '\n' + fs.readFileSync(f, 'utf8');
+        }
+    }
+    return text;
+}
+
+function readAllRulesText(paths) {
+    let text = '';
+    const files = [
+        paths.rulesMkPath,
+        path.join(paths.settingsDir, 'ergokeeb_generated_rules.mk'),
+        paths.keymapRulesMkPath,
+    ];
+    for (const f of files) {
+        if (f && fs.existsSync(f)) {
+            text += '\n' + fs.readFileSync(f, 'utf8');
+        }
+    }
+    return text;
+}
+
+function parseActiveDefine(text, macro) {
+    const lines = text.split(/\r?\n/);
+    let found = null;
+    for (const rawLine of lines) {
+        const line = rawLine.replace(/\/\/.*$/, '').trim();
+        const m = line.match(new RegExp(`^#define\\s+${macro}(?:\\s+(.+))?$`));
+        if (m) {
+            found = m[1] !== undefined ? m[1].trim() : true;
+        }
+    }
+    return found;
+}
+
+function parseRuleYesNo(text, key, fallback = false) {
+    const lines = text.split(/\r?\n/);
+    let val = fallback;
+    for (const rawLine of lines) {
+        const line = rawLine.replace(/#.*$/, '').trim();
+        const m = line.match(new RegExp(`^${key}\\s*[:+?]?=\\s*(.+)$`));
+        if (m) {
+            val = m[1].trim().toLowerCase() === 'yes';
+        }
+    }
+    return val;
+}
+
+function detectDisplayType(paths, rulesText) {
+    if (paths.displayCPath || parseRuleYesNo(rulesText, 'QUANTUM_PAINTER_ENABLE', false)) {
+        return 'tft_lvgl';
+    }
+    if (paths.mergedJson?.features?.oled || parseRuleYesNo(rulesText, 'OLED_ENABLE', false)) {
+        return 'oled';
+    }
+    return 'none';
+}
+
+function detectPointingType(configText, rulesText) {
+    const enabled = parseRuleYesNo(rulesText, 'POINTING_DEVICE_ENABLE', false);
+    if (!enabled) return 'none';
+    const mDriver = rulesText.match(/POINTING_DEVICE_DRIVER\s*=\s*(\S+)/);
+    const driver = mDriver ? mDriver[1].trim() : 'unknown';
+    if (parseActiveDefine(configText, 'POINTING_DEVICE_COMBINED')) {
+        return driver.includes('cirque') ? 'dual_trackpad' : 'dual_trackball';
+    }
+    if (driver.includes('cirque')) return 'trackpad';
+    return 'single_trackball';
+}
+
+function discoverAllKeyboards(repoRoot) {
+    const ergokeebDir = path.join(repoRoot, 'keyboards', 'ergokeeb');
+    const results = [];
+    if (!fs.existsSync(ergokeebDir)) return results;
+
+    function inspectTarget(relKeyboard) {
+        try {
+            const paths = resolveKeyboardPaths(repoRoot, relKeyboard);
+            const configText = readAllConfigText(paths);
+            const rulesText = readAllRulesText(paths);
+            const j = paths.mergedJson || {};
+            const matrixType = j.matrix_pins?.direct ? 'direct' : j.matrix_pins?.rows ? 'row_col' : 'unknown';
+            const displayType = detectDisplayType(paths, rulesText);
+            const pointingType = detectPointingType(configText, rulesText);
+
+            results.push({
+                keyboard: relKeyboard,
+                slug: relKeyboard.replace(/^ergokeeb\//, ''),
+                displayName: j.keyboard_name || relKeyboard.replace(/^ergokeeb\//, ''),
+                managed: fs.existsSync(paths.settingsPath),
+                hasScrollHeader: fs.existsSync(path.join(paths.settingsDir, 'trackball_scroll.h')),
+                hasTests: fs.existsSync(path.join(paths.settingsDir, 'tests', 'test_trackball_scroll.c')),
+                keymaps: paths.availableKeymaps,
+                defaultKeymap: paths.keymap,
+                matrixType,
+                displayType,
+                pointingType,
+                processor: j.processor || 'RP2040',
+            });
+        } catch {
+            // Skip malformed directories
+        }
+    }
+
+    for (const entry of fs.readdirSync(ergokeebDir, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        if (entry.name === 'keymaps' || entry.name === 'lib') continue;
+
+        const fullDir = path.join(ergokeebDir, entry.name);
+        const subDirs = fs
+            .readdirSync(fullDir, { withFileTypes: true })
+            .filter((d) => d.isDirectory() && !['keymaps', 'tests', 'lib'].includes(d.name))
+            .filter((d) => fs.existsSync(path.join(fullDir, d.name, 'keyboard.json')) || fs.existsSync(path.join(fullDir, d.name, 'info.json')));
+
+        if (subDirs.length > 0) {
+            for (const sub of subDirs) {
+                inspectTarget(`ergokeeb/${entry.name}/${sub.name}`);
+            }
+        } else if (
+            fs.existsSync(path.join(fullDir, 'keyboard.json')) ||
+            fs.existsSync(path.join(fullDir, 'info.json')) ||
+            fs.existsSync(path.join(fullDir, 'config.h'))
+        ) {
+            inspectTarget(`ergokeeb/${entry.name}`);
+        }
+    }
+
+    results.sort((a, b) => {
+        if (a.keyboard === DEFAULT_KEYBOARD) return -1;
+        if (b.keyboard === DEFAULT_KEYBOARD) return 1;
+        if (a.managed !== b.managed) return a.managed ? -1 : 1;
+        return a.slug.localeCompare(b.slug);
+    });
+
+    return results;
+}
+
+function defaultDisplaySettings(displayType, keyboardName) {
+    return {
+        enabled: displayType !== 'none',
+        type: displayType,
+        managedOled: false,
+        masterRotation: 0,
+        slaveRotation: 180,
+        timeoutMs: 30000,
+        brightness: 255,
+        brandTitle: 'ERGOKEEB',
+        customSubtitle: keyboardName || 'EKCorne TB',
+        slaveCustomText: 'Dual Trackball',
+        layerNames: ['BASE', 'NAV', 'NUM', 'SYM', 'MOUSE', 'EXTRA'],
+        widgets: {
+            showBrand: true,
+            showLayer: true,
+            showTrackballMode: true,
+            showCpi: true,
+            showAutoMouse: true,
+            showMods: true,
+            showWpm: false,
+            showKeylog: true,
+            showLogoOnSlave: true,
+        },
+        tft: {
+            width: 172,
+            height: 320,
+            offsetX: 34,
+            offsetY: 0,
+            timeoutMs: 0,
+            backlightLevel: 3,
+            wpmMax: 140,
+            trackballIdleMs: 200,
+        },
+    };
+}
+
+/**
+ * Load ergokeeb_settings.json if present, otherwise synthesize structured settings
+ * from the keyboard's existing QMK files so ANY board under ergokeeb/ can be configured.
+ */
+function loadOrSynthesizeSettings(repoRoot, keyboard, keymap) {
+    const paths = resolveKeyboardPaths(repoRoot, keyboard, keymap);
+    const configText = readAllConfigText(paths);
+    const rulesText = readAllRulesText(paths);
+    const displayType = detectDisplayType(paths, rulesText);
+    const j = paths.mergedJson || {};
+
+    let settings;
+    if (fs.existsSync(paths.settingsPath)) {
+        settings = JSON.parse(fs.readFileSync(paths.settingsPath, 'utf8'));
+    } else {
+        const handednessPin = j.split?.handedness?.pin || 'GP21';
+        let handednessMode = 'pin';
+        if (parseActiveDefine(configText, 'MASTER_LEFT')) handednessMode = 'master_left';
+        else if (parseActiveDefine(configText, 'MASTER_RIGHT')) handednessMode = 'master_right';
+        else if (parseActiveDefine(configText, 'EE_HANDS')) handednessMode = 'ee_hands';
+
+        const leftRot = parseActiveDefine(configText, 'POINTING_DEVICE_ROTATION_90')
+            ? 90
+            : parseActiveDefine(configText, 'POINTING_DEVICE_ROTATION_180')
+            ? 180
+            : parseActiveDefine(configText, 'POINTING_DEVICE_ROTATION_270')
+            ? 270
+            : 0;
+        const rightRot = parseActiveDefine(configText, 'POINTING_DEVICE_ROTATION_90_RIGHT')
+            ? 90
+            : parseActiveDefine(configText, 'POINTING_DEVICE_ROTATION_180_RIGHT')
+            ? 180
+            : parseActiveDefine(configText, 'POINTING_DEVICE_ROTATION_270_RIGHT')
+            ? 270
+            : 0;
+
+        const parseNum = (macro, fb) => {
+            const v = parseActiveDefine(configText, macro);
+            if (typeof v !== 'string') return fb;
+            const n = parseFloat(v);
+            return Number.isFinite(n) ? n : fb;
+        };
+
+        const parseUnlock = (macro, fb) => {
+            const v = parseActiveDefine(configText, macro);
+            if (typeof v !== 'string') return fb;
+            const m = v.match(/\{\s*(\d+)\s*,\s*(\d+)\s*\}/);
+            return m ? [Number(m[1]), Number(m[2])] : fb;
+        };
+
+        settings = {
+            schemaVersion: 1,
+            keyboard: paths.keyboard,
+            keymap: paths.keymap,
+            activePreset: 'Imported from QMK Files',
+            metadata: {
+                keyboardName: j.keyboard_name || paths.keyboard.replace(/^ergokeeb\//, ''),
+                manufacturer: j.manufacturer || 'ergokeeb',
+                maintainer: j.maintainer || 'ergokeeb',
+                vid: j.usb?.vid || '0x4653',
+                pid: j.usb?.pid || '0x0004',
+                deviceVersion: j.usb?.device_version || '1.0.0',
+                layerCount: j.dynamic_keymap?.layer_count || 6,
+                rgbMaxBrightness: j.rgb_matrix?.max_brightness || 50,
+                handednessMode,
+                handednessPin,
+                vialUnlockRows: parseUnlock('VIAL_UNLOCK_COMBO_ROWS', [0, 0]),
+                vialUnlockCols: parseUnlock('VIAL_UNLOCK_COMBO_COLS', [0, 1]),
+            },
+            trackball: {
+                leftScrollDefault: parseNum('ERGOKEEB_LEFT_SCROLL_DEFAULT', 1) !== 0,
+                leftCpi: parseNum('ERGOKEEB_LEFT_CPI', parseNum('PMW3389_CPI', 800)),
+                rightCpi: parseNum('ERGOKEEB_RIGHT_CPI', parseNum('PMW3389_CPI', 1000)),
+                snipeCpi: parseNum('ERGOKEEB_SNIPE_CPI', 400),
+                cpiStep: parseNum('ERGOKEEB_CPI_STEP', 200),
+                scrollDivisorV: parseNum('ERGOKEEB_SCROLL_DIVISOR_V', 24),
+                scrollDivisorH: parseNum('ERGOKEEB_SCROLL_DIVISOR_H', 24),
+                scrollInvertV: parseNum('ERGOKEEB_SCROLL_INVERT_V', 1) !== 0,
+                scrollInvertH: parseNum('ERGOKEEB_SCROLL_INVERT_H', 0) !== 0,
+                scrollHorizontalEnable: parseNum('ERGOKEEB_SCROLL_HORIZONTAL_ENABLE', 1) !== 0,
+                scrollAxisLock: parseNum('ERGOKEEB_SCROLL_AXIS_LOCK', 0) !== 0,
+                leftRotation: leftRot,
+                leftInvertX: Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_INVERT_X')),
+                leftInvertY: Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_INVERT_Y')),
+                rightRotation: rightRot,
+                rightInvertX: Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_INVERT_X_RIGHT')),
+                rightInvertY: Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_INVERT_Y_RIGHT')),
+                hiresScrollEnable: Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_HIRES_SCROLL_ENABLE')),
+            },
+            autoMouse: {
+                enabled: Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_AUTO_MOUSE_ENABLE')),
+                defaultLayer: parseNum('AUTO_MOUSE_DEFAULT_LAYER', 4),
+                timeoutMs: parseNum('AUTO_MOUSE_TIME', 650),
+                threshold: parseNum('AUTO_MOUSE_THRESHOLD', 10),
+                scrollTriggersAutoMouse: parseNum('ERGOKEEB_SCROLL_TRIGGERS_AUTO_MOUSE', 0) !== 0,
+            },
+            features: {
+                vial: parseRuleYesNo(rulesText, 'VIAL_ENABLE', true),
+                via: parseRuleYesNo(rulesText, 'VIA_ENABLE', true),
+                vialRgb: parseRuleYesNo(rulesText, 'VIALRGB_ENABLE', Boolean(j.features?.rgb_matrix)),
+                rgbMatrix: Boolean(j.features?.rgb_matrix),
+                oled: Boolean(j.features?.oled) || parseRuleYesNo(rulesText, 'OLED_ENABLE', false),
+                combo: parseRuleYesNo(rulesText, 'COMBO_ENABLE', true),
+                tapDance: parseRuleYesNo(rulesText, 'TAP_DANCE_ENABLE', true),
+                keyOverride: parseRuleYesNo(rulesText, 'KEY_OVERRIDE_ENABLE', false),
+                capsWord: parseRuleYesNo(rulesText, 'CAPS_WORD_ENABLE', false),
+                mousekey: j.features?.mousekey !== false,
+                nkro: j.features?.nkro !== false,
+                bootmagic: j.features?.bootmagic !== false,
+                extrakey: j.features?.extrakey !== false,
+                console: parseRuleYesNo(rulesText, 'CONSOLE_ENABLE', false),
+            },
+            customFeatures: [],
+            presets: [],
+        };
+    }
+
+    // Ensure trackball dual-side & layer-scroll fields always exist
+    settings.trackball = {
+        leftScrollDefault: true,
+        leftScrollLayerEnable: false,
+        leftScrollLayerAction: 'scroll',
+        leftScrollLayers: [],
+        rightScrollDefault: false,
+        rightScrollLayerEnable: false,
+        rightScrollLayerAction: 'scroll',
+        rightScrollLayers: [1],
+        rightScrollDivisorV: settings.trackball?.scrollDivisorV ?? 24,
+        rightScrollDivisorH: settings.trackball?.scrollDivisorH ?? 24,
+        rightScrollInvertV: settings.trackball?.scrollInvertV !== false,
+        rightScrollInvertH: Boolean(settings.trackball?.scrollInvertH),
+        rightScrollHorizontalEnable: settings.trackball?.scrollHorizontalEnable !== false,
+        rightScrollAxisLock: Boolean(settings.trackball?.scrollAxisLock),
+        ...(settings.trackball || {}),
+    };
+
+    // Ensure display section always exists and matches detected hardware
+    if (!settings.display) {
+        settings.display = defaultDisplaySettings(displayType, settings.metadata?.keyboardName);
+    } else {
+        settings.display.type = settings.display.type || displayType;
+        if (!settings.display.tft) {
+            settings.display.tft = defaultDisplaySettings(displayType, settings.metadata?.keyboardName).tft;
+        }
+        if (!settings.display.widgets) {
+            settings.display.widgets = defaultDisplaySettings(displayType, settings.metadata?.keyboardName).widgets;
+        }
+    }
+
+    // Hydrate TFT parameters from config.h if TFT board
+    if (displayType === 'tft_lvgl') {
+        const parseNum = (macro, fb) => {
+            const v = parseActiveDefine(configText, macro);
+            if (typeof v !== 'string') return fb;
+            const n = parseInt(v, 10);
+            return Number.isFinite(n) ? n : fb;
+        };
+        settings.display.tft = {
+            width: parseNum('LCD_WIDTH', settings.display.tft.width || 172),
+            height: parseNum('LCD_HEIGHT', settings.display.tft.height || 320),
+            offsetX: parseNum('LCD_OFFSETX', settings.display.tft.offsetX ?? 34),
+            offsetY: parseNum('LCD_OFFSETY', settings.display.tft.offsetY ?? 0),
+            timeoutMs: parseNum('QUANTUM_PAINTER_DISPLAY_TIMEOUT', settings.display.tft.timeoutMs ?? 0),
+            backlightLevel: parseNum('BACKLIGHT_DEFAULT_LEVEL', settings.display.tft.backlightLevel ?? 3),
+            wpmMax: settings.display.tft.wpmMax || 140,
+            trackballIdleMs: settings.display.tft.trackballIdleMs || 200,
+        };
+    }
+
+    settings.keyboard = paths.keyboard;
+    settings.keymap = paths.keymap;
+    return { paths, settings };
+}
+
+function copyDirRecursive(src, dest) {
+    fs.mkdirSync(dest, { recursive: true });
+    for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+        const srcPath = path.join(src, entry.name);
+        const destPath = path.join(dest, entry.name);
+        if (entry.isDirectory()) {
+            copyDirRecursive(srcPath, destPath);
+        } else {
+            fs.copyFileSync(srcPath, destPath);
+        }
+    }
+}
+
+function generateRandomVialUid() {
+    const bytes = crypto.randomBytes(8);
+    const hex = Array.from(bytes).map((b) => `0x${b.toString(16).toUpperCase().padStart(2, '0')}`);
+    return `{${hex.join(', ')}}`;
+}
+
+/**
+ * Clone an existing keyboard under keyboards/ergokeeb/ into a new standalone keyboard folder.
+ */
+function cloneKeyboard(repoRoot, options) {
+    const sourceKeyboard = String(options.sourceKeyboard || DEFAULT_KEYBOARD).trim();
+    const rawSlug = String(options.newSlug || '').trim().toLowerCase();
+    const keyboardName = String(options.keyboardName || rawSlug).trim();
+    const manufacturer = String(options.manufacturer || 'ergokeeb').trim();
+    const vid = /^0x[0-9a-fA-F]{4}$/.test(String(options.vid || '').trim()) ? String(options.vid).trim() : '0x4653';
+    const pid = /^0x[0-9a-fA-F]{4}$/.test(String(options.pid || '').trim()) ? String(options.pid).trim() : '0x0005';
+    const newUid = options.generateNewUid !== false;
+
+    if (!/^[a-z0-9][a-z0-9_-]{1,40}$/.test(rawSlug)) {
+        throw new Error('New keyboard folder slug must be 2–41 lowercase letters, digits, "_" or "-".');
+    }
+    if (['keymaps', 'lib'].includes(rawSlug)) {
+        throw new Error(`Reserved folder name: ${rawSlug}`);
+    }
+
+    const destDir = path.join(repoRoot, 'keyboards', 'ergokeeb', rawSlug);
+    if (fs.existsSync(destDir)) {
+        throw new Error(`Keyboard folder already exists: keyboards/ergokeeb/${rawSlug}`);
+    }
+
+    const srcPaths = resolveKeyboardPaths(repoRoot, sourceKeyboard, options.sourceKeymap || DEFAULT_KEYMAP);
+    const { settings: srcSettings } = loadOrSynthesizeSettings(repoRoot, sourceKeyboard, srcPaths.keymap);
+
+    fs.mkdirSync(destDir, { recursive: true });
+
+    // If cloning a subvariant (e.g. ergokeeb/ekgo/standard), copy parent files first, then overlay merged keyboard.json
+    const srcParts = sourceKeyboard.split('/');
+    if (srcParts.length > 2) {
+        const parentDir = path.join(repoRoot, 'keyboards', srcParts[0], srcParts[1]);
+        for (const entry of fs.readdirSync(parentDir, { withFileTypes: true })) {
+            if (entry.isDirectory()) {
+                if (entry.name === 'keymaps' || entry.name === 'tests') {
+                    copyDirRecursive(path.join(parentDir, entry.name), path.join(destDir, entry.name));
+                }
+            } else if (entry.name !== 'info.json' && entry.name !== 'keyboard.json') {
+                fs.copyFileSync(path.join(parentDir, entry.name), path.join(destDir, entry.name));
+            }
+        }
+        // Write flattened merged keyboard.json
+        const merged = deepMerge({}, srcPaths.mergedJson);
+        merged.keyboard_name = keyboardName;
+        merged.manufacturer = manufacturer;
+        merged.usb = { ...(merged.usb || {}), vid, pid };
+        fs.writeFileSync(path.join(destDir, 'keyboard.json'), JSON.stringify(merged, null, 4) + '\n', 'utf8');
+    } else {
+        copyDirRecursive(srcPaths.leafDir, destDir);
+        const kbJsonPath = path.join(destDir, 'keyboard.json');
+        const merged = deepMerge({}, srcPaths.mergedJson);
+        merged.keyboard_name = keyboardName;
+        merged.manufacturer = manufacturer;
+        merged.usb = { ...(merged.usb || {}), vid, pid };
+        fs.writeFileSync(kbJsonPath, JSON.stringify(merged, null, 4) + '\n', 'utf8');
+    }
+
+    // Ensure local keymaps/default exists so cloned keyboard is 100% self-contained
+    const destDefaultKm = path.join(destDir, 'keymaps', 'default');
+    if (!fs.existsSync(destDefaultKm)) {
+        if (fs.existsSync(srcPaths.keymapDir)) {
+            copyDirRecursive(srcPaths.keymapDir, destDefaultKm);
+        }
+    }
+
+    // Update vial.json name, VID, PID across all local keymaps
+    const destKeymapsRoot = path.join(destDir, 'keymaps');
+    let generatedUidStr = null;
+    if (fs.existsSync(destKeymapsRoot)) {
+        for (const kmEntry of fs.readdirSync(destKeymapsRoot, { withFileTypes: true })) {
+            if (!kmEntry.isDirectory()) continue;
+            const kmDir = path.join(destKeymapsRoot, kmEntry.name);
+            const vjPath = path.join(kmDir, 'vial.json');
+            if (fs.existsSync(vjPath)) {
+                try {
+                    const vj = readJsonc(vjPath);
+                    vj.name = keyboardName;
+                    vj.vendorId = vid;
+                    vj.productId = pid;
+                    fs.writeFileSync(vjPath, JSON.stringify(vj, null, 4) + '\n', 'utf8');
+                } catch {
+                    // keep original if unreadable
+                }
+            }
+            const cfgPath = path.join(kmDir, 'config.h');
+            if (newUid && fs.existsSync(cfgPath)) {
+                generatedUidStr = generateRandomVialUid();
+                let cfg = fs.readFileSync(cfgPath, 'utf8');
+                if (/#define\s+VIAL_KEYBOARD_UID\s+\{[^}]+\}/.test(cfg)) {
+                    cfg = cfg.replace(
+                        /#define\s+VIAL_KEYBOARD_UID\s+\{[^}]+\}/,
+                        `#define VIAL_KEYBOARD_UID ${generatedUidStr}`
+                    );
+                } else {
+                    cfg += `\n#define VIAL_KEYBOARD_UID ${generatedUidStr}\n`;
+                }
+                fs.writeFileSync(cfgPath, cfg, 'utf8');
+            }
+        }
+    }
+
+    // Write fresh ergokeeb_settings.json for the cloned keyboard
+    const newKeyboard = `ergokeeb/${rawSlug}`;
+    const clonedSettings = deepMerge({}, srcSettings);
+    clonedSettings.keyboard = newKeyboard;
+    clonedSettings.keymap = 'default';
+    clonedSettings.metadata = {
+        ...clonedSettings.metadata,
+        keyboardName,
+        manufacturer,
+        vid,
+        pid,
+    };
+    fs.writeFileSync(
+        path.join(destDir, 'ergokeeb_settings.json'),
+        JSON.stringify(clonedSettings, null, 2) + '\n',
+        'utf8'
+    );
+
+    return {
+        keyboard: newKeyboard,
+        keymap: 'default',
+        slug: rawSlug,
+        keyboardName,
+        vid,
+        pid,
+        vialUid: generatedUidStr,
+        destDir,
+    };
+}
+
+module.exports = {
+    DEFAULT_KEYBOARD,
+    DEFAULT_KEYMAP,
+    stripJsonComments,
+    readJsonc,
+    deepMerge,
+    resolveKeyboardPaths,
+    readAllConfigText,
+    readAllRulesText,
+    parseActiveDefine,
+    parseRuleYesNo,
+    detectDisplayType,
+    discoverAllKeyboards,
+    defaultDisplaySettings,
+    loadOrSynthesizeSettings,
+    cloneKeyboard,
+};
