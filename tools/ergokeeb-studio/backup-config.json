@@ -4,7 +4,7 @@
   "scope": "all",
   "createTag": true,
   "createReleaseWithUf2": false,
-  "lastBackupAt": "2026-12-27T06:40:49.139Z",
-  "lastBackupCommit": "05155a8e15",
-  "lastBackupUrl": "https://github.com/patwyh/vial-qmk/commit/05155a8e15955b890ed3c9763974c49c2162fd02"
+  "lastBackupAt": "2026-12-27T15:31:11.542Z",
+  "lastBackupCommit": "25abd0905d",
+  "lastBackupUrl": "https://github.com/patwyh/vial-qmk/commit/25abd0905d9d3389005fabbe4cf75169d967e691"
 }
