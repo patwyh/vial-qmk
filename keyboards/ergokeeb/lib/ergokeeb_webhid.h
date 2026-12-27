@@ -1,0 +1,396 @@
+// Copyright 2026 ErgoKeeb
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Shared ErgoKeeb Live WebHID & Persistent EEPROM Protocol (v1)
+// Coexists cleanly with VIA & Vial on QMK Raw HID (usagePage 0xFF60, usage 0x61).
+
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "trackball_scroll.h"
+
+#define ERGOKEEB_HID_CMD_ID           0xE0
+#define ERGOKEEB_HID_PROTOCOL_VERSION 1
+#define ERGOKEEB_EEPROM_MAGIC         0x454B // "EK"
+#define ERGOKEEB_EEPROM_VERSION       1
+
+// Capabilities bitmask returned by EK_HID_GET_INFO
+#define ERGOKEEB_CAP_DUAL_TRACKBALL   (1U << 0)
+#define ERGOKEEB_CAP_AUTO_MOUSE       (1U << 1)
+#define ERGOKEEB_CAP_PER_LAYER_4MODE  (1U << 2)
+#define ERGOKEEB_CAP_EEPROM_PERSIST   (1U << 3)
+#define ERGOKEEB_CAP_LEFT_TRACKBALL   (1U << 4)
+#define ERGOKEEB_CAP_RIGHT_TRACKBALL  (1U << 5)
+
+// Scroll flags bitmask (used in left_flags / right_flags)
+#define ERGOKEEB_SFLAG_INVERT_V       (1U << 0)
+#define ERGOKEEB_SFLAG_INVERT_H       (1U << 1)
+#define ERGOKEEB_SFLAG_HORIZ_ENABLE   (1U << 2)
+#define ERGOKEEB_SFLAG_AXIS_LOCK      (1U << 3)
+
+// Auto-mouse flags bitmask
+#define ERGOKEEB_AMFLAG_ENABLED       (1U << 0)
+#define ERGOKEEB_AMFLAG_SCROLL_TRIG   (1U << 1)
+
+enum ergokeeb_hid_subcmd {
+    EK_HID_GET_INFO        = 0x01,
+    EK_HID_GET_CORE_CONFIG = 0x02,
+    EK_HID_SET_CORE_CONFIG = 0x03,
+    EK_HID_GET_LAYER_MODES = 0x04,
+    EK_HID_SET_LAYER_MODES = 0x05,
+    EK_HID_SAVE_EEPROM     = 0x06,
+    EK_HID_RESET_DEFAULTS  = 0x07,
+};
+
+enum ergokeeb_hid_status {
+    EK_HID_OK          = 0x00,
+    EK_HID_ERR_SUBCMD  = 0x01,
+    EK_HID_ERR_PARAM   = 0x02,
+    EK_HID_ERR_LENGTH  = 0x03,
+};
+
+// Persistent 62-byte packed EEPROM block (fits inside EECONFIG_USER_DATA_SIZE = 64)
+typedef struct __attribute__((packed)) {
+    uint16_t magic;
+    uint8_t  version;
+    uint8_t  left_default_mode;
+    uint8_t  left_layer_overrides_enable;
+    uint8_t  right_default_mode;
+    uint8_t  right_layer_overrides_enable;
+    uint16_t left_cpi;
+    uint16_t right_cpi;
+    uint16_t snipe_cpi;
+    uint16_t cpi_step;
+    uint8_t  left_divisor_v;
+    uint8_t  left_divisor_h;
+    uint8_t  left_flags;
+    uint8_t  right_divisor_v;
+    uint8_t  right_divisor_h;
+    uint8_t  right_flags;
+    uint8_t  auto_mouse_flags;
+    uint8_t  auto_mouse_layer;
+    uint16_t auto_mouse_timeout_ms;
+    uint8_t  auto_mouse_threshold;
+    uint8_t  left_layer_modes[ERGOKEEB_MAX_LAYERS];
+    uint8_t  right_layer_modes[ERGOKEEB_MAX_LAYERS];
+    uint8_t  reserved[2];
+} ergokeeb_eeprom_config_t;
+
+_Static_assert(sizeof(ergokeeb_eeprom_config_t) <= 64, "ergokeeb_eeprom_config_t exceeds 64-byte EECONFIG_USER_DATA_SIZE");
+
+typedef struct {
+    ergokeeb_side_scroll_config_t   *left_cfg;
+    ergokeeb_side_scroll_config_t   *right_cfg;
+    ergokeeb_dual_trackball_state_t *tb_state;
+    bool                            *am_enabled;
+    uint8_t                         *am_layer;
+    uint16_t                        *am_timeout_ms;
+    uint8_t                         *am_threshold;
+    bool                            *scroll_triggers_am;
+    uint8_t                          layer_count;
+    uint8_t                          capabilities;
+    const char                      *model_name;
+    uint8_t (*get_active_layer)(void);
+    void (*apply_hardware)(void);
+    void (*save_eeprom)(const ergokeeb_eeprom_config_t *cfg);
+    void (*load_defaults)(ergokeeb_eeprom_config_t *cfg);
+} ergokeeb_webhid_ctx_t;
+
+static inline uint8_t ergokeeb_clamp_u8(uint8_t v, uint8_t lo, uint8_t hi) {
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
+}
+
+static inline uint16_t ergokeeb_clamp_u16(uint16_t v, uint16_t lo, uint16_t hi) {
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
+}
+
+static inline uint8_t ergokeeb_sanitize_mode(uint8_t m, uint8_t fallback) {
+    return (m <= ERGOKEEB_TB_MODE_DISABLED) ? m : fallback;
+}
+
+static inline uint8_t ergokeeb_sanitize_layer_mode(uint8_t m) {
+    if (m == ERGOKEEB_TB_MODE_INHERIT || m <= ERGOKEEB_TB_MODE_DISABLED) {
+        return m;
+    }
+    return ERGOKEEB_TB_MODE_INHERIT;
+}
+
+static inline uint16_t ergokeeb_read_u16_le(const uint8_t *p) {
+    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+
+static inline void ergokeeb_write_u16_le(uint8_t *p, uint16_t v) {
+    p[0] = (uint8_t)(v & 0xFF);
+    p[1] = (uint8_t)((v >> 8) & 0xFF);
+}
+
+static inline bool ergokeeb_eeprom_is_valid(const ergokeeb_eeprom_config_t *cfg) {
+    return cfg->magic == ERGOKEEB_EEPROM_MAGIC && cfg->version == ERGOKEEB_EEPROM_VERSION;
+}
+
+static inline void ergokeeb_sanitize_eeprom_config(ergokeeb_eeprom_config_t *cfg) {
+    cfg->magic                        = ERGOKEEB_EEPROM_MAGIC;
+    cfg->version                      = ERGOKEEB_EEPROM_VERSION;
+    cfg->left_default_mode            = ergokeeb_sanitize_mode(cfg->left_default_mode, ERGOKEEB_TB_MODE_SCROLL);
+    cfg->left_layer_overrides_enable  = cfg->left_layer_overrides_enable ? 1 : 0;
+    cfg->right_default_mode           = ergokeeb_sanitize_mode(cfg->right_default_mode, ERGOKEEB_TB_MODE_CURSOR);
+    cfg->right_layer_overrides_enable = cfg->right_layer_overrides_enable ? 1 : 0;
+    cfg->left_cpi                     = ergokeeb_clamp_cpi(cfg->left_cpi);
+    cfg->right_cpi                    = ergokeeb_clamp_cpi(cfg->right_cpi);
+    cfg->snipe_cpi                    = ergokeeb_clamp_u16(ergokeeb_clamp_cpi(cfg->snipe_cpi), 100, 4000);
+    cfg->cpi_step                     = ergokeeb_clamp_u16(ergokeeb_clamp_cpi(cfg->cpi_step), 50, 1000);
+    cfg->left_divisor_v               = ergokeeb_clamp_u8(cfg->left_divisor_v, 1, 128);
+    cfg->left_divisor_h               = ergokeeb_clamp_u8(cfg->left_divisor_h, 1, 128);
+    cfg->left_flags                   &= 0x0F;
+    cfg->right_divisor_v              = ergokeeb_clamp_u8(cfg->right_divisor_v, 1, 128);
+    cfg->right_divisor_h              = ergokeeb_clamp_u8(cfg->right_divisor_h, 1, 128);
+    cfg->right_flags                  &= 0x0F;
+    cfg->auto_mouse_flags             &= 0x03;
+    cfg->auto_mouse_layer             = ergokeeb_clamp_u8(cfg->auto_mouse_layer, 0, ERGOKEEB_MAX_LAYERS - 1);
+    cfg->auto_mouse_timeout_ms        = ergokeeb_clamp_u16(cfg->auto_mouse_timeout_ms, 100, 5000);
+    cfg->auto_mouse_threshold         = ergokeeb_clamp_u8(cfg->auto_mouse_threshold, 1, 100);
+    for (uint8_t i = 0; i < ERGOKEEB_MAX_LAYERS; i++) {
+        cfg->left_layer_modes[i]  = ergokeeb_sanitize_layer_mode(cfg->left_layer_modes[i]);
+        cfg->right_layer_modes[i] = ergokeeb_sanitize_layer_mode(cfg->right_layer_modes[i]);
+    }
+    cfg->reserved[0] = 0;
+    cfg->reserved[1] = 0;
+}
+
+static inline void ergokeeb_pack_runtime_to_eeprom(const ergokeeb_webhid_ctx_t *ctx, ergokeeb_eeprom_config_t *out) {
+    memset(out, 0, sizeof(*out));
+    out->magic                        = ERGOKEEB_EEPROM_MAGIC;
+    out->version                      = ERGOKEEB_EEPROM_VERSION;
+    out->left_default_mode            = (uint8_t)ctx->tb_state->left.base_mode;
+    out->left_layer_overrides_enable  = ctx->left_cfg->layer_overrides_enable ? 1 : 0;
+    out->right_default_mode           = (uint8_t)ctx->tb_state->right.base_mode;
+    out->right_layer_overrides_enable = ctx->right_cfg->layer_overrides_enable ? 1 : 0;
+    out->left_cpi                     = ctx->tb_state->left_cpi;
+    out->right_cpi                    = ctx->tb_state->right_cpi;
+    out->snipe_cpi                    = ctx->tb_state->snipe_cpi;
+    out->cpi_step                     = ctx->tb_state->cpi_step;
+    out->left_divisor_v               = (uint8_t)ergokeeb_clamp_i16((int32_t)(ctx->left_cfg->divisor_v + 0.5f), 1, 128);
+    out->left_divisor_h               = (uint8_t)ergokeeb_clamp_i16((int32_t)(ctx->left_cfg->divisor_h + 0.5f), 1, 128);
+    out->left_flags                   = (uint8_t)((ctx->left_cfg->invert_v ? ERGOKEEB_SFLAG_INVERT_V : 0) |
+                                (ctx->left_cfg->invert_h ? ERGOKEEB_SFLAG_INVERT_H : 0) |
+                                (ctx->left_cfg->horizontal_enable ? ERGOKEEB_SFLAG_HORIZ_ENABLE : 0) |
+                                (ctx->left_cfg->axis_lock ? ERGOKEEB_SFLAG_AXIS_LOCK : 0));
+    out->right_divisor_v              = (uint8_t)ergokeeb_clamp_i16((int32_t)(ctx->right_cfg->divisor_v + 0.5f), 1, 128);
+    out->right_divisor_h              = (uint8_t)ergokeeb_clamp_i16((int32_t)(ctx->right_cfg->divisor_h + 0.5f), 1, 128);
+    out->right_flags                  = (uint8_t)((ctx->right_cfg->invert_v ? ERGOKEEB_SFLAG_INVERT_V : 0) |
+                                 (ctx->right_cfg->invert_h ? ERGOKEEB_SFLAG_INVERT_H : 0) |
+                                 (ctx->right_cfg->horizontal_enable ? ERGOKEEB_SFLAG_HORIZ_ENABLE : 0) |
+                                 (ctx->right_cfg->axis_lock ? ERGOKEEB_SFLAG_AXIS_LOCK : 0));
+    out->auto_mouse_flags             = (uint8_t)(((*ctx->am_enabled) ? ERGOKEEB_AMFLAG_ENABLED : 0) |
+                                      ((*ctx->scroll_triggers_am) ? ERGOKEEB_AMFLAG_SCROLL_TRIG : 0));
+    out->auto_mouse_layer             = *ctx->am_layer;
+    out->auto_mouse_timeout_ms        = *ctx->am_timeout_ms;
+    out->auto_mouse_threshold         = *ctx->am_threshold;
+    memcpy(out->left_layer_modes, ctx->left_cfg->layer_modes, ERGOKEEB_MAX_LAYERS);
+    memcpy(out->right_layer_modes, ctx->right_cfg->layer_modes, ERGOKEEB_MAX_LAYERS);
+}
+
+static inline void ergokeeb_apply_eeprom_to_runtime(const ergokeeb_eeprom_config_t *in, const ergokeeb_webhid_ctx_t *ctx) {
+    ergokeeb_eeprom_config_t cfg = *in;
+    ergokeeb_sanitize_eeprom_config(&cfg);
+
+    ctx->tb_state->left.base_mode             = (ergokeeb_tb_mode_t)cfg.left_default_mode;
+    ctx->tb_state->right.base_mode            = (ergokeeb_tb_mode_t)cfg.right_default_mode;
+    ctx->tb_state->left_cpi                   = cfg.left_cpi;
+    ctx->tb_state->right_cpi                  = cfg.right_cpi;
+    ctx->tb_state->snipe_cpi                  = cfg.snipe_cpi;
+    ctx->tb_state->cpi_step                   = cfg.cpi_step;
+    ergokeeb_side_reset_accum(&ctx->tb_state->left);
+    ergokeeb_side_reset_accum(&ctx->tb_state->right);
+
+    ctx->left_cfg->layer_overrides_enable     = (cfg.left_layer_overrides_enable != 0);
+    ctx->left_cfg->divisor_v                  = (float)cfg.left_divisor_v;
+    ctx->left_cfg->divisor_h                  = (float)cfg.left_divisor_h;
+    ctx->left_cfg->invert_v                   = (cfg.left_flags & ERGOKEEB_SFLAG_INVERT_V) != 0;
+    ctx->left_cfg->invert_h                   = (cfg.left_flags & ERGOKEEB_SFLAG_INVERT_H) != 0;
+    ctx->left_cfg->horizontal_enable          = (cfg.left_flags & ERGOKEEB_SFLAG_HORIZ_ENABLE) != 0;
+    ctx->left_cfg->axis_lock                  = (cfg.left_flags & ERGOKEEB_SFLAG_AXIS_LOCK) != 0;
+    memcpy(ctx->left_cfg->layer_modes, cfg.left_layer_modes, ERGOKEEB_MAX_LAYERS);
+
+    ctx->right_cfg->layer_overrides_enable    = (cfg.right_layer_overrides_enable != 0);
+    ctx->right_cfg->divisor_v                 = (float)cfg.right_divisor_v;
+    ctx->right_cfg->divisor_h                 = (float)cfg.right_divisor_h;
+    ctx->right_cfg->invert_v                  = (cfg.right_flags & ERGOKEEB_SFLAG_INVERT_V) != 0;
+    ctx->right_cfg->invert_h                  = (cfg.right_flags & ERGOKEEB_SFLAG_INVERT_H) != 0;
+    ctx->right_cfg->horizontal_enable         = (cfg.right_flags & ERGOKEEB_SFLAG_HORIZ_ENABLE) != 0;
+    ctx->right_cfg->axis_lock                 = (cfg.right_flags & ERGOKEEB_SFLAG_AXIS_LOCK) != 0;
+    memcpy(ctx->right_cfg->layer_modes, cfg.right_layer_modes, ERGOKEEB_MAX_LAYERS);
+
+    *ctx->am_enabled                          = (cfg.auto_mouse_flags & ERGOKEEB_AMFLAG_ENABLED) != 0;
+    *ctx->scroll_triggers_am                  = (cfg.auto_mouse_flags & ERGOKEEB_AMFLAG_SCROLL_TRIG) != 0;
+    *ctx->am_layer                            = cfg.auto_mouse_layer;
+    *ctx->am_timeout_ms                       = cfg.auto_mouse_timeout_ms;
+    *ctx->am_threshold                        = cfg.auto_mouse_threshold;
+
+    if (ctx->apply_hardware) {
+        ctx->apply_hardware();
+    }
+}
+
+/**
+ * Handle an incoming 32-byte ErgoKeeb WebHID command in place.
+ * Returns true if the packet was handled (data[0] == ERGOKEEB_HID_CMD_ID).
+ */
+static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, const ergokeeb_webhid_ctx_t *ctx) {
+    if (length < 32 || data[0] != ERGOKEEB_HID_CMD_ID) {
+        return false;
+    }
+
+    uint8_t subcmd = data[1];
+    ergokeeb_eeprom_config_t cfg;
+
+    switch (subcmd) {
+        case EK_HID_GET_INFO: {
+            uint8_t active_layer = ctx->get_active_layer ? ctx->get_active_layer() : 0;
+            uint8_t l_eff        = (uint8_t)ergokeeb_get_effective_mode(&ctx->tb_state->left, ctx->left_cfg, active_layer);
+            uint8_t r_eff        = (uint8_t)ergokeeb_get_effective_mode(&ctx->tb_state->right, ctx->right_cfg, active_layer);
+            memset(&data[2], 0, 30);
+            data[2]  = EK_HID_OK;
+            data[3]  = ERGOKEEB_HID_PROTOCOL_VERSION;
+            data[4]  = ctx->capabilities ? ctx->capabilities : (uint8_t)(ERGOKEEB_CAP_DUAL_TRACKBALL | ERGOKEEB_CAP_AUTO_MOUSE | ERGOKEEB_CAP_PER_LAYER_4MODE | ERGOKEEB_CAP_EEPROM_PERSIST | ERGOKEEB_CAP_LEFT_TRACKBALL | ERGOKEEB_CAP_RIGHT_TRACKBALL);
+            data[5]  = ctx->layer_count;
+            data[6]  = active_layer;
+            data[7]  = l_eff;
+            data[8]  = r_eff;
+            data[9]  = ctx->tb_state->snipe_active ? 1 : 0;
+            data[10] = (*ctx->am_enabled) ? 1 : 0;
+            ergokeeb_write_u16_le(&data[11], ctx->tb_state->left_cpi);
+            ergokeeb_write_u16_le(&data[13], ctx->tb_state->right_cpi);
+            if (ctx->model_name) {
+                for (uint8_t i = 0; i < 16 && ctx->model_name[i] != '\0'; i++) {
+                    data[15 + i] = (uint8_t)ctx->model_name[i];
+                }
+            }
+            return true;
+        }
+
+        case EK_HID_GET_CORE_CONFIG: {
+            ergokeeb_pack_runtime_to_eeprom(ctx, &cfg);
+            memset(&data[2], 0, 30);
+            data[2]  = EK_HID_OK;
+            data[3]  = cfg.left_default_mode;
+            data[4]  = cfg.left_layer_overrides_enable;
+            data[5]  = cfg.right_default_mode;
+            data[6]  = cfg.right_layer_overrides_enable;
+            ergokeeb_write_u16_le(&data[7], cfg.left_cpi);
+            ergokeeb_write_u16_le(&data[9], cfg.right_cpi);
+            ergokeeb_write_u16_le(&data[11], cfg.snipe_cpi);
+            ergokeeb_write_u16_le(&data[13], cfg.cpi_step);
+            data[15] = cfg.left_divisor_v;
+            data[16] = cfg.left_divisor_h;
+            data[17] = cfg.left_flags;
+            data[18] = cfg.right_divisor_v;
+            data[19] = cfg.right_divisor_h;
+            data[20] = cfg.right_flags;
+            data[21] = cfg.auto_mouse_flags;
+            data[22] = cfg.auto_mouse_layer;
+            ergokeeb_write_u16_le(&data[23], cfg.auto_mouse_timeout_ms);
+            data[25] = cfg.auto_mouse_threshold;
+            return true;
+        }
+
+        case EK_HID_SET_CORE_CONFIG: {
+            ergokeeb_pack_runtime_to_eeprom(ctx, &cfg);
+            cfg.left_default_mode            = data[3];
+            cfg.left_layer_overrides_enable  = data[4];
+            cfg.right_default_mode           = data[5];
+            cfg.right_layer_overrides_enable = data[6];
+            cfg.left_cpi                     = ergokeeb_read_u16_le(&data[7]);
+            cfg.right_cpi                    = ergokeeb_read_u16_le(&data[9]);
+            cfg.snipe_cpi                    = ergokeeb_read_u16_le(&data[11]);
+            cfg.cpi_step                     = ergokeeb_read_u16_le(&data[13]);
+            cfg.left_divisor_v               = data[15];
+            cfg.left_divisor_h               = data[16];
+            cfg.left_flags                   = data[17];
+            cfg.right_divisor_v              = data[18];
+            cfg.right_divisor_h              = data[19];
+            cfg.right_flags                  = data[20];
+            cfg.auto_mouse_flags             = data[21];
+            cfg.auto_mouse_layer             = data[22];
+            cfg.auto_mouse_timeout_ms        = ergokeeb_read_u16_le(&data[23]);
+            cfg.auto_mouse_threshold         = data[25];
+            bool save_now                    = (data[26] != 0);
+
+            ergokeeb_sanitize_eeprom_config(&cfg);
+            ergokeeb_apply_eeprom_to_runtime(&cfg, ctx);
+            if (save_now && ctx->save_eeprom) {
+                ctx->save_eeprom(&cfg);
+            }
+            data[2] = EK_HID_OK;
+            return true;
+        }
+
+        case EK_HID_GET_LAYER_MODES: {
+            uint8_t side = data[2];
+            if (side > 1) {
+                data[2] = EK_HID_ERR_PARAM;
+                return true;
+            }
+            const uint8_t *src = (side == 0) ? ctx->left_cfg->layer_modes : ctx->right_cfg->layer_modes;
+            memset(&data[2], 0, 30);
+            data[2] = EK_HID_OK;
+            data[3] = side;
+            memcpy(&data[4], src, ERGOKEEB_MAX_LAYERS);
+            return true;
+        }
+
+        case EK_HID_SET_LAYER_MODES: {
+            uint8_t side     = data[2];
+            bool    save_now = (data[3] != 0);
+            if (side > 1) {
+                data[2] = EK_HID_ERR_PARAM;
+                return true;
+            }
+            ergokeeb_pack_runtime_to_eeprom(ctx, &cfg);
+            uint8_t *dst = (side == 0) ? cfg.left_layer_modes : cfg.right_layer_modes;
+            for (uint8_t i = 0; i < ERGOKEEB_MAX_LAYERS; i++) {
+                dst[i] = ergokeeb_sanitize_layer_mode(data[4 + i]);
+            }
+            ergokeeb_apply_eeprom_to_runtime(&cfg, ctx);
+            if (save_now && ctx->save_eeprom) {
+                ctx->save_eeprom(&cfg);
+            }
+            data[2] = EK_HID_OK;
+            return true;
+        }
+
+        case EK_HID_SAVE_EEPROM: {
+            ergokeeb_pack_runtime_to_eeprom(ctx, &cfg);
+            ergokeeb_sanitize_eeprom_config(&cfg);
+            if (ctx->save_eeprom) {
+                ctx->save_eeprom(&cfg);
+            }
+            data[2] = EK_HID_OK;
+            return true;
+        }
+
+        case EK_HID_RESET_DEFAULTS: {
+            if (ctx->load_defaults) {
+                ctx->load_defaults(&cfg);
+                ergokeeb_sanitize_eeprom_config(&cfg);
+                ergokeeb_apply_eeprom_to_runtime(&cfg, ctx);
+                if (ctx->save_eeprom) {
+                    ctx->save_eeprom(&cfg);
+                }
+            }
+            data[2] = EK_HID_OK;
+            return true;
+        }
+
+        default:
+            data[2] = EK_HID_ERR_SUBCMD;
+            return true;
+    }
+}

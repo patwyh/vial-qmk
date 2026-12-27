@@ -5,6 +5,7 @@
 #include "display.h"
 #include "pointing_device.h"
 #include "print.h"
+#include "../lib/ergokeeb_trackball_runtime.h"
 
 static bool display_enabled;
 static uint16_t last_keycode = KC_NO;
@@ -15,11 +16,12 @@ bool is_display_enabled(void) {
     return display_enabled;
 }
 
-// Track trackball movement
+// Track trackball movement & apply live ErgoKeeb 4-mode scroll/cursor engine
 report_mouse_t pointing_device_task_kb(report_mouse_t mouse_report) {
     if (mouse_report.x != 0 || mouse_report.y != 0 || mouse_report.buttons != 0) {
         last_trackball_activity = timer_read32(); // Record movement time
     }
+    mouse_report = ergokeeb_tb_runtime_task_single(mouse_report);
     return pointing_device_task_user(mouse_report);
 }
 
@@ -48,6 +50,11 @@ void housekeeping_task_kb(void) {
     }
 }
 
+void eeconfig_init_kb(void) {
+    ergokeeb_tb_runtime_init_eeprom();
+    eeconfig_init_user();
+}
+
 void keyboard_post_init_kb(void) {
     display_enabled = false;
 
@@ -57,6 +64,7 @@ void keyboard_post_init_kb(void) {
     }
 
     keyboard_post_init_user();
+    ergokeeb_tb_runtime_post_init();
 }
 
 uint16_t get_last_pressed_keycode(void) {

@@ -199,9 +199,16 @@
         modelName += String.fromCharCode(res[i]);
       }
 
+      const caps = res[4];
+      const hasExplicitSides = (caps & 0x30) !== 0;
+      const hasLeftTrackball = hasExplicitSides ? (caps & 0x10) !== 0 : (caps & 0x01) !== 0;
+      const hasRightTrackball = hasExplicitSides ? (caps & 0x20) !== 0 : true;
+
       return {
         protocolVersion: res[3],
-        capabilities: res[4],
+        capabilities: caps,
+        hasLeftTrackball,
+        hasRightTrackball,
         layerCount: res[5] || 6,
         activeLayer: res[6],
         leftEffectiveMode: NUM_TO_MODE[res[7]] || 'scroll',

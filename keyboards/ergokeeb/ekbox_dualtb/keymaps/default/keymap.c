@@ -1,6 +1,7 @@
 #include QMK_KEYBOARD_H
 #include "print.h"
 #include "pointing_device.h"
+#include "../../../lib/ergokeeb_trackball_runtime.h"
 
 enum custom_layers {
     _BASE = 0,   // 0 BASE
@@ -116,36 +117,20 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 };
 
 void keyboard_post_init_user(void) {
-    pointing_device_set_cpi_on_side(true, 800); //Set cpi on left side to a low value for slower scrolling.
-    pointing_device_set_cpi_on_side(false, 2000); //Set cpi on right side to a reasonable value for mousing.
+    // CPI & 4-mode trackball settings are loaded from EEPROM by ergokeeb_trackball_runtime
 }
 
 report_mouse_t pointing_device_task_combined_user(report_mouse_t left_report, report_mouse_t right_report) {
-// --- RIGHT TRACKBALL ROTATION (Mouse) ---
-    // Store original values before modifying
+    // Preserve physical sensor orientation before ErgoKeeb 4-mode scroll/cursor processing
     int8_t r_x = right_report.x;
     int8_t r_y = right_report.y;
-    
-    // Example: Rotate Right Trackball 90° Clockwise
-    // (For 90° CCW, use: .x = -r_y, .y = r_x)
-    // (For 180°, use: .x = -r_x, .y = -r_y)
     right_report.x = -r_y;
     right_report.y = -r_x;
 
-    // --- LEFT TRACKBALL ROTATION (Scroll) ---
-    // Store original values before modifying
     int8_t l_x = left_report.x;
     int8_t l_y = left_report.y;
-
-    // Example: Rotate Left Trackball 90° Counter-Clockwise
     left_report.x = -l_y;
     left_report.y = l_x;
-    
-    // Convert the newly rotated left movement into scroll H/V movement
-    left_report.h = left_report.x;
-    left_report.v = -left_report.y; 
-    left_report.x = 0;              // Prevent left trackball from moving the cursor
-    left_report.y = 0;
-    
-    return pointing_device_combine_reports(left_report, right_report);
+
+    return ergokeeb_tb_runtime_task_combined(left_report, right_report);
 }

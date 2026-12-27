@@ -13,4 +13,5 @@ SPLIT_WPM_ENABLE = yes
 MOUSEKEY_ENABLE = yes
 
 SRC += lvgl_helpers.c \
-	   display.c
+	   display.c \
+	   keyboards/ergokeeb/lib/ergokeeb_trackball_runtime.c

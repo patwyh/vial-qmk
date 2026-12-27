@@ -418,6 +418,12 @@ code, .mono { font-family: var(--font-mono); }
 .split-bar {
   display: grid; grid-template-columns: 1fr auto 1fr; gap: 18px; align-items: center;
 }
+.split-bar.single-side {
+  grid-template-columns: 1fr auto;
+}
+#tbGrid.single-side {
+  grid-template-columns: 1fr 1fr;
+}
 .half-box {
   background: rgba(8, 11, 17, 0.72); border: 1px solid var(--border); border-radius: 12px;
   padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;

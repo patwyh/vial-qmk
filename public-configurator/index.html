@@ -182,8 +182,12 @@
 
       <!-- Live Split Status Bar -->
       <section class="card">
-        <div class="split-bar">
-          <div class="half-box">
+        <div class="card-header" style="margin-bottom:10px;">
+          <span class="half-meta">ACTIVE TRACKBALL HARDWARE</span>
+          <span class="pill pill-cyan" id="tbCapabilityPill">DUAL TRACKBALL</span>
+        </div>
+        <div class="split-bar" id="tbSplitBar">
+          <div class="half-box" id="visLeftBox">
             <div>
               <div class="half-meta" style="margin-bottom:4px;">LEFT TRACKBALL</div>
               <span class="pill pill-cyan" id="visLeftRole">LEFT · SCROLL (L0)</span>
@@ -199,7 +203,7 @@
             <div class="sim-layer-pills" id="previewLayerPills"></div>
           </div>
 
-          <div class="half-box">
+          <div class="half-box" id="visRightBox">
             <div>
               <div class="half-meta" style="margin-bottom:4px;">RIGHT TRACKBALL</div>
               <span class="pill pill-emerald" id="visRightRole">RIGHT · CURSOR (L0)</span>
@@ -213,9 +217,9 @@
       </section>
 
       <!-- Left & Right Trackball Cards -->
-      <section class="grid-2">
+      <section class="grid-2" id="tbGrid">
         <!-- LEFT TRACKBALL -->
-        <div class="card">
+        <div class="card" id="leftTrackballCard">
           <div class="card-header">
             <div>
               <h2>Left Trackball</h2>
@@ -277,7 +281,7 @@
 
         <!-- RIGHT TRACKBALL + AUTO-MOUSE -->
         <div class="stack-col">
-          <div class="card">
+          <div class="card" id="rightTrackballCard">
             <div class="card-header">
               <div>
                 <h2>Right Trackball</h2>

@@ -1,0 +1,14 @@
+// Copyright 2026 ErgoKeeb
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "report.h"
+
+void           ergokeeb_tb_runtime_init_eeprom(void);
+void           ergokeeb_tb_runtime_post_init(void);
+report_mouse_t ergokeeb_tb_runtime_task_single(report_mouse_t mouse_report);
+report_mouse_t ergokeeb_tb_runtime_task_combined(report_mouse_t left_report, report_mouse_t right_report);
+bool           ergokeeb_tb_runtime_hid(uint8_t *data, uint8_t length);

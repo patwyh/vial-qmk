@@ -84,6 +84,8 @@
     previewLayer: 0,
     deviceName: '',
     hasTrackballHid: false,
+    hasLeftTrackball: true,
+    hasRightTrackball: true,
     dirtyEeprom: false,
     syncTimer: null,
     testV: 0,
@@ -185,6 +187,29 @@
     $('btnSaveEeprom').disabled = !tbConnected;
     $('btnResetDefaults').disabled = !tbConnected;
     $('trackballUnsupportedBanner').classList.toggle('hidden', !connected || state.hasTrackballHid);
+
+    const showLeft = !tbConnected || state.hasLeftTrackball;
+    const showRight = !tbConnected || state.hasRightTrackball;
+    const isSingleSide = showLeft !== showRight;
+
+    $('visLeftBox').classList.toggle('hidden', !showLeft);
+    $('leftTrackballCard').classList.toggle('hidden', !showLeft);
+    $('visRightBox').classList.toggle('hidden', !showRight);
+    $('rightTrackballCard').classList.toggle('hidden', !showRight);
+    $('tbSplitBar').classList.toggle('single-side', isSingleSide);
+    $('tbGrid').classList.toggle('single-side', isSingleSide);
+
+    const capPill = $('tbCapabilityPill');
+    if (showLeft && showRight) {
+      capPill.textContent = 'DUAL TRACKBALL (L + R)';
+      capPill.className = 'pill pill-cyan';
+    } else if (showRight) {
+      capPill.textContent = 'RIGHT TRACKBALL ONLY';
+      capPill.className = 'pill pill-emerald';
+    } else if (showLeft) {
+      capPill.textContent = 'LEFT TRACKBALL ONLY';
+      capPill.className = 'pill pill-cyan';
+    }
 
     const pill = $('connPill');
     const banner = $('statusBanner');
@@ -312,6 +337,8 @@
       if (hasTrackballHid && info) {
         state.layerCount = info.layerCount || 6;
         state.previewLayer = info.activeLayer || 0;
+        state.hasLeftTrackball = info.hasLeftTrackball !== false;
+        state.hasRightTrackball = info.hasRightTrackball !== false;
 
         const hasUrlCfg = new URLSearchParams(window.location.search).has('cfg');
         if (hasUrlCfg && confirm(`Connected to ${deviceName}!\n\nApply the shared trackball link configuration to your keyboard now? (Cancel to load the keyboard's existing settings instead.)`)) {
@@ -431,6 +458,8 @@
     });
     hid.onDisconnectCallback = () => {
       state.hasTrackballHid = false;
+      state.hasLeftTrackball = true;
+      state.hasRightTrackball = true;
       state.dirtyEeprom = false;
       updateConnectionUi();
       if (window.ErgoKeebVialUI) window.ErgoKeebVialUI.onDisconnect();

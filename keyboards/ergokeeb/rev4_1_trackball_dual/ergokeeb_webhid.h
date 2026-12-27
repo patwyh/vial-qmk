@@ -22,6 +22,8 @@
 #define ERGOKEEB_CAP_AUTO_MOUSE       (1U << 1)
 #define ERGOKEEB_CAP_PER_LAYER_4MODE  (1U << 2)
 #define ERGOKEEB_CAP_EEPROM_PERSIST   (1U << 3)
+#define ERGOKEEB_CAP_LEFT_TRACKBALL   (1U << 4)
+#define ERGOKEEB_CAP_RIGHT_TRACKBALL  (1U << 5)
 
 // Scroll flags bitmask (used in left_flags / right_flags)
 #define ERGOKEEB_SFLAG_INVERT_V       (1U << 0)
@@ -89,6 +91,7 @@ typedef struct {
     uint8_t                         *am_threshold;
     bool                            *scroll_triggers_am;
     uint8_t                          layer_count;
+    uint8_t                          capabilities;
     const char                      *model_name;
     uint8_t (*get_active_layer)(void);
     void (*apply_hardware)(void);
@@ -256,7 +259,7 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
             memset(&data[2], 0, 30);
             data[2]  = EK_HID_OK;
             data[3]  = ERGOKEEB_HID_PROTOCOL_VERSION;
-            data[4]  = (uint8_t)(ERGOKEEB_CAP_DUAL_TRACKBALL | ERGOKEEB_CAP_AUTO_MOUSE | ERGOKEEB_CAP_PER_LAYER_4MODE | ERGOKEEB_CAP_EEPROM_PERSIST);
+            data[4]  = ctx->capabilities ? ctx->capabilities : (uint8_t)(ERGOKEEB_CAP_DUAL_TRACKBALL | ERGOKEEB_CAP_AUTO_MOUSE | ERGOKEEB_CAP_PER_LAYER_4MODE | ERGOKEEB_CAP_EEPROM_PERSIST | ERGOKEEB_CAP_LEFT_TRACKBALL | ERGOKEEB_CAP_RIGHT_TRACKBALL);
             data[5]  = ctx->layer_count;
             data[6]  = active_layer;
             data[7]  = l_eff;

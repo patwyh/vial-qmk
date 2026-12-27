@@ -44,3 +44,7 @@
 #define SPI_DIVISOR     1    // SPI Clock Divisor
 #define SPI_MODE        3
 
+#define EECONFIG_USER_DATA_SIZE 64
+#define ERGOKEEB_TB_SKIP_COMBINED_KB
+#define ERGOKEEB_MODEL_NAME "EKBOX DualTB"
+

@@ -8,3 +8,5 @@ BACKLIGHT_ENABLE = yes
 BACKLIGHT_DRIVER = pwm
 
 CONSOLE_ENABLE = yes
+AUTO_MOUSE_ENABLE = yes
+SRC += keyboards/ergokeeb/lib/ergokeeb_trackball_runtime.c
