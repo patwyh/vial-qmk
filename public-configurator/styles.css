@@ -226,6 +226,13 @@ code, .mono { font-family: var(--font-mono); }
 .kb-key.kind-custom { border-color: rgba(16, 185, 129, 0.6); background: rgba(16, 185, 129, 0.15); color: #6ee7b7; }
 .kb-key.kind-macro { border-color: rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.14); color: #fcd34d; }
 .kb-key.kind-td { border-color: rgba(244, 63, 94, 0.55); background: rgba(244, 63, 94, 0.14); color: #fda4af; }
+.kb-key.is-encoder { border-radius: 99px; border-style: dashed; }
+.demo-board-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.layout-options-bar { justify-content: flex-start; gap: 10px; }
+.opt-chip {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted);
+  background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px;
+}
 .kb-key.unlock-target {
   background: rgba(245, 158, 11, 0.35);
   border-color: var(--amber);

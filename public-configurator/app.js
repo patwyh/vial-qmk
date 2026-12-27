@@ -181,7 +181,6 @@
     const tbConnected = connected && state.hasTrackballHid;
 
     $('btnConnect').classList.toggle('hidden', connected);
-    $('btnConnectAny').classList.toggle('hidden', connected);
     $('btnDisconnect').classList.toggle('hidden', !connected);
     $('btnSaveEeprom').disabled = !tbConnected;
     $('btnResetDefaults').disabled = !tbConnected;
@@ -304,9 +303,9 @@
     scheduleLiveSync();
   }
 
-  async function connectKeyboard(anyQmk = false) {
+  async function connectKeyboard() {
     try {
-      const { deviceName, hasTrackballHid, info } = await hid.connect(anyQmk);
+      const { deviceName, hasTrackballHid, info } = await hid.connect();
       state.deviceName = deviceName;
       state.hasTrackballHid = Boolean(hasTrackballHid);
 
@@ -425,8 +424,7 @@
     });
 
     // Connection & EEPROM actions
-    $('btnConnect').addEventListener('click', () => connectKeyboard(false));
-    $('btnConnectAny').addEventListener('click', () => connectKeyboard(true));
+    $('btnConnect').addEventListener('click', () => connectKeyboard());
     $('btnDisconnect').addEventListener('click', async () => {
       await hid.disconnect();
       showToast('Disconnected keyboard.', 'info');
@@ -579,7 +577,6 @@
     if (!window.ErgoKeebWebHID.isSupported()) {
       $('browserWarnBanner').classList.remove('hidden');
       $('btnConnect').disabled = true;
-      $('btnConnectAny').disabled = true;
     }
     const openedShareCfg = loadShareLinkFromUrl();
     bindControls();

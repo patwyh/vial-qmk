@@ -1,6 +1,6 @@
-// ErgoKeeb Configurator — Full Vial UI Controller
-// Covers Keymap, Combos, Tap Dance, Macros, Key Overrides, VialRGB Lighting,
-// QMK Settings, Security Unlock/Lock, and Live Matrix Tester (WebHID + Demo Mode).
+// ErgoKeeb Configurator — Full Universal Vial UI Controller
+// Auto-loads embedded XZ-compressed vial.json from ANY connected Vial keyboard
+// (EKCorne TB, Corne v4 Right Trackball, EKBOX, EKGO, EKSS, or any other Vial board).
 
 (function (global) {
   const $ = (id) => document.getElementById(id);
@@ -42,27 +42,37 @@
     ControlRight: 0xE4, ShiftRight: 0xE5, AltRight: 0xE6, MetaRight: 0xE7,
   };
 
-  function createDefaultState() {
+  function createDefaultState(demoBoardKey = 'ekcorne_tb') {
     const KC = global.ErgoKeebKeycodes;
+    const def = KC.DEMO_BOARDS[demoBoardKey] || KC.DEMO_BOARDS.ekcorne_tb;
+    const layout = KC.parseVialLayout(def);
+    const firstKey = layout.keys.find((k) => !k.isEncoder) || { r: 0, c: 0 };
+
     return {
       connected: false,
       vialReady: false,
       vialProtocol: 6,
-      uid: 'DEMO-EKCORNE',
-      hasVialRgb: true,
+      uid: 'DEMO-MODE',
+      demoBoardKey,
+      boardName: layout.name,
+      hasVialRgb: layout.lighting === 'vialrgb',
       unlocked: true,
       unlockInProgress: false,
       unlockKeys: [[0, 0], [0, 1]],
       unlockPollTimer: null,
 
-      // Layout & Keymap
-      rows: KC.EKCORNE_TB_LAYOUT.rows,
-      cols: KC.EKCORNE_TB_LAYOUT.cols,
+      // Dynamic Layout & Keymap
+      layout,
+      customKeycodes: layout.customKeycodes,
+      layoutOptions: [],
+      rows: layout.rows,
+      cols: layout.cols,
       layerCount: 6,
       activeLayer: 0,
       viewMode: 'visual', // 'visual' | 'matrix'
-      selectedKey: { r: 0, c: 1 },
-      keymap: KC.buildDemoKeymap(),
+      selectedKey: { isEncoder: false, r: firstKey.r, c: firstKey.c, encIdx: -1, encDir: -1 },
+      keymap: KC.buildDemoKeymap(layout.rows, layout.cols),
+      encoders: [], // [layer][encIdx] = [ccwKc, cwKc]
       pickerTab: 'Basic',
       pickerSearch: '',
 
@@ -150,12 +160,6 @@
     return `rgb(${Math.round((r + m) * 255)}, ${Math.round((g + m) * 255)}, ${Math.round((b + m) * 255)})`;
   }
 
-  function formatKcShort(code) {
-    const d = global.ErgoKeebKeycodes.keycodeToDisplay(code);
-    if (!code) return 'None';
-    return d.sub ? `${d.sub}:${d.label}` : (d.label || d.qmk);
-  }
-
   function escapeHtml(str) {
     return String(str)
       .replace(/&/g, '&amp;')
@@ -187,6 +191,12 @@
       this.renderAll();
     }
 
+    formatKcShort(code) {
+      if (!code) return 'None';
+      const d = global.ErgoKeebKeycodes.keycodeToDisplay(code, this.state.customKeycodes);
+      return d.sub ? `${d.sub}:${d.label}` : (d.label || d.qmk);
+    }
+
     async onConnect({ deviceName }) {
       this.state.connected = true;
       this.state.vialReady = false;
@@ -202,8 +212,31 @@
     onDisconnect() {
       this._stopUnlockPolling();
       this._stopMatrixPolling();
-      this.state = createDefaultState();
+      this.state = createDefaultState(this.state.demoBoardKey);
       this.renderAll();
+    }
+
+    applyVialDefinition(vialDef) {
+      const KC = global.ErgoKeebKeycodes;
+      const s = this.state;
+      const parsed = KC.parseVialLayout(vialDef);
+      s.layout = parsed;
+      s.boardName = parsed.name || s.boardName;
+      s.rows = parsed.rows;
+      s.cols = parsed.cols;
+      s.customKeycodes = parsed.customKeycodes;
+      if (parsed.lighting === 'vialrgb') s.hasVialRgb = true;
+
+      const firstKey = parsed.keys.find((k) => !k.isEncoder);
+      if (firstKey) {
+        s.selectedKey = { isEncoder: false, r: firstKey.r, c: firstKey.c, encIdx: -1, encDir: -1 };
+      } else {
+        s.selectedKey = { isEncoder: false, r: 0, c: 0, encIdx: -1, encDir: -1 };
+      }
+      // If current picker tab doesn't exist for this board, reset to Basic
+      const tabs = KC.getPickerTabs(s.customKeycodes);
+      if (!tabs[s.pickerTab]) s.pickerTab = 'Basic';
+      return parsed;
     }
 
     async loadAllVialData(deviceName = 'Keyboard') {
@@ -228,8 +261,43 @@
       s.unlockInProgress = unlockStatus.inProgress;
       if (unlockStatus.keys.length) s.unlockKeys = unlockStatus.keys;
 
-      // Keymap (8x7 for EKCorne TB)
+      // Auto-load the keyboard's own embedded XZ-compressed vial.json!
+      let loadedDef = false;
+      try {
+        const vialDef = await this.vial.getKeyboardDefinition();
+        this.applyVialDefinition(vialDef);
+        loadedDef = true;
+      } catch (err) {
+        s.boardName = deviceName;
+        this.toast(`Could not read embedded vial.json (${err.message}); using Matrix Grid fallback.`, 'info');
+        s.viewMode = 'matrix';
+      }
+
+      // Layout options (if keyboard defines labels)
+      if (s.layout.labels && s.layout.labels.length) {
+        try {
+          const rawOpt = await this.vial.getLayoutOptions();
+          s.layoutOptions = KC.decodeLayoutOptions(rawOpt, s.layout.labels);
+        } catch {
+          s.layoutOptions = s.layout.labels.map(() => 0);
+        }
+      } else {
+        s.layoutOptions = [];
+      }
+
+      // Keymap using THIS keyboard's exact rows x cols!
       s.keymap = await this.vial.getKeymap(s.layerCount, s.rows, s.cols);
+
+      // Rotary encoders (if present in vial.json)
+      if (s.layout.encoderCount > 0) {
+        try {
+          s.encoders = await this.vial.getAllEncoders(s.layerCount, s.layout.encoderCount);
+        } catch {
+          s.encoders = [];
+        }
+      } else {
+        s.encoders = [];
+      }
 
       // Combos, Tap Dance, Key Overrides
       s.combos = counts.combo > 0 ? await this.vial.getAllCombos(counts.combo) : [];
@@ -277,7 +345,19 @@
         s.supportedQsids = new Set();
       }
 
-      this.toast(`Loaded full Vial profile from ${deviceName} (${s.layerCount} layers, ${counts.combo} combos, ${counts.tapDance} TD, ${s.macroCount} macros).`, 'success');
+      const keyCount = this._visibleKeys().length;
+      this.toast(
+        `Loaded "${s.boardName}"${loadedDef ? ` (${s.rows}×${s.cols}, ${keyCount} keys)` : ''}: ${s.layerCount} layers, ${counts.combo} combos, ${counts.tapDance} TD, ${s.macroCount} macros.`,
+        'success'
+      );
+    }
+
+    _visibleKeys() {
+      const s = this.state;
+      return (s.layout?.keys || []).filter((k) => {
+        if (k.optIdx < 0) return true;
+        return (s.layoutOptions[k.optIdx] ?? 0) === k.optVal;
+      });
     }
 
     renderAll() {
@@ -354,7 +434,7 @@
       $('unlockKeysHint').textContent = `Hold these highlighted keys together: ${keysText || 'Top-left two keys'}`;
       $('unlockProgressBar').style.width = '0%';
       $('unlockCounterText').textContent = 'Waiting for you to hold the unlock keys…';
-      this._renderMiniKeyboard($('unlockMiniKeyboard'), {
+      this._renderKeyboard($('unlockMiniKeyboard'), {
         highlightSet: new Set(this.state.unlockKeys.map(([r, c]) => `${r},${c}`)),
       });
     }
@@ -415,50 +495,88 @@
       }
     }
 
-    // ==================== MINI / SPLIT KEYBOARD RENDERER ====================
-    _renderMiniKeyboard(container, { highlightSet = new Set(), pressedSet = new Set(), testedSet = new Set(), onClick = null, layerData = null, selectedKey = null } = {}) {
+    // ==================== DYNAMIC KLE KEYBOARD RENDERER ====================
+    _renderKeyboard(container, { highlightSet = new Set(), pressedSet = new Set(), testedSet = new Set(), onClick = null, layerData = null, encoderLayerData = null, selectedKey = null } = {}) {
       if (!container) return;
-      const layout = global.ErgoKeebKeycodes.EKCORNE_TB_LAYOUT;
+      const s = this.state;
+      const layout = s.layout;
       const KC = global.ErgoKeebKeycodes;
+      const keys = this._visibleKeys();
       container.innerHTML = '';
+
+      if (!keys.length) {
+        container.innerHTML = '<div class="empty-note">No physical layout keys defined — switch to Matrix Grid view above.</div>';
+        return;
+      }
+
+      const isMini = container.dataset.mini === '1';
+      const maxWidthPx = isMini ? 500 : 1140;
+      const baseUnit = isMini ? 30 : 54;
+      const unitPx = Math.max(isMini ? 18 : 34, Math.min(baseUnit, Math.floor(maxWidthPx / Math.max(1, layout.bounds.width))));
+      const gap = isMini ? 3 : 4;
+      const pad = isMini ? 6 : 12;
 
       const stage = document.createElement('div');
       stage.className = 'kb-stage';
-      // 15 units wide, 4.75 units tall
-      const unitPx = container.dataset.mini === '1' ? 30 : 54;
-      const gap = container.dataset.mini === '1' ? 3 : 5;
-      stage.style.width = `${15 * unitPx}px`;
-      stage.style.height = `${4.85 * unitPx}px`;
+      stage.style.width = `${Math.ceil(layout.bounds.width * unitPx + pad * 2)}px`;
+      stage.style.height = `${Math.ceil(layout.bounds.height * unitPx + pad * 2)}px`;
 
-      for (const k of layout.keys) {
-        const w = (k.w || 1) * unitPx - gap;
-        const h = (k.h || 1) * unitPx - gap;
-        const keyId = `${k.r},${k.c}`;
-        const code = layerData?.[k.r]?.[k.c] ?? 0;
-        const disp = KC.keycodeToDisplay(code);
+      for (const k of keys) {
+        const w = Math.max(18, k.w * unitPx - gap);
+        const h = Math.max(18, k.h * unitPx - gap);
+        const keyId = k.isEncoder ? `e${k.encIdx},${k.encDir}` : `${k.r},${k.c}`;
+        const code = k.isEncoder
+          ? (encoderLayerData?.[k.encIdx]?.[k.encDir] ?? 0)
+          : (layerData?.[k.r]?.[k.c] ?? 0);
+        const disp = KC.keycodeToDisplay(code, s.customKeycodes);
+
+        const isSel = selectedKey && (
+          k.isEncoder
+            ? (selectedKey.isEncoder && selectedKey.encIdx === k.encIdx && selectedKey.encDir === k.encDir)
+            : (!selectedKey.isEncoder && selectedKey.r === k.r && selectedKey.c === k.c)
+        );
 
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = `kb-key kind-${disp.kind}`;
-        if (selectedKey && selectedKey.r === k.r && selectedKey.c === k.c) btn.classList.add('selected');
-        if (highlightSet.has(keyId)) btn.classList.add('unlock-target');
-        if (testedSet.has(keyId)) btn.classList.add('tested');
-        if (pressedSet.has(keyId)) btn.classList.add('pressed');
+        btn.className = `kb-key kind-${disp.kind}${k.isEncoder ? ' is-encoder' : ''}`;
+        if (isSel) btn.classList.add('selected');
+        if (!k.isEncoder && highlightSet.has(keyId)) btn.classList.add('unlock-target');
+        if (!k.isEncoder && testedSet.has(keyId)) btn.classList.add('tested');
+        if (!k.isEncoder && pressedSet.has(keyId)) btn.classList.add('pressed');
 
-        btn.style.left = `${k.x * unitPx}px`;
-        btn.style.top = `${k.y * unitPx}px`;
+        const leftPx = (k.x - layout.bounds.minX) * unitPx + pad;
+        const topPx = (k.y - layout.bounds.minY) * unitPx + pad;
+        btn.style.left = `${leftPx}px`;
+        btn.style.top = `${topPx}px`;
         btn.style.width = `${w}px`;
         btn.style.height = `${h}px`;
-        btn.title = layerData ? `(${k.r},${k.c}) ${disp.qmk} [0x${code.toString(16).toUpperCase().padStart(4, '0')}]` : `Row ${k.r}, Col ${k.c}`;
 
-        if (container.dataset.mini === '1') {
-          btn.innerHTML = highlightSet.has(keyId) ? `<span class="kb-lbl">HOLD</span>` : `<span class="kb-sub">${k.r},${k.c}</span>`;
+        if (k.rot) {
+          const ox = (k.rx - k.x) * unitPx;
+          const oy = (k.ry - k.y) * unitPx;
+          btn.style.transformOrigin = `${ox}px ${oy}px`;
+          btn.style.transform = `rotate(${k.rot}deg)`;
+        }
+
+        if (k.isEncoder) {
+          const dirLbl = k.encDir === 0 ? '↺ CCW' : '↻ CW';
+          btn.title = `Encoder #${k.encIdx} ${dirLbl}: ${disp.qmk} [0x${code.toString(16).toUpperCase().padStart(4, '0')}]`;
+          btn.innerHTML = isMini
+            ? `<span class="kb-sub">E${k.encIdx}</span>`
+            : `<span class="kb-sub">E${k.encIdx} ${k.encDir === 0 ? '↺' : '↻'}</span><span class="kb-lbl">${escapeHtml(disp.label || '·')}</span>`;
         } else {
-          btn.innerHTML = `${disp.sub ? `<span class="kb-sub">${escapeHtml(disp.sub)}</span>` : ''}<span class="kb-lbl">${escapeHtml(disp.label || (code === 0 ? '·' : disp.qmk))}</span>`;
+          btn.title = layerData
+            ? `(${k.r},${k.c}) ${disp.qmk} [0x${code.toString(16).toUpperCase().padStart(4, '0')}]`
+            : `Row ${k.r}, Col ${k.c}`;
+          if (isMini) {
+            btn.innerHTML = highlightSet.has(keyId) ? `<span class="kb-lbl">HOLD</span>` : `<span class="kb-sub">${k.r},${k.c}</span>`;
+          } else {
+            btn.innerHTML = `${disp.sub ? `<span class="kb-sub">${escapeHtml(disp.sub)}</span>` : ''}<span class="kb-lbl">${escapeHtml(disp.label || (code === 0 ? '·' : disp.qmk))}</span>`;
+          }
         }
 
         if (onClick) {
-          btn.addEventListener('click', () => onClick(k.r, k.c));
+          btn.addEventListener('click', () => onClick(k));
         }
         stage.appendChild(btn);
       }
@@ -469,6 +587,18 @@
     renderKeymapTab() {
       const s = this.state;
       const KC = global.ErgoKeebKeycodes;
+
+      // Demo board switcher only visible when disconnected
+      const demoWrap = $('kmDemoBoardWrap');
+      if (demoWrap) demoWrap.classList.toggle('hidden', s.connected);
+      const demoSel = $('kmDemoBoardSelect');
+      if (demoSel) demoSel.value = s.demoBoardKey;
+
+      // Board info badge
+      const visibleCount = this._visibleKeys().filter((k) => !k.isEncoder).length;
+      if ($('kmBoardBadge')) {
+        $('kmBoardBadge').textContent = `${s.boardName} · ${s.rows}×${s.cols} · ${visibleCount} keys${s.layout.encoderCount ? ` · ${s.layout.encoderCount} enc` : ''}`;
+      }
 
       // Layer tabs
       const layerBar = $('kmLayerTabs');
@@ -487,6 +617,37 @@
         }
       }
 
+      // Dynamic Layout Options bar (only when keys actually reference layout options)
+      const optBar = $('kmLayoutOptionsBar');
+      const hasTaggedKeys = (s.layout?.keys || []).some((k) => k.optIdx >= 0);
+      if (optBar) {
+        if (hasTaggedKeys && s.layout.labels.length) {
+          optBar.classList.remove('hidden');
+          optBar.innerHTML = '<span class="half-meta">Layout Options:</span>';
+          s.layout.labels.forEach((lbl, idx) => {
+            const curVal = s.layoutOptions[idx] ?? 0;
+            if (Array.isArray(lbl)) {
+              const wrap = document.createElement('label');
+              wrap.className = 'opt-chip';
+              const title = lbl[0];
+              const choices = lbl.slice(1);
+              wrap.innerHTML = `<span>${escapeHtml(title)}</span><select>${choices.map((c, ci) => `<option value="${ci}" ${ci === curVal ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}</select>`;
+              wrap.querySelector('select').addEventListener('change', (e) => this._updateLayoutOption(idx, Number(e.target.value)));
+              optBar.appendChild(wrap);
+            } else {
+              const wrap = document.createElement('label');
+              wrap.className = 'bit-chip';
+              wrap.innerHTML = `<input type="checkbox" ${curVal ? 'checked' : ''} /><span>${escapeHtml(lbl)}</span>`;
+              wrap.querySelector('input').addEventListener('change', (e) => this._updateLayoutOption(idx, e.target.checked ? 1 : 0));
+              optBar.appendChild(wrap);
+            }
+          });
+        } else {
+          optBar.classList.add('hidden');
+          optBar.innerHTML = '';
+        }
+      }
+
       // View mode buttons
       $('btnKmViewVisual')?.classList.toggle('active', s.viewMode === 'visual');
       $('btnKmViewMatrix')?.classList.toggle('active', s.viewMode === 'matrix');
@@ -494,13 +655,16 @@
       // Keyboard canvas or raw matrix grid
       const canvasEl = $('kmKeyboardCanvas');
       const layerData = s.keymap[s.activeLayer] || [];
+      const encoderLayerData = s.encoders[s.activeLayer] || [];
+
       if (canvasEl) {
         if (s.viewMode === 'visual') {
-          this._renderMiniKeyboard(canvasEl, {
+          this._renderKeyboard(canvasEl, {
             layerData,
+            encoderLayerData,
             selectedKey: s.selectedKey,
-            onClick: (r, c) => {
-              s.selectedKey = { r, c };
+            onClick: (k) => {
+              s.selectedKey = { isEncoder: k.isEncoder, r: k.r, c: k.c, encIdx: k.encIdx, encDir: k.encDir };
               this.renderKeymapTab();
             },
           });
@@ -508,7 +672,7 @@
           canvasEl.innerHTML = '';
           const grid = document.createElement('div');
           grid.className = 'matrix-grid';
-          grid.style.gridTemplateColumns = `44px repeat(${s.cols}, minmax(64px, 1fr))`;
+          grid.style.gridTemplateColumns = `44px repeat(${s.cols}, minmax(60px, 1fr))`;
 
           grid.appendChild(document.createElement('div'));
           for (let c = 0; c < s.cols; c++) {
@@ -524,14 +688,14 @@
             grid.appendChild(rh);
             for (let c = 0; c < s.cols; c++) {
               const code = layerData?.[r]?.[c] ?? 0;
-              const disp = KC.keycodeToDisplay(code);
+              const disp = KC.keycodeToDisplay(code, s.customKeycodes);
               const cell = document.createElement('button');
               cell.type = 'button';
-              cell.className = `matrix-cell kind-${disp.kind} ${s.selectedKey.r === r && s.selectedKey.c === c ? 'selected' : ''}`;
+              cell.className = `matrix-cell kind-${disp.kind} ${!s.selectedKey.isEncoder && s.selectedKey.r === r && s.selectedKey.c === c ? 'selected' : ''}`;
               cell.innerHTML = `${disp.sub ? `<span class="kb-sub">${escapeHtml(disp.sub)}</span>` : ''}<span class="kb-lbl">${escapeHtml(disp.label || '·')}</span>`;
               cell.title = `(${r},${c}) ${disp.qmk}`;
               cell.addEventListener('click', () => {
-                s.selectedKey = { r, c };
+                s.selectedKey = { isEncoder: false, r, c, encIdx: -1, encDir: -1 };
                 this.renderKeymapTab();
               });
               grid.appendChild(cell);
@@ -542,9 +706,16 @@
       }
 
       // Selected key inspector
-      const selCode = layerData?.[s.selectedKey.r]?.[s.selectedKey.c] ?? 0;
-      const selDisp = KC.keycodeToDisplay(selCode);
-      if ($('kmSelectedPos')) $('kmSelectedPos').textContent = `L${s.activeLayer} · Row ${s.selectedKey.r}, Col ${s.selectedKey.c}`;
+      const sel = s.selectedKey;
+      const selCode = sel.isEncoder
+        ? (encoderLayerData?.[sel.encIdx]?.[sel.encDir] ?? 0)
+        : (layerData?.[sel.r]?.[sel.c] ?? 0);
+      const selDisp = KC.keycodeToDisplay(selCode, s.customKeycodes);
+      if ($('kmSelectedPos')) {
+        $('kmSelectedPos').textContent = sel.isEncoder
+          ? `L${s.activeLayer} · Encoder #${sel.encIdx} ${sel.encDir === 0 ? 'CCW' : 'CW'}`
+          : `L${s.activeLayer} · Row ${sel.r}, Col ${sel.c}`;
+      }
       if ($('kmSelectedCode')) $('kmSelectedCode').textContent = `${selDisp.qmk} (0x${selCode.toString(16).toUpperCase().padStart(4, '0')})`;
       if ($('kmRawInput')) $('kmRawInput').value = selDisp.qmk;
 
@@ -555,21 +726,52 @@
       );
     }
 
+    async _updateLayoutOption(idx, val) {
+      const s = this.state;
+      s.layoutOptions[idx] = val;
+      this.renderKeymapTab();
+      if (s.connected && s.vialReady) {
+        try {
+          const encoded = global.ErgoKeebKeycodes.encodeLayoutOptions(s.layoutOptions, s.layout.labels);
+          await this.vial.setLayoutOptions(encoded);
+        } catch (err) {
+          this.toast(`Layout option update failed: ${err.message}`, 'error');
+        }
+      }
+    }
+
     async assignSelectedKey(code) {
       const s = this.state;
-      const { r, c } = s.selectedKey;
+      const sel = s.selectedKey;
       const kc = Number(code) & 0xFFFF;
       if (kc === 0x7C00 && !this.ensureUnlocked('assigning QK_BOOT')) return;
 
-      if (!s.keymap[s.activeLayer]) return;
-      s.keymap[s.activeLayer][r][c] = kc;
+      const disp = global.ErgoKeebKeycodes.keycodeToDisplay(kc, s.customKeycodes);
+
+      if (sel.isEncoder) {
+        if (!s.encoders[s.activeLayer]) s.encoders[s.activeLayer] = [];
+        if (!s.encoders[s.activeLayer][sel.encIdx]) s.encoders[s.activeLayer][sel.encIdx] = [0, 0];
+        s.encoders[s.activeLayer][sel.encIdx][sel.encDir] = kc;
+        this.renderKeymapTab();
+        if (s.connected && s.vialReady) {
+          try {
+            await this.vial.setEncoder(s.activeLayer, sel.encIdx, sel.encDir, kc);
+            this.toast(`Updated L${s.activeLayer} Encoder #${sel.encIdx} ${sel.encDir === 0 ? 'CCW' : 'CW'} → ${disp.qmk}`, 'success');
+          } catch (err) {
+            this.toast(`Failed to write encoder keycode: ${err.message}`, 'error');
+          }
+        }
+        return;
+      }
+
+      if (!s.keymap[s.activeLayer] || !s.keymap[s.activeLayer][sel.r]) return;
+      s.keymap[s.activeLayer][sel.r][sel.c] = kc;
       this.renderKeymapTab();
 
       if (s.connected && s.vialReady) {
         try {
-          await this.vial.setKeycode(s.activeLayer, r, c, kc);
-          const disp = global.ErgoKeebKeycodes.keycodeToDisplay(kc);
-          this.toast(`Updated L${s.activeLayer} (${r},${c}) → ${disp.qmk}`, 'success');
+          await this.vial.setKeycode(s.activeLayer, sel.r, sel.c, kc);
+          this.toast(`Updated L${s.activeLayer} (${sel.r},${sel.c}) → ${disp.qmk}`, 'success');
         } catch (err) {
           this.toast(`Failed to write keycode: ${err.message}`, 'error');
         }
@@ -578,14 +780,18 @@
 
     _renderInlineKeycodePicker(tabsEl, gridEl, activeTab, searchQuery, onTabChange, onPick) {
       const KC = global.ErgoKeebKeycodes;
+      const customKcs = this.state.customKeycodes;
+      const pickerTabs = KC.getPickerTabs(customKcs);
       if (!tabsEl || !gridEl) return;
 
-      const tabNames = Object.keys(KC.PICKER_TABS);
+      const tabNames = Object.keys(pickerTabs);
+      const effectiveTab = pickerTabs[activeTab] ? activeTab : tabNames[0];
+
       tabsEl.innerHTML = '';
       for (const name of tabNames) {
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = `kc-tab-btn ${!searchQuery && activeTab === name ? 'active' : ''}`;
+        b.className = `kc-tab-btn ${!searchQuery && effectiveTab === name ? 'active' : ''}`;
         b.textContent = name;
         b.addEventListener('click', () => onTabChange(name));
         tabsEl.appendChild(b);
@@ -595,23 +801,23 @@
       const q = String(searchQuery || '').trim().toLowerCase();
       if (q) {
         const seen = new Set();
-        for (const list of Object.values(KC.PICKER_TABS)) {
+        for (const list of Object.values(pickerTabs)) {
           for (const code of list) {
             if (seen.has(code)) continue;
             seen.add(code);
-            const d = KC.keycodeToDisplay(code);
+            const d = KC.keycodeToDisplay(code, customKcs);
             if (d.label.toLowerCase().includes(q) || d.qmk.toLowerCase().includes(q) || d.sub.toLowerCase().includes(q)) {
               codes.push(code);
             }
           }
         }
       } else {
-        codes = KC.PICKER_TABS[activeTab] || [];
+        codes = pickerTabs[effectiveTab] || [];
       }
 
       gridEl.innerHTML = '';
       for (const code of codes) {
-        const d = KC.keycodeToDisplay(code);
+        const d = KC.keycodeToDisplay(code, customKcs);
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `kc-btn kind-${d.kind}`;
@@ -628,7 +834,9 @@
       this.modalPickerSearch = '';
       $('kcModalTitle').textContent = title;
       $('kcModalSearch').value = '';
-      $('kcModalRaw').value = currentCode ? global.ErgoKeebKeycodes.keycodeToDisplay(currentCode).qmk : '';
+      $('kcModalRaw').value = currentCode
+        ? global.ErgoKeebKeycodes.keycodeToDisplay(currentCode, this.state.customKeycodes).qmk
+        : '';
       $('kcPickerModal').classList.remove('hidden');
       this._renderModalPicker();
     }
@@ -663,14 +871,14 @@
       }
 
       s.combos.forEach((c, idx) => {
-        const keys = c.input.filter(Boolean).map(formatKcShort);
+        const keys = c.input.filter(Boolean).map((k) => this.formatKcShort(k));
         const active = keys.length > 0 && c.output;
         const item = document.createElement('button');
         item.type = 'button';
         item.className = `slot-item ${s.selectedCombo === idx ? 'active' : ''}`;
         item.innerHTML = `
           <span class="mono">Combo #${idx}</span>
-          <span class="slot-summary ${active ? 'is-set' : ''}">${active ? `${escapeHtml(keys.join(' + '))} → ${escapeHtml(formatKcShort(c.output))}` : 'Empty'}</span>
+          <span class="slot-summary ${active ? 'is-set' : ''}">${active ? `${escapeHtml(keys.join(' + '))} → ${escapeHtml(this.formatKcShort(c.output))}` : 'Empty'}</span>
         `;
         item.addEventListener('click', () => {
           s.selectedCombo = idx;
@@ -696,7 +904,7 @@
             <div class="kc-field">
               <label>Trigger Key ${kIdx + 1}</label>
               <div class="kc-pick-row">
-                <button type="button" class="kc-pick-btn" data-combo-in="${kIdx}">${escapeHtml(formatKcShort(cur.input[kIdx]))}</button>
+                <button type="button" class="kc-pick-btn" data-combo-in="${kIdx}">${escapeHtml(this.formatKcShort(cur.input[kIdx]))}</button>
                 <button type="button" class="btn btn-xs btn-ghost" data-combo-clear-in="${kIdx}" title="Clear">×</button>
               </div>
             </div>
@@ -706,7 +914,7 @@
         <div class="kc-field" style="max-width:300px;">
           <label>Output Keycode</label>
           <div class="kc-pick-row">
-            <button type="button" class="kc-pick-btn is-output" id="btnComboOut">${escapeHtml(formatKcShort(cur.output))}</button>
+            <button type="button" class="kc-pick-btn is-output" id="btnComboOut">${escapeHtml(this.formatKcShort(cur.output))}</button>
             <button type="button" class="btn btn-xs btn-ghost" id="btnComboClearOut" title="Clear">×</button>
           </div>
         </div>
@@ -779,7 +987,7 @@
         item.className = `slot-item ${s.selectedTapDance === idx ? 'active' : ''}`;
         item.innerHTML = `
           <span class="mono">TD(${idx})</span>
-          <span class="slot-summary ${active ? 'is-set' : ''}">${active ? `${escapeHtml(formatKcShort(td.onTap))} / ${escapeHtml(formatKcShort(td.onHold))}` : 'Empty'}</span>
+          <span class="slot-summary ${active ? 'is-set' : ''}">${active ? `${escapeHtml(this.formatKcShort(td.onTap))} / ${escapeHtml(this.formatKcShort(td.onHold))}` : 'Empty'}</span>
         `;
         item.addEventListener('click', () => {
           s.selectedTapDance = idx;
@@ -811,7 +1019,7 @@
             <div class="kc-field">
               <label>${label}</label>
               <div class="kc-pick-row">
-                <button type="button" class="kc-pick-btn" data-td-field="${key}">${escapeHtml(formatKcShort(cur[key]))}</button>
+                <button type="button" class="kc-pick-btn" data-td-field="${key}">${escapeHtml(this.formatKcShort(cur[key]))}</button>
                 <button type="button" class="btn btn-xs btn-ghost" data-td-clear="${key}" title="Clear">×</button>
               </div>
             </div>
@@ -899,7 +1107,7 @@
         item.type = 'button';
         item.className = `slot-item ${s.selectedMacro === idx ? 'active' : ''}`;
         const summary = actions.length
-          ? actions.map((a) => (a.type === 'text' ? `"${a.value.slice(0, 14)}"` : a.type === 'delay' ? `${a.ms}ms` : `${a.type}:${formatKcShort(a.keycode)}`)).join(' · ')
+          ? actions.map((a) => (a.type === 'text' ? `"${a.value.slice(0, 14)}"` : a.type === 'delay' ? `${a.ms}ms` : `${a.type}:${this.formatKcShort(a.keycode)}`)).join(' · ')
           : 'Empty';
         item.innerHTML = `
           <span class="mono">M${idx}</span>
@@ -950,7 +1158,7 @@
           } else if (act.type === 'delay') {
             controlHtml = `<input type="number" class="macro-delay-input" min="0" max="64000" step="10" value="${Number(act.ms) || 50}" /> <span class="half-meta">ms</span>`;
           } else {
-            controlHtml = `<button type="button" class="kc-pick-btn macro-kc-btn">${escapeHtml(formatKcShort(act.keycode))}</button>`;
+            controlHtml = `<button type="button" class="kc-pick-btn macro-kc-btn">${escapeHtml(this.formatKcShort(act.keycode))}</button>`;
           }
 
           row.innerHTML = `
@@ -1057,7 +1265,7 @@
         item.className = `slot-item ${s.selectedKeyOverride === idx ? 'active' : ''}`;
         item.innerHTML = `
           <span class="mono">Override #${idx}</span>
-          <span class="slot-summary ${enabled ? 'is-set' : ''}">${ko.trigger && ko.replacement ? `${enabled ? '● ' : '○ '}${escapeHtml(formatKcShort(ko.trigger))} → ${escapeHtml(formatKcShort(ko.replacement))}` : 'Empty'}</span>
+          <span class="slot-summary ${enabled ? 'is-set' : ''}">${ko.trigger && ko.replacement ? `${enabled ? '● ' : '○ '}${escapeHtml(this.formatKcShort(ko.trigger))} → ${escapeHtml(this.formatKcShort(ko.replacement))}` : 'Empty'}</span>
         `;
         item.addEventListener('click', () => {
           s.selectedKeyOverride = idx;
@@ -1097,14 +1305,14 @@
           <div class="kc-field">
             <label>Trigger Key</label>
             <div class="kc-pick-row">
-              <button type="button" class="kc-pick-btn" id="btnKoTrigger">${escapeHtml(formatKcShort(cur.trigger))}</button>
+              <button type="button" class="kc-pick-btn" id="btnKoTrigger">${escapeHtml(this.formatKcShort(cur.trigger))}</button>
               <button type="button" class="btn btn-xs btn-ghost" id="btnKoClearTrigger">×</button>
             </div>
           </div>
           <div class="kc-field">
             <label>Replacement Key</label>
             <div class="kc-pick-row">
-              <button type="button" class="kc-pick-btn is-output" id="btnKoRepl">${escapeHtml(formatKcShort(cur.replacement))}</button>
+              <button type="button" class="kc-pick-btn is-output" id="btnKoRepl">${escapeHtml(this.formatKcShort(cur.replacement))}</button>
               <button type="button" class="btn btn-xs btn-ghost" id="btnKoClearRepl">×</button>
             </div>
           </div>
@@ -1331,11 +1539,12 @@
         btn.textContent = s.matrixPolling ? 'Stop Live Matrix Poll' : 'Start Live Matrix Poll (WebHID)';
         btn.className = `btn btn-sm ${s.matrixPolling ? 'btn-danger' : 'btn-primary'}`;
       }
+      const totalKeys = this._visibleKeys().filter((k) => !k.isEncoder).length;
       if ($('matrixTestedCount')) {
-        $('matrixTestedCount').textContent = `${s.testedKeys.size} / ${global.ErgoKeebKeycodes.EKCORNE_TB_LAYOUT.keys.length} keys verified`;
+        $('matrixTestedCount').textContent = `${s.testedKeys.size} / ${totalKeys} keys verified`;
       }
 
-      this._renderMiniKeyboard(el, {
+      this._renderKeyboard(el, {
         layerData: s.keymap[0],
         pressedSet: s.pressedKeys,
         testedSet: s.testedKeys,
@@ -1386,11 +1595,13 @@
       const payload = {
         format: 'ergokeeb-vial-backup-v1',
         exportedAt: new Date().toISOString(),
+        boardName: s.boardName,
         uid: s.uid,
         rows: s.rows,
         cols: s.cols,
         layerCount: s.layerCount,
         keymap: s.keymap,
+        encoders: s.encoders,
         combos: s.combos,
         tapDances: s.tapDances,
         keyOverrides: s.keyOverrides,
@@ -1398,10 +1609,11 @@
         rgb: s.rgb,
         qmkSettings: s.qmkSettings,
       };
+      const slug = (s.boardName || 'ergokeeb').toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'ergokeeb-vial-layout.json';
+      a.download = `${slug}-vial-layout.json`;
       a.click();
       URL.revokeObjectURL(a.href);
       this.toast('Exported full Vial layout backup JSON!', 'success');
@@ -1425,6 +1637,17 @@
                 }
               }
             }
+          }
+          if (Array.isArray(data.encoders) && s.layout.encoderCount > 0) {
+            for (let l = 0; l < Math.min(s.layerCount, data.encoders.length); l++) {
+              for (let e = 0; e < Math.min(s.layout.encoderCount, data.encoders[l].length); e++) {
+                for (let d = 0; d < 2; d++) {
+                  const kc = (data.encoders[l][e]?.[d] ?? 0) & 0xFFFF;
+                  await this.vial.setEncoder(l, e, d, kc);
+                }
+              }
+            }
+            s.encoders = data.encoders;
           }
           if (Array.isArray(data.combos)) {
             for (let i = 0; i < Math.min(s.combos.length, data.combos.length); i++) {
@@ -1463,8 +1686,40 @@
       }
     }
 
+    async loadCustomVialJsonFile(file) {
+      try {
+        const def = JSON.parse(await file.text());
+        const parsed = this.applyVialDefinition(def);
+        if (!this.state.connected) {
+          this.state.keymap = global.ErgoKeebKeycodes.buildDemoKeymap(parsed.rows, parsed.cols);
+        } else if (this.state.vialReady) {
+          this.state.keymap = await this.vial.getKeymap(this.state.layerCount, parsed.rows, parsed.cols);
+        }
+        this.state.viewMode = 'visual';
+        this.renderAll();
+        this.toast(`Loaded custom vial.json layout: "${parsed.name}" (${parsed.rows}×${parsed.cols}).`, 'success');
+      } catch (err) {
+        this.toast(`Invalid vial.json file: ${err.message}`, 'error');
+      }
+    }
+
     // ==================== EVENT BINDING ====================
     _bindEvents() {
+      // Demo board switcher
+      $('kmDemoBoardSelect')?.addEventListener('change', (e) => {
+        if (this.state.connected) return;
+        this.state = createDefaultState(e.target.value);
+        this.renderAll();
+      });
+
+      // Custom vial.json loader
+      $('btnLoadVialJson')?.addEventListener('click', () => $('vialJsonInput').click());
+      $('vialJsonInput')?.addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (f) this.loadCustomVialJsonFile(f);
+        e.target.value = '';
+      });
+
       // Unlock / Lock header toggle
       $('btnUnlockToggle')?.addEventListener('click', () => {
         if (this.state.unlocked) this.lockKeyboard();
@@ -1480,7 +1735,7 @@
       $('btnKmViewMatrix')?.addEventListener('click', () => { this.state.viewMode = 'matrix'; this.renderKeymapTab(); });
       $('btnKmReload')?.addEventListener('click', async () => {
         if (!this.state.connected) return this.toast('Connect a keyboard first.', 'info');
-        await this.loadAllVialData();
+        await this.loadAllVialData(this.state.boardName);
         this.renderAll();
       });
       $('btnKmExportBackup')?.addEventListener('click', () => this.exportVialBackup());
@@ -1495,7 +1750,7 @@
       $('btnKmClearNo')?.addEventListener('click', () => this.assignSelectedKey(0x0000));
       $('btnKmSetTrns')?.addEventListener('click', () => this.assignSelectedKey(0x0001));
       $('btnKmApplyRaw')?.addEventListener('click', () => {
-        const parsed = global.ErgoKeebKeycodes.parseKeycodeString($('kmRawInput').value);
+        const parsed = global.ErgoKeebKeycodes.parseKeycodeString($('kmRawInput').value, this.state.customKeycodes);
         if (parsed === null) return this.toast('Unrecognized QMK keycode or hex (try KC_A, LT(1,KC_SPC), 0x0004).', 'error');
         this.assignSelectedKey(parsed);
       });
@@ -1510,13 +1765,13 @@
       // LT & MT quick builders
       $('btnApplyLT')?.addEventListener('click', () => {
         const layer = Number($('kmLtLayer').value) & 0x0F;
-        const base = global.ErgoKeebKeycodes.parseKeycodeString($('kmLtKey').value);
+        const base = global.ErgoKeebKeycodes.parseKeycodeString($('kmLtKey').value, this.state.customKeycodes);
         if (base === null || base > 0xFF) return this.toast('Choose a basic keycode for Layer-Tap (e.g. KC_SPC, KC_ENT, KC_TAB).', 'error');
         this.assignSelectedKey(0x4000 | (layer << 8) | (base & 0xFF));
       });
       $('btnApplyMT')?.addEventListener('click', () => {
         const mod5 = Number($('kmMtMod').value) & 0x1F;
-        const base = global.ErgoKeebKeycodes.parseKeycodeString($('kmMtKey').value);
+        const base = global.ErgoKeebKeycodes.parseKeycodeString($('kmMtKey').value, this.state.customKeycodes);
         if (base === null || base > 0xFF) return this.toast('Choose a basic keycode for Mod-Tap (e.g. KC_A, KC_F, KC_J).', 'error');
         this.assignSelectedKey(0x2000 | (mod5 << 8) | (base & 0xFF));
       });
@@ -1531,7 +1786,7 @@
         this._renderModalPicker();
       });
       $('btnKcModalApplyRaw')?.addEventListener('click', () => {
-        const parsed = global.ErgoKeebKeycodes.parseKeycodeString($('kcModalRaw').value);
+        const parsed = global.ErgoKeebKeycodes.parseKeycodeString($('kcModalRaw').value, this.state.customKeycodes);
         if (parsed === null) return this.toast('Invalid QMK keycode or hex.', 'error');
         $('kcPickerModal').classList.add('hidden');
         if (this.modalPickerCallback) this.modalPickerCallback(parsed);
@@ -1574,7 +1829,7 @@
         if (!confirm('Reset all QMK Settings (Tapping Term, Combo Term, etc.) back to defaults?')) return;
         try {
           await this.vial.resetQmkSettings();
-          await this.loadAllVialData();
+          await this.loadAllVialData(this.state.boardName);
           this.renderAll();
           this.toast('QMK Settings reset to factory defaults!', 'success');
         } catch (err) {

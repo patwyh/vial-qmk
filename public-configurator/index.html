@@ -22,8 +22,7 @@
         <span class="pill pill-amber" id="connPill">DEMO MODE · NOT CONNECTED</span>
         <span class="pill pill-rose hidden" id="unlockPill">VIAL LOCKED</span>
         <button id="btnUnlockToggle" class="btn btn-secondary btn-sm hidden">Unlock Keyboard</button>
-        <button id="btnConnect" class="btn btn-primary">Connect ErgoKeeb (WebHID)</button>
-        <button id="btnConnectAny" class="btn btn-secondary btn-sm" title="Connect any QMK / Vial keyboard">Any Vial Device</button>
+        <button id="btnConnect" class="btn btn-primary">Connect Keyboard (WebHID)</button>
         <button id="btnDisconnect" class="btn btn-ghost btn-sm hidden">Disconnect</button>
       </div>
     </header>
@@ -59,10 +58,20 @@
       <div class="toolbar-card">
         <div class="layer-tab-strip" id="kmLayerTabs"></div>
         <div class="toolbar-right">
+          <label class="demo-board-wrap" id="kmDemoBoardWrap">
+            <span class="half-meta">Demo Board:</span>
+            <select id="kmDemoBoardSelect">
+              <option value="ekcorne_tb">EKCorne TB (Dual Trackball)</option>
+              <option value="corne_right_tb">Corne v4 (Right Trackball · 44-Key)</option>
+              <option value="ekbox_3x5">EKBOX (3×5+3 Split)</option>
+            </select>
+          </label>
           <div class="seg-group">
             <button type="button" id="btnKmViewVisual" class="seg-btn active">Split Visual</button>
             <button type="button" id="btnKmViewMatrix" class="seg-btn">Matrix Grid</button>
           </div>
+          <button type="button" id="btnLoadVialJson" class="btn btn-sm btn-ghost" title="Load a custom vial.json layout file">Load vial.json</button>
+          <input type="file" id="vialJsonInput" accept=".json,application/json" class="hidden" />
           <button type="button" id="btnKmExportBackup" class="btn btn-sm btn-ghost">Export Layout JSON</button>
           <button type="button" id="btnKmImportBackup" class="btn btn-sm btn-ghost">Import Layout JSON</button>
           <input type="file" id="kmImportInput" accept=".json,application/json" class="hidden" />
@@ -70,11 +79,13 @@
         </div>
       </div>
 
+      <div id="kmLayoutOptionsBar" class="toolbar-card layout-options-bar hidden"></div>
+
       <div class="card">
         <div class="card-header">
           <div>
-            <h2>Visual Keymap</h2>
-            <p class="card-desc" style="margin-bottom:0;">Click any key below, then pick a replacement keycode underneath to write it immediately to the keyboard.</p>
+            <h2>Visual Keymap <span class="pill pill-violet" id="kmBoardBadge" style="margin-left:6px;vertical-align:middle;">EKCorne TB · 8×7 · 42 keys</span></h2>
+            <p class="card-desc" style="margin-bottom:0;">Layout auto-loads from your keyboard's embedded Vial definition. Click any key or encoder, then pick a keycode below.</p>
           </div>
           <div class="km-sel-info">
             <span class="pill pill-cyan" id="kmSelectedPos">L0 · Row 0, Col 1</span>
@@ -614,6 +625,7 @@
 
   <div id="toastContainer" class="toast-container"></div>
 
+  <script src="./xz-decompress.js"></script>
   <script src="./keycodes.js"></script>
   <script src="./webhid.js"></script>
   <script src="./vial-protocol.js"></script>

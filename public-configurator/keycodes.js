@@ -1,4 +1,4 @@
-// ErgoKeeb Configurator — QMK / Vial v6 16-bit Keycode Tables & Split Layout Definitions
+// ErgoKeeb Configurator — QMK / Vial v6 16-bit Keycode Tables & Full KLE Layout Parser
 (function (global) {
   // Basic 8-bit keycodes (0x0000 - 0x00FF) verified against quantum/keycodes.h
   const BASIC_KEYCODES = [
@@ -70,12 +70,12 @@
 
   // Default ErgoKeeb Dual Trackball Custom Vial Keycodes (0x7E00+)
   const DEFAULT_CUSTOM_KEYCODES = [
-    { code: 0x7E00, name: 'AM_TOGGLE', short: 'AM TGL', title: 'Toggle Auto-Mouse Layer' },
-    { code: 0x7E01, name: 'SCROLL_TOGGLE', short: 'SCRL L', title: 'Toggle Left Trackball Scroll / Cursor' },
-    { code: 0x7E02, name: 'SNIPE_MODE', short: 'SNIPE', title: 'Hold for Precision Snipe CPI' },
-    { code: 0x7E03, name: 'CPI_UP', short: 'CPI+', title: 'Increase Right Trackball CPI' },
-    { code: 0x7E04, name: 'CPI_DOWN', short: 'CPI-', title: 'Decrease Right Trackball CPI' },
-    { code: 0x7E05, name: 'SCROLL_TOGGLE_R', short: 'SCRL R', title: 'Toggle Right Trackball Scroll / Cursor' },
+    { code: 0x7E00, name: 'AM_TOGGLE', shortName: 'AM TGL', title: 'Toggle Auto-Mouse Layer' },
+    { code: 0x7E01, name: 'SCROLL_TOGGLE', shortName: 'SCRL L', title: 'Toggle Left Trackball Scroll / Cursor' },
+    { code: 0x7E02, name: 'SNIPE_MODE', shortName: 'SNIPE', title: 'Hold for Precision Snipe CPI' },
+    { code: 0x7E03, name: 'CPI_UP', shortName: 'CPI+', title: 'Increase Right Trackball CPI' },
+    { code: 0x7E04, name: 'CPI_DOWN', shortName: 'CPI-', title: 'Decrease Right Trackball CPI' },
+    { code: 0x7E05, name: 'SCROLL_TOGGLE_R', shortName: 'SCRL R', title: 'Toggle Right Trackball Scroll / Cursor' },
   ];
 
   const CODE_TO_INFO = new Map();
@@ -110,11 +110,12 @@
     // Custom Vial keycodes (QK_KB_0 .. QK_KB_31)
     if (c >= 0x7E00 && c <= 0x7E1F) {
       const idx = c - 0x7E00;
-      const ck = customKeycodes[idx];
+      const ck = Array.isArray(customKeycodes) ? customKeycodes[idx] : null;
+      const rawLbl = ck ? (ck.short || ck.shortName || ck.name) : `KB${idx}`;
       return {
-        label: ck ? (ck.short || ck.shortName || ck.name) : `KB${idx}`,
+        label: String(rawLbl).replace(/\n/g, ' '),
         qmk: ck ? ck.name : `QK_KB_${idx}`,
-        sub: 'EK',
+        sub: 'USER',
         kind: 'custom',
       };
     }
@@ -173,13 +174,18 @@
     return { label: hex, qmk: hex, sub: 'Raw', kind: 'basic' };
   }
 
-  function parseKeycodeString(str) {
+  function parseKeycodeString(str, customKeycodes = DEFAULT_CUSTOM_KEYCODES) {
     const s = String(str || '').trim().toUpperCase();
     if (!s) return 0;
     if (/^0X[0-9A-F]{1,4}$/.test(s)) return parseInt(s, 16) & 0xFFFF;
+    if (Array.isArray(customKeycodes)) {
+      const idx = customKeycodes.findIndex((ck) => ck && String(ck.name).toUpperCase() === s);
+      if (idx >= 0) return 0x7E00 + idx;
+    }
     if (NAME_TO_CODE.has(s)) return NAME_TO_CODE.get(s);
 
     let m;
+    if ((m = s.match(/^QK_KB_(\d+)$/))) return 0x7E00 + (parseInt(m[1], 10) & 0x1F);
     if ((m = s.match(/^TD\((\d+)\)$/))) return 0x5700 + (parseInt(m[1], 10) & 0xFF);
     if ((m = s.match(/^M(\d+)$/))) return 0x7700 + (parseInt(m[1], 10) & 0xFF);
     if ((m = s.match(/^MO\((\d+)\)$/))) return 0x5220 + (parseInt(m[1], 10) & 0x1F);
@@ -205,56 +211,276 @@
     return null;
   }
 
-  // Built-in EKCorne TB 42-key physical layout (matches rev4_1_trackball_dual/keyboard.json & vial.json)
-  const EKCORNE_TB_LAYOUT = {
-    name: 'EKCorne TB',
-    rows: 8,
-    cols: 7,
-    keys: [
-      // Row 0 Left + Right
-      { r: 0, c: 0, x: 0, y: 0.3 }, { r: 0, c: 1, x: 1, y: 0.3 }, { r: 0, c: 2, x: 2, y: 0.1 },
-      { r: 0, c: 3, x: 3, y: 0 },   { r: 0, c: 4, x: 4, y: 0.1 }, { r: 0, c: 5, x: 5, y: 0.2 },
-      { r: 4, c: 5, x: 9, y: 0.2 }, { r: 4, c: 4, x: 10, y: 0.1 }, { r: 4, c: 3, x: 11, y: 0 },
-      { r: 4, c: 2, x: 12, y: 0.1 }, { r: 4, c: 1, x: 13, y: 0.3 }, { r: 4, c: 0, x: 14, y: 0.3 },
-      // Row 1 Left + Right
-      { r: 1, c: 0, x: 0, y: 1.3 }, { r: 1, c: 1, x: 1, y: 1.3 }, { r: 1, c: 2, x: 2, y: 1.1 },
-      { r: 1, c: 3, x: 3, y: 1 },   { r: 1, c: 4, x: 4, y: 1.1 }, { r: 1, c: 5, x: 5, y: 1.2 },
-      { r: 5, c: 5, x: 9, y: 1.2 }, { r: 5, c: 4, x: 10, y: 1.1 }, { r: 5, c: 3, x: 11, y: 1 },
-      { r: 5, c: 2, x: 12, y: 1.1 }, { r: 5, c: 1, x: 13, y: 1.3 }, { r: 5, c: 0, x: 14, y: 1.3 },
-      // Row 2 Left + Right
-      { r: 2, c: 0, x: 0, y: 2.3 }, { r: 2, c: 1, x: 1, y: 2.3 }, { r: 2, c: 2, x: 2, y: 2.1 },
-      { r: 2, c: 3, x: 3, y: 2 },   { r: 2, c: 4, x: 4, y: 2.1 }, { r: 2, c: 5, x: 5, y: 2.2 },
-      { r: 6, c: 5, x: 9, y: 2.2 }, { r: 6, c: 4, x: 10, y: 2.1 }, { r: 6, c: 3, x: 11, y: 2 },
-      { r: 6, c: 2, x: 12, y: 2.1 }, { r: 6, c: 1, x: 13, y: 2.3 }, { r: 6, c: 0, x: 14, y: 2.3 },
-      // Row 3 Thumbs
-      { r: 3, c: 3, x: 4, y: 3.5 }, { r: 3, c: 4, x: 5, y: 3.5 }, { r: 3, c: 5, x: 6, y: 3.1, h: 1.5 },
-      { r: 7, c: 5, x: 8, y: 3.1, h: 1.5 }, { r: 7, c: 4, x: 9, y: 3.5 }, { r: 7, c: 3, x: 10, y: 3.5 },
-    ],
+  // ==================== FULL KLE / VIAL.JSON LAYOUT PARSER ====================
+  function rotatePoint(px, py, rx, ry, deg) {
+    if (!deg) return [px, py];
+    const rad = (deg * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const dx = px - rx;
+    const dy = py - ry;
+    return [rx + dx * cos - dy * sin, ry + dx * sin + dy * cos];
+  }
+
+  function parseVialLayout(vialDef) {
+    const keymap = vialDef?.layouts?.keymap;
+    const labels = Array.isArray(vialDef?.layouts?.labels) ? vialDef.layouts.labels : [];
+    const rows = Number(vialDef?.matrix?.rows) || 8;
+    const cols = Number(vialDef?.matrix?.cols) || 7;
+    const customKeycodes = Array.isArray(vialDef?.customKeycodes)
+      ? vialDef.customKeycodes.map((ck, idx) => ({
+          code: 0x7E00 + idx,
+          name: ck.name || `QK_KB_${idx}`,
+          shortName: ck.shortName || ck.short || ck.name || `KB${idx}`,
+          title: ck.title || ck.name || '',
+        }))
+      : [];
+
+    const keys = [];
+    const cur = { x: 0, y: 0, w: 1, h: 1, r: 0, rx: 0, ry: 0, d: false };
+
+    if (Array.isArray(keymap)) {
+      for (const row of keymap) {
+        if (!Array.isArray(row)) continue;
+        for (const item of row) {
+          if (item && typeof item === 'object') {
+            if (item.rx !== undefined || item.ry !== undefined) {
+              if (item.rx !== undefined) cur.rx = Number(item.rx) || 0;
+              if (item.ry !== undefined) cur.ry = Number(item.ry) || 0;
+              cur.x = cur.rx;
+              cur.y = cur.ry;
+            }
+            if (item.r !== undefined) cur.r = Number(item.r) || 0;
+            if (item.x !== undefined) cur.x += Number(item.x) || 0;
+            if (item.y !== undefined) cur.y += Number(item.y) || 0;
+            if (item.w !== undefined) cur.w = Number(item.w) || 1;
+            if (item.h !== undefined) cur.h = Number(item.h) || 1;
+            if (item.d !== undefined) cur.d = Boolean(item.d);
+          } else if (typeof item === 'string') {
+            if (!cur.d) {
+              const parts = item.split('\n');
+              const coordMatch = (parts[0] || '').trim().match(/^(\d+)\s*,\s*(\d+)$/);
+              const optMatch = (parts[3] || '').trim().match(/^(\d+)\s*,\s*(\d+)$/);
+              const isEncoder = (parts[9] || '').trim().toLowerCase() === 'e';
+
+              if (coordMatch) {
+                const a = parseInt(coordMatch[1], 10);
+                const b = parseInt(coordMatch[2], 10);
+                keys.push({
+                  r: isEncoder ? -1 : a,
+                  c: isEncoder ? -1 : b,
+                  isEncoder,
+                  encIdx: isEncoder ? a : -1,
+                  encDir: isEncoder ? b : -1,
+                  x: cur.x,
+                  y: cur.y,
+                  w: cur.w,
+                  h: cur.h,
+                  rot: cur.r,
+                  rx: cur.rx,
+                  ry: cur.ry,
+                  optIdx: optMatch ? parseInt(optMatch[1], 10) : -1,
+                  optVal: optMatch ? parseInt(optMatch[2], 10) : -1,
+                });
+              }
+            }
+            cur.x += cur.w;
+            cur.w = 1;
+            cur.h = 1;
+            cur.d = false;
+          }
+        }
+        cur.y += 1;
+        cur.x = cur.rx;
+      }
+    }
+
+    // Compute accurate rotated bounding box across all keys
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const k of keys) {
+      const corners = [
+        [k.x, k.y],
+        [k.x + k.w, k.y],
+        [k.x, k.y + k.h],
+        [k.x + k.w, k.y + k.h],
+      ];
+      for (const [cx, cy] of corners) {
+        const [rx, ry] = rotatePoint(cx, cy, k.rx, k.ry, k.rot);
+        if (rx < minX) minX = rx;
+        if (ry < minY) minY = ry;
+        if (rx > maxX) maxX = rx;
+        if (ry > maxY) maxY = ry;
+      }
+    }
+    if (!keys.length) {
+      minX = 0; minY = 0; maxX = 14; maxY = 4;
+    }
+
+    const encoderCount = keys.reduce((acc, k) => (k.isEncoder ? Math.max(acc, k.encIdx + 1) : acc), 0);
+
+    return {
+      name: vialDef?.name || 'Vial Keyboard',
+      rows,
+      cols,
+      lighting: vialDef?.lighting || 'none',
+      labels,
+      customKeycodes,
+      encoderCount,
+      keys,
+      bounds: {
+        minX,
+        minY,
+        maxX,
+        maxY,
+        width: Math.max(1, maxX - minX),
+        height: Math.max(1, maxY - minY),
+      },
+    };
+  }
+
+  // VIA / Vial layout options bitfield codec
+  function labelBitWidth(lbl) {
+    if (Array.isArray(lbl)) {
+      const choices = Math.max(1, lbl.length - 1);
+      return choices <= 1 ? 1 : Math.ceil(Math.log2(choices));
+    }
+    return 1;
+  }
+
+  function decodeLayoutOptions(rawVal, labels) {
+    if (!Array.isArray(labels) || !labels.length) return [];
+    const totalBits = labels.reduce((s, l) => s + labelBitWidth(l), 0);
+    let shift = totalBits;
+    return labels.map((lbl) => {
+      const w = labelBitWidth(lbl);
+      shift -= w;
+      return (rawVal >>> shift) & ((1 << w) - 1);
+    });
+  }
+
+  function encodeLayoutOptions(values, labels) {
+    if (!Array.isArray(labels) || !labels.length) return 0;
+    let out = 0;
+    for (let i = 0; i < labels.length; i++) {
+      const w = labelBitWidth(labels[i]);
+      const mask = (1 << w) - 1;
+      out = ((out << w) | ((Number(values[i]) || 0) & mask)) >>> 0;
+    }
+    return out;
+  }
+
+  // Built-in Demo Board Vial Definitions (matches real ErgoKeeb keyboards)
+  const DEMO_BOARDS = {
+    ekcorne_tb: {
+      name: 'EKCorne TB (Dual Trackball)',
+      matrix: { rows: 8, cols: 7 },
+      lighting: 'vialrgb',
+      customKeycodes: DEFAULT_CUSTOM_KEYCODES,
+      layouts: {
+        keymap: [
+          [{ y: 1, x: 3.5 }, '0,3', { x: 7.5 }, '4,3'],
+          [{ y: -0.875, x: 2.5 }, '0,2', { x: 1 }, '0,4', { x: 5.5 }, '4,4', { x: 1 }, '4,2'],
+          [{ y: -0.875, x: 5.5 }, '0,5', { x: 3.5 }, '4,5'],
+          [{ y: -0.875, x: 0.5 }, '0,0', '0,1', { x: 11.5 }, '4,1', '4,0'],
+          [{ y: -0.375, x: 3.5 }, '1,3', { x: 7.5 }, '5,3'],
+          [{ y: -0.875, x: 2.5 }, '1,2', { x: 1 }, '1,4', { x: 5.5 }, '5,4', { x: 1 }, '5,2'],
+          [{ y: -0.875, x: 5.5 }, '1,5', { x: 3.5 }, '5,5'],
+          [{ y: -0.875, x: 0.5 }, '1,0', '1,1', { x: 11.5 }, '5,1', '5,0'],
+          [{ y: -0.375, x: 3.5 }, '2,3', { x: 7.5 }, '6,3'],
+          [{ y: -0.875, x: 2.5 }, '2,2', { x: 1 }, '2,4', { x: 5.5 }, '6,4', { x: 1 }, '6,2'],
+          [{ y: -0.875, x: 5.5 }, '2,5', { x: 3.5 }, '6,5'],
+          [{ y: -0.875, x: 0.5 }, '2,0', '2,1', { x: 11.5 }, '6,1', '6,0'],
+          [{ y: -0.125, x: 4 }, '3,3', { x: 6.5 }, '7,3'],
+          [{ r: 15, rx: 4.5, ry: 9.1, y: -4.85, x: -0.5 }, '3,4'],
+          [{ r: 30, rx: 5.4, ry: 9.3, y: -4.85, x: -1.4, h: 1.5 }, '3,5'],
+          [{ r: -30, rx: 11.1, y: -5.05, x: 0.4, h: 1.5 }, '7,5'],
+          [{ r: -15, rx: 12, ry: 9.1, y: -4.85, x: -0.5 }, '7,4'],
+        ],
+      },
+    },
+    corne_right_tb: {
+      name: 'Corne v4 (Right Trackball · 44-Key)',
+      matrix: { rows: 8, cols: 7 },
+      lighting: 'vialrgb',
+      customKeycodes: [],
+      layouts: {
+        keymap: [
+          [{ y: 1, x: 3.5 }, '0,3', { x: 7.5 }, '4,3'],
+          [{ y: -0.875, x: 2.5 }, '0,2', { x: 1 }, '0,4', { x: 5.5 }, '4,4', { x: 1 }, '4,2'],
+          [{ y: -0.875, x: 5.5 }, '0,5', { x: 3.5 }, '4,5'],
+          [{ y: -0.875, x: 0.5 }, '0,0', '0,1', { x: 11.5 }, '4,1', '4,0'],
+          [{ y: -0.675, x: 6.5 }, '0,6'],
+          [{ y: -0.7, x: 3.5 }, '1,3', { x: 7.5 }, '5,3'],
+          [{ y: -0.875, x: 2.5 }, '1,2', { x: 1 }, '1,4', { x: 5.5 }, '5,4', { x: 1 }, '5,2'],
+          [{ y: -0.875, x: 5.5 }, '1,5', { x: 3.5 }, '5,5'],
+          [{ y: -0.875, x: 0.5 }, '1,0', '1,1', { x: 11.5 }, '5,1', '5,0'],
+          [{ y: -0.625, x: 6.5 }, '1,6'],
+          [{ y: -0.75, x: 3.5 }, '2,3', { x: 7.5 }, '6,3'],
+          [{ y: -0.875, x: 2.5 }, '2,2', { x: 1 }, '2,4', { x: 5.5 }, '6,4', { x: 1 }, '6,2'],
+          [{ y: -0.875, x: 5.5 }, '2,5', { x: 3.5 }, '6,5'],
+          [{ y: -0.875, x: 0.5 }, '2,0', '2,1', { x: 11.5 }, '6,1', '6,0'],
+          [{ y: -0.125, x: 4 }, '3,3', { x: 6.5 }, '7,3'],
+          [{ r: 15, rx: 4.5, ry: 9.1, y: -4.85, x: -0.5 }, '3,4'],
+          [{ r: 30, rx: 5.4, ry: 9.3, y: -4.85, x: -1.4, h: 1.5 }, '3,5'],
+          [{ r: -30, rx: 11.1, y: -5.05, x: 0.4, h: 1.5 }, '7,5'],
+          [{ r: -15, rx: 12, ry: 9.1, y: -4.85, x: -0.5 }, '7,4'],
+        ],
+      },
+    },
+    ekbox_3x5: {
+      name: 'EKBOX (3x5+3 Split)',
+      matrix: { rows: 8, cols: 5 },
+      lighting: 'none',
+      customKeycodes: [],
+      layouts: {
+        keymap: [
+          [{ y: 1, x: 3.5 }, '0,3', { x: 7.5 }, '4,3'],
+          [{ y: -0.875, x: 2.5 }, '0,2', { x: 1 }, '0,4', { x: 5.5 }, '4,4', { x: 1 }, '4,2'],
+          [{ y: -0.75, x: 0.5 }, '0,0', '0,1', { x: 11.5 }, '4,1', '4,0'],
+          [{ y: -0.375, x: 3.5 }, '1,3', { x: 7.5 }, '5,3'],
+          [{ y: -0.875, x: 2.5 }, '1,2', { x: 1 }, '1,4', { x: 5.5 }, '5,4', { x: 1 }, '5,2'],
+          [{ y: -0.75, x: 0.5 }, '1,0', '1,1', { x: 11.5 }, '5,1', '5,0'],
+          [{ y: -0.375, x: 3.5 }, '2,3', { x: 7.5 }, '6,3'],
+          [{ y: -0.875, x: 2.5 }, '2,2', { x: 1 }, '2,4', { x: 5.5 }, '6,4', { x: 1 }, '6,2'],
+          [{ y: -0.75, x: 0.5 }, '2,0', '2,1', { x: 11.5 }, '6,1', '6,0'],
+          [{ y: -0.125, x: 4 }, '3,2', { x: 6.5 }, '7,2'],
+          [{ r: 15, rx: 4.5, ry: 9.1, y: -4.85, x: -0.5 }, '3,3'],
+          [{ r: 30, rx: 5.4, ry: 9.3, y: -4.85, x: -1.4, h: 1.5 }, '3,4'],
+          [{ r: -30, rx: 11.1, y: -5.05, x: 0.4, h: 1.5 }, '7,4'],
+          [{ r: -15, rx: 12, ry: 9.1, y: -4.85, x: -0.5 }, '7,3'],
+        ],
+      },
+    },
   };
 
-  // Demo default keymap for EKCorne TB when unplugged
-  function buildDemoKeymap() {
+  const EKCORNE_TB_LAYOUT = parseVialLayout(DEMO_BOARDS.ekcorne_tb);
+
+  // Demo default keymap (supports 8x7 and 8x5 cleanly)
+  function buildDemoKeymap(rows = 8, cols = 7) {
     const layers = Array.from({ length: 6 }, () =>
-      Array.from({ length: 8 }, () => Array(7).fill(0))
+      Array.from({ length: rows }, () => Array(cols).fill(0))
     );
-    const setRow = (l, r, arr) => arr.forEach((v, c) => (layers[l][r][c] = v));
+    const setRow = (l, r, arr) => {
+      if (r >= rows) return;
+      arr.forEach((v, c) => { if (c < cols) layers[l][r][c] = v; });
+    };
     // Layer 0 BASE
-    setRow(0, 0, [0x39, 0x14, 0x1A, 0x08, 0x15, 0x17, 0]);
-    setRow(0, 1, [0xE0, 0x2804, 0x2416, 0x2107, 0x2209, 0x0A, 0]);
+    setRow(0, 0, [0x39, 0x14, 0x1A, 0x08, 0x15, 0x17, 0xD2]);
+    setRow(0, 1, [0xE0, 0x2804, 0x2416, 0x2107, 0x2209, 0x0A, 0xD1]);
     setRow(0, 2, [0xE1, 0x011D, 0x011B, 0x0106, 0x0119, 0x05, 0]);
-    setRow(0, 3, [0, 0, 0, 0xE4, 0x442B, 0x412C, 0]);
+    setRow(0, 3, [0, 0, 0xE4, 0xE4, 0x442B, 0x412C, 0]);
     setRow(0, 4, [0x46, 0x13, 0x12, 0x0C, 0x18, 0x1C, 0]);
     setRow(0, 5, [0x4C, 0x3833, 0x340F, 0x310E, 0x320D, 0x0B, 0]);
     setRow(0, 6, [0x29, 0x38, 0x37, 0x36, 0x10, 0x11, 0]);
-    setRow(0, 7, [0, 0, 0, 0x4529, 0x432A, 0x4228, 0]);
+    setRow(0, 7, [0, 0, 0x4529, 0x4529, 0x432A, 0x4228, 0]);
     // Layer 4 MOUSE
     setRow(4, 0, [0, 0, 0x7E02, 0x7E01, 0x7E00, 0xD9, 0]);
     setRow(4, 1, [0, 0xD4, 0xD3, 0xD2, 0xD1, 0xDA, 0]);
     setRow(4, 2, [0, 0xE1, 0xE0, 0xE2, 0xE3, 0, 0]);
-    setRow(4, 3, [0, 0, 0, 1, 1, 1, 0]);
+    setRow(4, 3, [0, 0, 1, 1, 1, 1, 0]);
     setRow(4, 4, [0, 0x7E03, 0xDA, 0xCD, 0xD9, 0x7E05, 0]);
     setRow(4, 5, [0, 0x7E04, 0xD0, 0xCE, 0xCF, 0, 0]);
-    setRow(4, 7, [0, 0, 0, 1, 1, 1, 0]);
+    setRow(4, 7, [0, 0, 1, 1, 1, 1, 0]);
     return layers;
   }
 
@@ -291,54 +517,71 @@
     { qsid: 4,  title: 'Auto-Shift Timeout (ms)', group: 'Auto-Shift', type: 'u16', min: 50, max: 500, desc: 'Hold duration to emit shifted character if Auto-Shift is enabled.' },
   ];
 
-  // Keycode Picker Tabs
-  const PICKER_TABS = {
-    'Basic': [
-      0x0001, 0x0000, 0x0029, 0x002B, 0x0039, 0x002C, 0x0028, 0x002A, 0x004C,
-      0x0014, 0x001A, 0x0008, 0x0015, 0x0017, 0x001C, 0x0018, 0x000C, 0x0012, 0x0013,
-      0x0004, 0x0016, 0x0007, 0x0009, 0x000A, 0x000B, 0x000D, 0x000E, 0x000F, 0x0033,
-      0x001D, 0x001B, 0x0006, 0x0019, 0x0005, 0x0011, 0x0010, 0x0036, 0x0037, 0x0038,
-      0x001E, 0x001F, 0x0020, 0x0021, 0x0022, 0x0023, 0x0024, 0x0025, 0x0026, 0x0027,
-      0x002D, 0x002E, 0x002F, 0x0030, 0x0031, 0x0034, 0x0035,
-    ],
-    'Symbols & Nav': [
-      0x021E, 0x021F, 0x0220, 0x0221, 0x0222, 0x0223, 0x0224, 0x0225, 0x0226, 0x0227,
-      0x022D, 0x022E, 0x022F, 0x0230, 0x0231, 0x0233, 0x0234, 0x0235, 0x0236, 0x0237, 0x0238,
-      0x0052, 0x0051, 0x0050, 0x004F, 0x004A, 0x004D, 0x004B, 0x004E, 0x0049, 0x0046,
-      0x003A, 0x003B, 0x003C, 0x003D, 0x003E, 0x003F, 0x0040, 0x0041, 0x0042, 0x0043, 0x0044, 0x0045,
-    ],
-    'Mods & Layers': [
-      0x00E0, 0x00E1, 0x00E2, 0x00E3, 0x00E4, 0x00E5, 0x00E6, 0x00E7,
-      0x011D, 0x011B, 0x0106, 0x0119, 0x0104, 0x0116,
-      0x5220, 0x5221, 0x5222, 0x5223, 0x5224, 0x5225,
-      0x5260, 0x5261, 0x5262, 0x5263, 0x5264, 0x5265,
-      0x5200, 0x5201, 0x5202, 0x5203, 0x5204, 0x5205,
-      0x5280, 0x5281, 0x5282, 0x5283, 0x5284, 0x5285,
-    ],
-    'Trackball & Mouse': [
-      0x7E00, 0x7E01, 0x7E05, 0x7E02, 0x7E03, 0x7E04,
-      0x00D1, 0x00D2, 0x00D3, 0x00D4, 0x00D5,
-      0x00D9, 0x00DA, 0x00DB, 0x00DC,
-      0x00CD, 0x00CE, 0x00CF, 0x00D0,
-    ],
-    'Macros & TD': [
-      ...Array.from({ length: 16 }, (_, i) => 0x7700 + i),
-      ...Array.from({ length: 16 }, (_, i) => 0x5700 + i),
-    ],
-    'Media & RGB': [
-      0x00A9, 0x00AA, 0x00A8, 0x00AE, 0x00AB, 0x00AC, 0x00AD, 0x00BD, 0x00BE,
-      0x7842, 0x7843, 0x7844, 0x7845, 0x7846, 0x7847, 0x7848, 0x7849, 0x784A, 0x784B, 0x784C,
-      0x7C73, 0x7C00, 0x7C03,
-    ],
-  };
+  // Keycode Picker Tabs (User/Custom tab is dynamically built per connected keyboard)
+  function getPickerTabs(customKeycodes = []) {
+    const customCodes = Array.isArray(customKeycodes) && customKeycodes.length
+      ? customKeycodes.map((_, i) => 0x7E00 + i)
+      : [];
+
+    const tabs = {
+      'Basic': [
+        0x0001, 0x0000, 0x0029, 0x002B, 0x0039, 0x002C, 0x0028, 0x002A, 0x004C,
+        0x0014, 0x001A, 0x0008, 0x0015, 0x0017, 0x001C, 0x0018, 0x000C, 0x0012, 0x0013,
+        0x0004, 0x0016, 0x0007, 0x0009, 0x000A, 0x000B, 0x000D, 0x000E, 0x000F, 0x0033,
+        0x001D, 0x001B, 0x0006, 0x0019, 0x0005, 0x0011, 0x0010, 0x0036, 0x0037, 0x0038,
+        0x001E, 0x001F, 0x0020, 0x0021, 0x0022, 0x0023, 0x0024, 0x0025, 0x0026, 0x0027,
+        0x002D, 0x002E, 0x002F, 0x0030, 0x0031, 0x0034, 0x0035,
+      ],
+      'Symbols & Nav': [
+        0x021E, 0x021F, 0x0220, 0x0221, 0x0222, 0x0223, 0x0224, 0x0225, 0x0226, 0x0227,
+        0x022D, 0x022E, 0x022F, 0x0230, 0x0231, 0x0233, 0x0234, 0x0235, 0x0236, 0x0237, 0x0238,
+        0x0052, 0x0051, 0x0050, 0x004F, 0x004A, 0x004D, 0x004B, 0x004E, 0x0049, 0x0046,
+        0x003A, 0x003B, 0x003C, 0x003D, 0x003E, 0x003F, 0x0040, 0x0041, 0x0042, 0x0043, 0x0044, 0x0045,
+      ],
+      'Mods & Layers': [
+        0x00E0, 0x00E1, 0x00E2, 0x00E3, 0x00E4, 0x00E5, 0x00E6, 0x00E7,
+        0x011D, 0x011B, 0x0106, 0x0119, 0x0104, 0x0116,
+        0x5220, 0x5221, 0x5222, 0x5223, 0x5224, 0x5225,
+        0x5260, 0x5261, 0x5262, 0x5263, 0x5264, 0x5265,
+        0x5200, 0x5201, 0x5202, 0x5203, 0x5204, 0x5205,
+        0x5280, 0x5281, 0x5282, 0x5283, 0x5284, 0x5285,
+      ],
+      'Mouse & Trackball': [
+        ...customCodes,
+        0x00D1, 0x00D2, 0x00D3, 0x00D4, 0x00D5,
+        0x00D9, 0x00DA, 0x00DB, 0x00DC,
+        0x00CD, 0x00CE, 0x00CF, 0x00D0,
+      ],
+      'Macros & TD': [
+        ...Array.from({ length: 16 }, (_, i) => 0x7700 + i),
+        ...Array.from({ length: 16 }, (_, i) => 0x5700 + i),
+      ],
+      'Media & RGB': [
+        0x00A9, 0x00AA, 0x00A8, 0x00AE, 0x00AB, 0x00AC, 0x00AD, 0x00BD, 0x00BE,
+        0x7842, 0x7843, 0x7844, 0x7845, 0x7846, 0x7847, 0x7848, 0x7849, 0x784A, 0x784B, 0x784C,
+        0x7C73, 0x7C00, 0x7C03,
+      ],
+    };
+    if (customCodes.length) {
+      tabs['Board Custom'] = customCodes;
+    }
+    return tabs;
+  }
+
+  const PICKER_TABS = getPickerTabs(DEFAULT_CUSTOM_KEYCODES);
 
   global.ErgoKeebKeycodes = {
     BASIC_KEYCODES,
     DEFAULT_CUSTOM_KEYCODES,
+    DEMO_BOARDS,
     EKCORNE_TB_LAYOUT,
     VIALRGB_EFFECTS,
     QMK_SETTINGS_DEFS,
     PICKER_TABS,
+    getPickerTabs,
+    parseVialLayout,
+    decodeLayoutOptions,
+    encodeLayoutOptions,
     keycodeToDisplay,
     parseKeycodeString,
     buildDemoKeymap,

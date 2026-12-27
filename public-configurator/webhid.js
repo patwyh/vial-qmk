@@ -1,9 +1,11 @@
-// ErgoKeeb Live WebHID Protocol Client (v1)
-// Talks directly to QMK Raw HID (usagePage 0xFF60, usage 0x61) using command ID 0xE0.
-// 100% compatible with VIA & Vial on the same keyboard.
+// ErgoKeeb Live WebHID Protocol Client (v2 — Universal QMK/Vial + ErgoKeeb 0xE0)
+// Connects to any QMK/Vial Raw HID keyboard (usagePage 0xFF60, usage 0x61),
+// automatically probes ErgoKeeb 0xE0 trackball HID without delay, and shares a
+// serialized packet queue with VialClient.
 
 (function (global) {
   const CMD_ID = 0xE0;
+  const VIA_UNHANDLED = 0xFF;
   const SUBCMD = {
     GET_INFO: 0x01,
     GET_CORE_CONFIG: 0x02,
@@ -25,10 +27,9 @@
   const AMFLAG_ENABLED = 1 << 0;
   const AMFLAG_SCROLL_TRIG = 1 << 1;
 
-  const ERGOKEEB_FILTERS = [
-    { vendorId: 0x4653, usagePage: 0xFF60, usage: 0x61 },
-  ];
-  const ANY_QMK_FILTERS = [
+  // Universal VIA / Vial Raw HID interface filter:
+  // matches all ErgoKeeb VIDs (0x4653, 0x4622, etc.) AND any other Vial/QMK keyboard.
+  const UNIVERSAL_VIAL_FILTERS = [
     { usagePage: 0xFF60, usage: 0x61 },
   ];
 
@@ -67,12 +68,11 @@
       return Boolean(this.device && this.device.opened);
     }
 
-    async connect(anyQmkDevice = false) {
+    async connect() {
       if (!ErgoKeebWebHID.isSupported()) {
         throw new Error('WebHID is not supported in this browser. Please use Google Chrome, Microsoft Edge, Brave, or Opera.');
       }
-      const filters = anyQmkDevice ? ANY_QMK_FILTERS : ERGOKEEB_FILTERS;
-      const devices = await navigator.hid.requestDevice({ filters });
+      const devices = await navigator.hid.requestDevice({ filters: UNIVERSAL_VIAL_FILTERS });
       if (!devices || !devices.length) {
         throw new Error('No keyboard selected.');
       }
@@ -87,18 +87,21 @@
       this.device = dev;
       this.device.addEventListener('inputreport', this._onInputReport);
 
-      // Probe ErgoKeeb WebHID (0xE0) cleanly; even if a board doesn't have 0xE0,
-      // keep the connection open so full Vial features still work!
+      // Fast probe for ErgoKeeb 0xE0 trackball HID; standard Vial boards reply
+      // 0xFF (id_unhandled) in <5ms and stay connected for full Vial configuration.
       let info = null;
       let hasTrackballHid = false;
       try {
-        info = await this.getInfo();
+        info = await this.getInfo(500);
         hasTrackballHid = true;
       } catch {
         hasTrackballHid = false;
       }
+
       return {
-        deviceName: dev.productName || info?.modelName || 'ErgoKeeb',
+        deviceName: dev.productName || info?.modelName || 'Vial Keyboard',
+        vendorId: dev.vendorId,
+        productId: dev.productId,
         hasTrackballHid,
         info,
       };
@@ -125,11 +128,21 @@
     _handleInputReport(event) {
       const bytes = new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength);
       if (!this.pending) return;
+
       if (this.pending.expectCmd !== null) {
+        // Fast-fail if keyboard immediately returns VIA id_unhandled (0xFF)
+        if (bytes.length >= 1 && bytes[0] === VIA_UNHANDLED) {
+          const { reject, timer } = this.pending;
+          clearTimeout(timer);
+          this.pending = null;
+          reject(new Error('Command not supported by keyboard firmware (0xFF unhandled).'));
+          return;
+        }
         if (bytes.length < 3 || bytes[0] !== this.pending.expectCmd || bytes[1] !== this.pending.subcmd) {
           return;
         }
       }
+
       const { resolve, timer } = this.pending;
       clearTimeout(timer);
       this.pending = null;
@@ -175,9 +188,11 @@
       });
     }
 
-    async getInfo() {
-      const res = await this._sendPacket(SUBCMD.GET_INFO);
-      if (res[2] !== 0) throw new Error(`GET_INFO error status ${res[2]}`);
+    async getInfo(timeoutMs = 1500) {
+      const res = await this._sendPacket(SUBCMD.GET_INFO, null, timeoutMs);
+      if (res[0] !== CMD_ID || res[2] !== 0 || res[3] === 0) {
+        throw new Error(`ErgoKeeb 0xE0 HID not supported (status=${res[2]}, ver=${res[3]})`);
+      }
 
       let modelName = '';
       for (let i = 15; i < 31 && res[i] !== 0; i++) {

@@ -27,6 +27,8 @@
     GET_KEYBOARD_ID: 0x00,
     GET_SIZE: 0x01,
     GET_DEF: 0x02,
+    GET_ENCODER: 0x03,
+    SET_ENCODER: 0x04,
     GET_UNLOCK_STATUS: 0x05,
     UNLOCK_START: 0x06,
     UNLOCK_POLL: 0x07,
@@ -169,10 +171,82 @@
 
     async getVialId() {
       const r = await this.send([VIA.VIAL_PREFIX, VIAL.GET_KEYBOARD_ID]);
-      const vialProtocol = r[0] | (r[1] << 8) | (r[2] << 16) | (r[3] << 24);
+      const vialProtocol = (r[0] | (r[1] << 8) | (r[2] << 16) | (r[3] << 24)) >>> 0;
       const uid = Array.from(r.slice(4, 12)).map((x) => x.toString(16).toUpperCase().padStart(2, '0')).join('');
       const vialRgb = r[12] === 1;
       return { vialProtocol, uid, vialRgb };
+    }
+
+    async getKeyboardDefinition() {
+      const sizeRes = await this.send([VIA.VIAL_PREFIX, VIAL.GET_SIZE]);
+      const size = (sizeRes[0] | (sizeRes[1] << 8) | (sizeRes[2] << 16) | (sizeRes[3] << 24)) >>> 0;
+      if (!size || size > 524288) {
+        throw new Error(`Invalid Vial definition size (${size} bytes).`);
+      }
+
+      const compressed = new Uint8Array(size);
+      const totalPages = Math.ceil(size / 32);
+      for (let page = 0; page < totalPages; page++) {
+        const r = await this.send([
+          VIA.VIAL_PREFIX,
+          VIAL.GET_DEF,
+          page & 0xFF,
+          (page >> 8) & 0xFF,
+        ]);
+        const offset = page * 32;
+        const copyLen = Math.min(32, size - offset);
+        compressed.set(r.slice(0, copyLen), offset);
+      }
+
+      const rawJsonBytes = global.ErgoKeebXZ.decompressVialDef(compressed);
+      const jsonStr = new TextDecoder('utf-8').decode(rawJsonBytes);
+      return JSON.parse(jsonStr);
+    }
+
+    async getLayoutOptions() {
+      const r = await this.send([VIA.GET_KEYBOARD_VALUE, 0x02]);
+      return (((r[2] << 24) | (r[3] << 16) | (r[4] << 8) | r[5]) >>> 0);
+    }
+
+    async setLayoutOptions(val) {
+      const v = val >>> 0;
+      await this.send([
+        VIA.SET_KEYBOARD_VALUE,
+        0x02,
+        (v >>> 24) & 0xFF,
+        (v >>> 16) & 0xFF,
+        (v >>> 8) & 0xFF,
+        v & 0xFF,
+      ]);
+    }
+
+    async getEncoderPair(layer, idx) {
+      const r = await this.send([VIA.VIAL_PREFIX, VIAL.GET_ENCODER, layer & 0xFF, idx & 0xFF]);
+      return [u16BE(r, 0), u16BE(r, 2)];
+    }
+
+    async setEncoder(layer, idx, dir, keycode) {
+      await this.send([
+        VIA.VIAL_PREFIX,
+        VIAL.SET_ENCODER,
+        layer & 0xFF,
+        idx & 0xFF,
+        dir & 0xFF,
+        (keycode >> 8) & 0xFF,
+        keycode & 0xFF,
+      ]);
+    }
+
+    async getAllEncoders(layerCount, encoderCount) {
+      const map = [];
+      for (let l = 0; l < layerCount; l++) {
+        const encs = [];
+        for (let e = 0; e < encoderCount; e++) {
+          encs.push(await this.getEncoderPair(l, e));
+        }
+        map.push(encs);
+      }
+      return map;
     }
 
     async getLayerCount() {
