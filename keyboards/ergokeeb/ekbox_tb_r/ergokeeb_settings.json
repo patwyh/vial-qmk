@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "keyboard": "ergokeeb/ekbox_tb_r",
+  "keymap": "ekbox",
+  "activePreset": "Imported from QMK Files",
+  "metadata": {
+    "keyboardName": "EKBOX TB right",
+    "manufacturer": "ergokeeb",
+    "maintainer": "ergokeeb",
+    "vid": "0x4653",
+    "pid": "0x0013",
+    "deviceVersion": "1.1.0",
+    "layerCount": 8,
+    "rgbMaxBrightness": 50,
+    "handednessMode": "ee_hands",
+    "handednessPin": "GP21",
+    "vialUnlockRows": [
+      0,
+      0
+    ],
+    "vialUnlockCols": [
+      0,
+      1
+    ]
+  },
+  "trackball": {
+    "leftScrollDefault": true,
+    "leftCpi": 1000,
+    "rightCpi": 1000,
+    "snipeCpi": 400,
+    "cpiStep": 200,
+    "scrollDivisorV": 24,
+    "scrollDivisorH": 24,
+    "scrollInvertV": true,
+    "scrollInvertH": false,
+    "scrollHorizontalEnable": true,
+    "scrollAxisLock": false,
+    "leftRotation": 90,
+    "leftInvertX": false,
+    "leftInvertY": true,
+    "rightRotation": 270,
+    "rightInvertX": false,
+    "rightInvertY": true,
+    "hiresScrollEnable": false,
+    "leftDefaultMode": "disabled",
+    "leftLayerOverridesEnable": false,
+    "leftLayerModes": {},
+    "rightDefaultMode": "both",
+    "rightLayerOverridesEnable": true,
+    "rightLayerModes": {
+      "0": "cursor",
+      "1": "scroll",
+      "2": "cursor",
+      "3": "cursor",
+      "4": "cursor"
+    },
+    "rightScrollDivisorV": 24,
+    "rightScrollDivisorH": 24,
+    "rightScrollInvertV": true,
+    "rightScrollInvertH": false,
+    "rightScrollHorizontalEnable": true,
+    "rightScrollAxisLock": false
+  },
+  "autoMouse": {
+    "enabled": true,
+    "defaultLayer": 4,
+    "timeoutMs": 650,
+    "threshold": 10,
+    "scrollTriggersAutoMouse": false
+  },
+  "features": {
+    "vial": true,
+    "via": true,
+    "vialRgb": false,
+    "rgbMatrix": false,
+    "oled": true,
+    "combo": true,
+    "tapDance": true,
+    "keyOverride": false,
+    "capsWord": false,
+    "mousekey": true,
+    "nkro": true,
+    "bootmagic": true,
+    "extrakey": true,
+    "console": true
+  },
+  "customFeatures": [],
+  "presets": [],
+  "display": {
+    "enabled": true,
+    "type": "tft_lvgl",
+    "managedOled": false,
+    "masterRotation": 0,
+    "slaveRotation": 180,
+    "timeoutMs": 30000,
+    "brightness": 255,
+    "brandTitle": "ERGOKEEB",
+    "customSubtitle": "EKBOX",
+    "slaveCustomText": "Dual Trackball",
+    "layerNames": [
+      "BASE",
+      "NAV",
+      "NUM",
+      "SYM",
+      "MOUSE",
+      "EXTRA"
+    ],
+    "widgets": {
+      "showBrand": true,
+      "showLayer": true,
+      "showTrackballMode": true,
+      "showCpi": true,
+      "showAutoMouse": true,
+      "showMods": true,
+      "showWpm": false,
+      "showKeylog": true,
+      "showLogoOnSlave": true
+    },
+    "tft": {
+      "width": 172,
+      "height": 320,
+      "offsetX": 34,
+      "offsetY": 0,
+      "timeoutMs": 0,
+      "backlightLevel": 3,
+      "wpmMax": 140,
+      "trackballIdleMs": 200
+    }
+  }
+}

@@ -17,7 +17,7 @@ const {
     cloneKeyboard,
     resolveKeyboardPaths,
 } = require('./keyboard-manager');
-const { previewGeneratedFiles, applySettingsToKeyboard } = require('./config-generator');
+const { previewGeneratedFiles, detectPointingMode, applySettingsToKeyboard } = require('./config-generator');
 const { readPinConfiguration, savePinConfiguration } = require('./pins-manager');
 const { readDisplayConfig, saveDisplayConfig } = require('./display-manager');
 const { readKeyboardLayoutAndKeymap, saveKeyboardLayoutAndKeymap } = require('./layout-manager');
@@ -194,23 +194,46 @@ function detectRp2040Drives() {
     });
 }
 
-function startFirmwareBuild(keyboard, keymap, clean) {
+function startFirmwareBuild(keyboard, keymap, clean, eeHandsSide = 'standard') {
     if (buildState.running) throw new Error('A firmware build is already in progress.');
     if (!fs.existsSync(QMK_MSYS_BASH)) throw new Error(`QMK MSYS bash not found at ${QMK_MSYS_BASH}`);
+
+    const validSides = ['standard', 'left', 'right', 'both'];
+    const sideMode = validSides.includes(eeHandsSide) ? eeHandsSide : 'standard';
 
     buildState.running = true;
     buildState.id += 1;
     buildState.keyboard = keyboard;
     buildState.keymap = keymap;
+    buildState.eeHandsSide = sideMode;
     buildState.startedAt = new Date().toISOString();
     buildState.finishedAt = null;
     buildState.exitCode = null;
     buildState.status = 'running';
     buildState.logs = [];
 
-    const cmd = clean
-        ? `qmk clean && qmk compile -j 0 -kb ${keyboard} -km ${keymap}`
-        : `qmk compile -j 0 -kb ${keyboard} -km ${keymap}`;
+    const safeName = keyboard.replace(/\//g, '_');
+    const baseUf2 = `${safeName}_${keymap}.uf2`;
+    const leftUf2 = `${safeName}_${keymap}_left.uf2`;
+    const rightUf2 = `${safeName}_${keymap}_right.uf2`;
+    const splitUtilObj = `.build/obj_${safeName}_${keymap}/quantum/split_common/split_util.o`;
+    const splitUtilDep = `.build/obj_${safeName}_${keymap}/quantum/split_common/split_util.d`;
+    const buildTargets = `.build/${safeName}_${keymap}.elf .build/${safeName}_${keymap}.bin .build/${safeName}_${keymap}.uf2`;
+    const resetSplitObj = `rm -f "${splitUtilObj}" "${splitUtilDep}" ${buildTargets}`;
+
+    const steps = [];
+    if (clean) steps.push('qmk clean');
+    if (sideMode === 'left') {
+        steps.push(`${resetSplitObj} && qmk compile -j 0 -kb ${keyboard} -km ${keymap} -e EXTRAFLAGS=-DINIT_EE_HANDS_LEFT && cp -f "${baseUf2}" "${leftUf2}" && echo "EE_HANDS LEFT UF2 ready: ${leftUf2}"`);
+    } else if (sideMode === 'right') {
+        steps.push(`${resetSplitObj} && qmk compile -j 0 -kb ${keyboard} -km ${keymap} -e EXTRAFLAGS=-DINIT_EE_HANDS_RIGHT && cp -f "${baseUf2}" "${rightUf2}" && echo "EE_HANDS RIGHT UF2 ready: ${rightUf2}"`);
+    } else if (sideMode === 'both') {
+        steps.push(`echo "=== [1/2] Building EE_HANDS LEFT (${leftUf2}) ===" && ${resetSplitObj} && qmk compile -j 0 -kb ${keyboard} -km ${keymap} -e EXTRAFLAGS=-DINIT_EE_HANDS_LEFT && cp -f "${baseUf2}" "${leftUf2}"`);
+        steps.push(`echo "=== [2/2] Building EE_HANDS RIGHT (${rightUf2}) ===" && ${resetSplitObj} && qmk compile -j 0 -kb ${keyboard} -km ${keymap} -e EXTRAFLAGS=-DINIT_EE_HANDS_RIGHT && cp -f "${baseUf2}" "${rightUf2}" && echo "EE_HANDS UF2s ready: ${leftUf2} and ${rightUf2}"`);
+    } else {
+        steps.push(`${resetSplitObj} && qmk compile -j 0 -kb ${keyboard} -km ${keymap}`);
+    }
+    const cmd = steps.join(' && ');
 
     const appendLog = (line, stream = 'stdout') => {
         const cleanLine = stripAnsi(line).replace(/\r/g, '');
@@ -226,6 +249,7 @@ function startFirmwareBuild(keyboard, keymap, clean) {
         status: 'running',
         keyboard,
         keymap,
+        eeHandsSide: sideMode,
         startedAt: buildState.startedAt,
         command: cmd,
     });
@@ -269,6 +293,7 @@ function startFirmwareBuild(keyboard, keymap, clean) {
             keyboard,
             keymap,
             clean: Boolean(clean),
+            eeHandsSide: sideMode,
             status: buildState.status,
             exitCode: code,
             startedAt: buildState.startedAt,
@@ -427,7 +452,8 @@ async function handleApi(req, res, urlObj) {
         try {
             const { kb, km } = sanitizeTarget(urlObj.searchParams.get('keyboard'), urlObj.searchParams.get('keymap'));
             const { paths, settings } = loadOrSynthesizeSettings(REPO_ROOT, kb, km);
-            const previews = previewGeneratedFiles(settings);
+            const configText = fs.existsSync(paths.configHPath) ? fs.readFileSync(paths.configHPath, 'utf8') : '';
+            const previews = previewGeneratedFiles(settings, detectPointingMode(configText));
             return sendJson(res, 200, {
                 keyboard: paths.keyboard,
                 keymap: paths.keymap,
@@ -467,7 +493,19 @@ async function handleApi(req, res, urlObj) {
     if (req.method === 'POST' && pathname === '/api/preview') {
         try {
             const body = await readJsonBody(req);
-            const previews = previewGeneratedFiles(body.settings || {});
+            let pointingMode = 'combined';
+            if (body.keyboard) {
+                try {
+                    const { kb, km } = sanitizeTarget(body.keyboard, body.keymap);
+                    const p = resolveKeyboardPaths(REPO_ROOT, kb, km);
+                    if (fs.existsSync(p.configHPath)) {
+                        pointingMode = detectPointingMode(fs.readFileSync(p.configHPath, 'utf8'));
+                    }
+                } catch {
+                    // keep default combined mode for preview
+                }
+            }
+            const previews = previewGeneratedFiles(body.settings || {}, pointingMode);
             return sendJson(res, 200, { previews });
         } catch (err) {
             return sendJson(res, 400, { error: err.message });
@@ -706,7 +744,7 @@ async function handleApi(req, res, urlObj) {
             if (body.settings) {
                 applySettingsToKeyboard(REPO_ROOT, kb, km, body.settings);
             }
-            const result = startFirmwareBuild(kb, km, Boolean(body.clean));
+            const result = startFirmwareBuild(kb, km, Boolean(body.clean), body.eeHandsSide || 'standard');
             return sendJson(res, 202, { ok: true, ...result });
         } catch (err) {
             return sendJson(res, 409, { error: err.message });

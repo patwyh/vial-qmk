@@ -15,8 +15,11 @@
 #define MATRIX_ROWS_PER_SIDE (MATRIX_ROWS / 2)
 #define MATRIX_COLS 5
 
-#define MASTER_LEFT   
-//#define EE_HANDS
+// Split handedness: EE_HANDS allows plugging USB-C into either Left or Right side
+// (flash _left.uf2 to Left half and _right.uf2 to Right half; or switch to MASTER_LEFT / MASTER_RIGHT)
+//#define MASTER_LEFT
+//#define MASTER_RIGHT
+#define EE_HANDS
 
 /* RP2040- and hardware-specific config */
 #define RP2040_BOOTLOADER_DOUBLE_TAP_RESET

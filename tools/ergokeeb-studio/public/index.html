@@ -773,16 +773,19 @@
                 <div class="form-group">
                   <label for="mdHandednessMode">Split Handedness Mode</label>
                   <select id="mdHandednessMode">
-                    <option value="pin">Hardware Pin (Default GP21)</option>
-                    <option value="master_left">MASTER_LEFT</option>
-                    <option value="master_right">MASTER_RIGHT</option>
-                    <option value="ee_hands">EE_HANDS (EEPROM)</option>
+                    <option value="ee_hands">EE_HANDS — Either Side USB (EEPROM)</option>
+                    <option value="master_left">MASTER_LEFT — USB on Left Half Only</option>
+                    <option value="master_right">MASTER_RIGHT — USB on Right Half Only</option>
+                    <option value="pin">Hardware Pin (SPLIT_HAND_PIN)</option>
                   </select>
                 </div>
                 <div class="form-group" id="handednessPinGroup">
                   <label for="mdHandednessPin">Handedness Pin</label>
                   <input type="text" id="mdHandednessPin" class="mono" placeholder="GP21" />
                 </div>
+              </div>
+              <div id="eeHandsNotice" class="conflict-banner ok hidden" style="margin-bottom: 12px;">
+                <strong>Either-Side USB (EE_HANDS) enabled:</strong> Ideal for boards without a handedness pull-up/pull-down pin (like EKBOX). Click <strong>Build Left + Right UF2s (EE_HANDS)</strong> in Build &amp; Test, flash <code>_left.uf2</code> to the Left half and <code>_right.uf2</code> to the Right half once, and then USB-C works on <strong>either Left or Right side</strong>.
               </div>
 
               <div class="form-row-2">
@@ -835,9 +838,13 @@
 
               <div class="action-bar">
                 <button id="btnBuildIncremental" class="btn btn-primary">Save &amp; Build UF2</button>
+                <button id="btnBuildEeHandsBoth" class="btn btn-emerald">Build Left + Right UF2s (EE_HANDS)</button>
                 <button id="btnBuildClean" class="btn btn-secondary">Clean Rebuild</button>
-                <button id="btnRunTests" class="btn btn-emerald">Run C Unit Tests</button>
+                <button id="btnRunTests" class="btn btn-secondary">Run C Unit Tests</button>
                 <button id="btnClearLog" class="btn btn-ghost">Clear Console</button>
+              </div>
+              <div id="buildEeHandsHint" class="conflict-banner ok hidden" style="margin-bottom: 10px;">
+                <strong>EE_HANDS mode active:</strong> Use <strong>Build Left + Right UF2s (EE_HANDS)</strong> so each half receives its permanent Left/Right EEPROM handedness on first boot (allowing USB-C on either side).
               </div>
 
               <div class="terminal-box" id="buildTerminal">
@@ -897,16 +904,21 @@
 
               <div id="drivesList" class="drives-list"></div>
 
+              <div id="eeHandsFlashBanner" class="conflict-banner ok hidden" style="margin-bottom: 12px; display:none; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                <span id="eeHandsFlashStatusText"><strong>EE_HANDS (Either Side USB):</strong> Checking _left.uf2 / _right.uf2...</span>
+                <button id="btnQuickBuildEeHands" class="btn btn-xs btn-emerald">Build L+R UF2s</button>
+              </div>
+
               <div class="split-flash-tracker">
                 <div class="tracker-item" id="trackerLeft">
-                  <div class="tracker-title">Left Half (Scroll)</div>
+                  <div class="tracker-title" id="trackerLeftTitle">Left Half</div>
                   <div class="tracker-status" id="trackerLeftStatus">Pending</div>
-                  <button class="btn btn-sm btn-primary flash-side-btn" data-side="left">Flash to Left</button>
+                  <button id="btnFlashLeft" class="btn btn-sm btn-primary flash-side-btn" data-side="left">Flash to Left</button>
                 </div>
                 <div class="tracker-item" id="trackerRight">
-                  <div class="tracker-title">Right Half (Cursor)</div>
+                  <div class="tracker-title" id="trackerRightTitle">Right Half</div>
                   <div class="tracker-status" id="trackerRightStatus">Pending</div>
-                  <button class="btn btn-sm btn-primary flash-side-btn" data-side="right">Flash to Right</button>
+                  <button id="btnFlashRight" class="btn btn-sm btn-primary flash-side-btn" data-side="right">Flash to Right</button>
                 </div>
               </div>
 

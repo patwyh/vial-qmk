@@ -21,8 +21,11 @@
 
 #define PICO_XOSC_STARTUP_DELAY_MULTIPLIER 64
 
-//handness
-#define MASTER_LEFT 
+// Split handedness: EE_HANDS allows plugging USB-C into either Left or Right side
+// (flash _left.uf2 to Left half and _right.uf2 to Right half; or switch to MASTER_LEFT / MASTER_RIGHT)
+//#define MASTER_LEFT
+//#define MASTER_RIGHT
+#define EE_HANDS
 
 // Trackball configurationf
 // Set the layer activated when moving the trackball

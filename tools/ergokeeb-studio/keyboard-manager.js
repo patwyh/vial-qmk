@@ -378,14 +378,21 @@ function loadOrSynthesizeSettings(repoRoot, keyboard, keymap) {
         else if (parseActiveDefine(configText, 'MASTER_RIGHT')) handednessMode = 'master_right';
         else if (parseActiveDefine(configText, 'EE_HANDS')) handednessMode = 'ee_hands';
 
-        const leftRot = parseActiveDefine(configText, 'POINTING_DEVICE_ROTATION_90')
+        const isRightOnly =
+            Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_RIGHT')) &&
+            !Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_COMBINED'));
+
+        const unsuffixedRot = parseActiveDefine(configText, 'POINTING_DEVICE_ROTATION_90')
             ? 90
             : parseActiveDefine(configText, 'POINTING_DEVICE_ROTATION_180')
             ? 180
             : parseActiveDefine(configText, 'POINTING_DEVICE_ROTATION_270')
             ? 270
             : 0;
-        const rightRot = parseActiveDefine(configText, 'POINTING_DEVICE_ROTATION_90_RIGHT')
+        const leftRot = isRightOnly ? 0 : unsuffixedRot;
+        const rightRot = isRightOnly
+            ? unsuffixedRot
+            : parseActiveDefine(configText, 'POINTING_DEVICE_ROTATION_90_RIGHT')
             ? 90
             : parseActiveDefine(configText, 'POINTING_DEVICE_ROTATION_180_RIGHT')
             ? 180
@@ -439,11 +446,15 @@ function loadOrSynthesizeSettings(repoRoot, keyboard, keymap) {
                 scrollHorizontalEnable: parseNum('ERGOKEEB_SCROLL_HORIZONTAL_ENABLE', 1) !== 0,
                 scrollAxisLock: parseNum('ERGOKEEB_SCROLL_AXIS_LOCK', 0) !== 0,
                 leftRotation: leftRot,
-                leftInvertX: Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_INVERT_X')),
-                leftInvertY: Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_INVERT_Y')),
+                leftInvertX: isRightOnly ? false : Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_INVERT_X')),
+                leftInvertY: isRightOnly ? false : Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_INVERT_Y')),
                 rightRotation: rightRot,
-                rightInvertX: Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_INVERT_X_RIGHT')),
-                rightInvertY: Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_INVERT_Y_RIGHT')),
+                rightInvertX: isRightOnly
+                    ? Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_INVERT_X'))
+                    : Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_INVERT_X_RIGHT')),
+                rightInvertY: isRightOnly
+                    ? Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_INVERT_Y'))
+                    : Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_INVERT_Y_RIGHT')),
                 hiresScrollEnable: Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_HIRES_SCROLL_ENABLE')),
             },
             autoMouse: {
@@ -811,6 +822,26 @@ function cloneKeyboard(repoRoot, options) {
         merged.manufacturer = manufacturer;
         merged.usb = { ...(merged.usb || {}), vid, pid };
         fs.writeFileSync(kbJsonPath, JSON.stringify(merged, null, 4) + '\n', 'utf8');
+    }
+
+    // Rename source <oldLeaf>.c / <oldLeaf>.h -> <rawSlug>.c / <rawSlug>.h so QMK links keyboard-level hooks
+    const oldLeafName = srcParts.length > 2 ? srcParts[1] : srcParts[srcParts.length - 1];
+    if (oldLeafName && oldLeafName !== rawSlug) {
+        const oldC = path.join(destDir, `${oldLeafName}.c`);
+        const newC = path.join(destDir, `${rawSlug}.c`);
+        const oldH = path.join(destDir, `${oldLeafName}.h`);
+        const newH = path.join(destDir, `${rawSlug}.h`);
+        if (fs.existsSync(oldC) && !fs.existsSync(newC)) fs.renameSync(oldC, newC);
+        if (fs.existsSync(oldH) && !fs.existsSync(newH)) fs.renameSync(oldH, newH);
+        const incRe = new RegExp(`#include\\s+"${oldLeafName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.h"`, 'g');
+        for (const entry of fs.readdirSync(destDir, { withFileTypes: true })) {
+            if (!entry.isFile() || !/\.(c|h)$/i.test(entry.name)) continue;
+            const fp = path.join(destDir, entry.name);
+            const txt = fs.readFileSync(fp, 'utf8');
+            if (incRe.test(txt)) {
+                fs.writeFileSync(fp, txt.replace(incRe, `#include "${rawSlug}.h"`), 'utf8');
+            }
+        }
     }
 
     // Ensure local keymaps/default exists so cloned keyboard is 100% self-contained

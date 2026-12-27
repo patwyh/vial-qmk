@@ -427,6 +427,8 @@ function renderAll() {
   $('mdHandednessMode').value = md.handednessMode || 'pin';
   $('mdHandednessPin').value = md.handednessPin || 'GP21';
   $('handednessPinGroup').classList.toggle('hidden', $('mdHandednessMode').value !== 'pin');
+  $('eeHandsNotice')?.classList.toggle('hidden', $('mdHandednessMode').value !== 'ee_hands');
+  $('buildEeHandsHint')?.classList.toggle('hidden', $('mdHandednessMode').value !== 'ee_hands');
   $('mdUnlockR0').value = md.vialUnlockRows?.[0] ?? 0;
   $('mdUnlockR1').value = md.vialUnlockRows?.[1] ?? 0;
   $('mdUnlockC0').value = md.vialUnlockCols?.[0] ?? 0;
@@ -436,6 +438,7 @@ function renderAll() {
   renderCustomFeatures();
   renderPresets();
   renderCodePreview();
+  updateEeHandsFlashUi();
 }
 window.renderAll = renderAll;
 
@@ -698,7 +701,13 @@ function bindFormControls() {
   bind('mdDeviceVersion', (el) => (Studio.settings.metadata.deviceVersion = el.value));
   bind('mdLayerCount', (el) => (Studio.settings.metadata.layerCount = Number(el.value)));
   bind('mdRgbMaxBrightness', (el) => (Studio.settings.metadata.rgbMaxBrightness = Number(el.value)));
-  bind('mdHandednessMode', (el) => (Studio.settings.metadata.handednessMode = el.value));
+  bind('mdHandednessMode', (el) => {
+    Studio.settings.metadata.handednessMode = el.value;
+    $('handednessPinGroup')?.classList.toggle('hidden', el.value !== 'pin');
+    $('eeHandsNotice')?.classList.toggle('hidden', el.value !== 'ee_hands');
+    $('buildEeHandsHint')?.classList.toggle('hidden', el.value !== 'ee_hands');
+    updateEeHandsFlashUi();
+  });
   bind('mdHandednessPin', (el) => (Studio.settings.metadata.handednessPin = el.value));
   bind('mdUnlockR0', (el) => (Studio.settings.metadata.vialUnlockRows[0] = Number(el.value)));
   bind('mdUnlockR1', (el) => (Studio.settings.metadata.vialUnlockRows[1] = Number(el.value)));
@@ -864,6 +873,8 @@ function updateBuildUiStatus(status) {
   pill.className = `status-pill ${status}`;
   $('buildNavBadge').textContent = status.toUpperCase();
   $('btnBuildIncremental').disabled = Studio.buildRunning;
+  $('btnBuildEeHandsBoth') && ($('btnBuildEeHandsBoth').disabled = Studio.buildRunning);
+  $('btnQuickBuildEeHands') && ($('btnQuickBuildEeHands').disabled = Studio.buildRunning);
   $('btnBuildClean').disabled = Studio.buildRunning;
   $('btnQuickBuild').disabled = Studio.buildRunning;
 }
@@ -878,15 +889,23 @@ function renderBuildHistory(history) {
   for (const h of history) {
     const row = document.createElement('div');
     row.className = 'history-row';
+    const sideBadge =
+      h.eeHandsSide === 'both'
+        ? '<span class="pill pill-emerald">EE_HANDS L+R</span>'
+        : h.eeHandsSide === 'left'
+          ? '<span class="pill pill-cyan">LEFT</span>'
+          : h.eeHandsSide === 'right'
+            ? '<span class="pill pill-violet">RIGHT</span>'
+            : '';
     row.innerHTML = `
-      <div><strong class="mono">#${h.id}</strong> ${escapeHtml(h.keyboard)}:${escapeHtml(h.keymap)} ${h.clean ? '<span class="pill pill-amber">CLEAN</span>' : ''}</div>
+      <div><strong class="mono">#${h.id}</strong> ${escapeHtml(h.keyboard)}:${escapeHtml(h.keymap)} ${sideBadge} ${h.clean ? '<span class="pill pill-amber">CLEAN</span>' : ''}</div>
       <div class="inline-actions"><span class="mono-dim">${h.durationSec}s</span><span class="status-pill ${h.status}">${h.status.toUpperCase()}</span></div>
     `;
     el.appendChild(row);
   }
 }
 
-async function triggerBuild(clean = false) {
+async function triggerBuild(clean = false, eeHandsSide = 'standard') {
   switchTab('build');
   const saved = await saveSettings(`Settings applied for ${Studio.keyboard}. Starting QMK build...`);
   if (!saved) return;
@@ -895,7 +914,7 @@ async function triggerBuild(clean = false) {
   try {
     await api('/api/build', {
       method: 'POST',
-      body: JSON.stringify({ keyboard: Studio.keyboard, keymap: Studio.keymap, clean }),
+      body: JSON.stringify({ keyboard: Studio.keyboard, keymap: Studio.keymap, clean, eeHandsSide }),
     });
   } catch (err) {
     updateBuildUiStatus('error');
@@ -967,20 +986,70 @@ async function loadArtifacts() {
   }
 }
 
+function getEeHandsArtifacts() {
+  const safeName = `${String(Studio.keyboard || '').replace(/\//g, '_')}_${Studio.keymap}`;
+  const leftName = `${safeName}_left.uf2`;
+  const rightName = `${safeName}_right.uf2`;
+  const leftArtifact = (Studio.artifacts || []).find((a) => a.filename === leftName) || null;
+  const rightArtifact = (Studio.artifacts || []).find((a) => a.filename === rightName) || null;
+  return { leftName, rightName, leftArtifact, rightArtifact };
+}
+
+function updateEeHandsFlashUi() {
+  const banner = $('eeHandsFlashBanner');
+  const textEl = $('eeHandsFlashStatusText');
+  const btnLeft = $('btnFlashLeft');
+  const btnRight = $('btnFlashRight');
+  const isEeHands = Studio.settings?.metadata?.handednessMode === 'ee_hands';
+  const { leftArtifact, rightArtifact } = getEeHandsArtifacts();
+
+  if (banner) {
+    banner.classList.toggle('hidden', !isEeHands);
+    banner.style.display = isEeHands ? 'flex' : 'none';
+    if (isEeHands && textEl) {
+      if (leftArtifact && rightArtifact) {
+        banner.classList.remove('warn');
+        banner.classList.add('ok');
+        textEl.innerHTML = '<strong>EE_HANDS (Either Side USB) ready:</strong> Both <code>_left.uf2</code> and <code>_right.uf2</code> are built. Flash each half once; then USB-C works on either side.';
+      } else {
+        banner.classList.remove('ok');
+        banner.classList.add('warn');
+        const missing = [!leftArtifact ? '_left.uf2' : null, !rightArtifact ? '_right.uf2' : null].filter(Boolean).join(' &amp; ');
+        textEl.innerHTML = `<strong>EE_HANDS (Either Side USB):</strong> Missing ${missing}. Click <strong>Build L+R UF2s</strong> to generate both halves.`;
+      }
+    }
+  }
+
+  if (btnLeft) {
+    btnLeft.textContent = isEeHands && leftArtifact ? 'Flash _left.uf2' : 'Flash to Left';
+    btnLeft.disabled = !Studio.selectedDrive || !(isEeHands && leftArtifact ? leftArtifact : Studio.selectedArtifact);
+  }
+  if (btnRight) {
+    btnRight.textContent = isEeHands && rightArtifact ? 'Flash _right.uf2' : 'Flash to Right';
+    btnRight.disabled = !Studio.selectedDrive || !(isEeHands && rightArtifact ? rightArtifact : Studio.selectedArtifact);
+  }
+}
+
 function renderArtifacts() {
   $('selectedArtifactName').textContent = Studio.selectedArtifact || 'None';
   const list = $('artifactsList');
   list.innerHTML = '';
   if (!Studio.artifacts.length) {
     list.innerHTML = '<div class="empty-muted">No .uf2 firmware files found. Build firmware first.</div>';
+    updateEeHandsFlashUi();
     return;
   }
   for (const a of Studio.artifacts) {
+    const sideTag = a.filename.endsWith('_left.uf2')
+      ? '<span class="pill pill-cyan" style="margin-left:5px;">LEFT</span>'
+      : a.filename.endsWith('_right.uf2')
+        ? '<span class="pill pill-violet" style="margin-left:5px;">RIGHT</span>'
+        : '';
     const el = document.createElement('div');
     el.className = `artifact-item ${a.filename === Studio.selectedArtifact ? 'selected' : ''}`;
     el.innerHTML = `
       <div style="min-width:0;">
-        <div class="artifact-name">${escapeHtml(a.filename)} ${a.isTargetMatch ? '<span class="pill pill-cyan" style="margin-left:5px;">MATCH</span>' : ''}</div>
+        <div class="artifact-name">${escapeHtml(a.filename)} ${sideTag} ${a.isTargetMatch ? '<span class="pill pill-emerald" style="margin-left:5px;">MATCH</span>' : ''}</div>
         <div class="artifact-meta">${(a.sizeBytes / 1024).toFixed(1)} KB · ${new Date(a.modifiedAt).toLocaleString()} · <span class="mono">${a.sha256Short}</span></div>
       </div>
       <a class="btn btn-xs btn-secondary" href="/api/artifacts/${encodeURIComponent(a.filename)}/download" onclick="event.stopPropagation()">Download</a>
@@ -988,6 +1057,7 @@ function renderArtifacts() {
     el.addEventListener('click', () => { Studio.selectedArtifact = a.filename; renderArtifacts(); });
     list.appendChild(el);
   }
+  updateEeHandsFlashUi();
 }
 
 async function scanDrives(manual = false) {
@@ -1050,19 +1120,29 @@ function renderDrives() {
   document.querySelectorAll('.flash-side-btn').forEach((btn) => {
     btn.disabled = !Studio.selectedDrive || !Studio.selectedArtifact;
   });
+  updateEeHandsFlashUi();
 }
 
 async function flashSelectedSide(side) {
-  if (!Studio.selectedDrive || !Studio.selectedArtifact) return showToast('Select UF2 artifact and RPI-RP2 drive.', 'error');
+  const isEeHands = Studio.settings?.metadata?.handednessMode === 'ee_hands';
+  const { leftArtifact, rightArtifact } = getEeHandsArtifacts();
+  const targetFilename =
+    isEeHands && side === 'left' && leftArtifact
+      ? leftArtifact.filename
+      : isEeHands && side === 'right' && rightArtifact
+        ? rightArtifact.filename
+        : Studio.selectedArtifact;
+
+  if (!Studio.selectedDrive || !targetFilename) return showToast('Select UF2 artifact and RPI-RP2 drive.', 'error');
   try {
     const res = await api('/api/flash', {
       method: 'POST',
-      body: JSON.stringify({ filename: Studio.selectedArtifact, driveRoot: Studio.selectedDrive, side }),
+      body: JSON.stringify({ filename: targetFilename, driveRoot: Studio.selectedDrive, side }),
     });
     const tracker = side === 'left' ? $('trackerLeft') : $('trackerRight');
     const statusEl = side === 'left' ? $('trackerLeftStatus') : $('trackerRightStatus');
     tracker.classList.add('done');
-    statusEl.textContent = `Flashed ${new Date(res.flashedAt).toLocaleTimeString()}`;
+    statusEl.textContent = `Flashed ${res.flashedFile} at ${new Date(res.flashedAt).toLocaleTimeString()}`;
     showToast(`Flashed ${res.flashedFile} to ${side.toUpperCase()} half!`, 'success');
     setTimeout(scanDrives, 1500);
   } catch (err) {
@@ -1121,6 +1201,8 @@ async function initApp() {
   $('btnQuickBackup').addEventListener('click', () => switchTab('backup'));
   $('btnQuickBuild').addEventListener('click', () => triggerBuild(false));
   $('btnBuildIncremental').addEventListener('click', () => triggerBuild(false));
+  $('btnBuildEeHandsBoth')?.addEventListener('click', () => triggerBuild(false, 'both'));
+  $('btnQuickBuildEeHands')?.addEventListener('click', () => triggerBuild(false, 'both'));
   $('btnBuildClean').addEventListener('click', () => triggerBuild(true));
   $('btnRunTests').addEventListener('click', () => runUnitTests());
   $('btnClearLog').addEventListener('click', () => ($('buildTerminal').innerHTML = ''));

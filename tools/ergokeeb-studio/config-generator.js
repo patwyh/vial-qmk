@@ -51,7 +51,56 @@ function layerModesArrayLiteral(layerModesObj) {
     return `{ ${entries.join(', ')} }`;
 }
 
-function generateConfigHeader(settings) {
+function detectPointingMode(configText) {
+    const text = String(configText || '');
+    const hasDefine = (name) => new RegExp(`^\\s*#define\\s+${name}\\b`, 'm').test(text);
+    if (hasDefine('POINTING_DEVICE_COMBINED')) return 'combined';
+    if (hasDefine('POINTING_DEVICE_RIGHT')) return 'right_only';
+    if (hasDefine('POINTING_DEVICE_LEFT')) return 'left_only';
+    return 'none';
+}
+
+function buildOrientationLines(tb, pointingMode = 'combined') {
+    const isTrue = (v, fb = false) => (v === undefined ? fb : Boolean(v));
+    const lines = [];
+
+    if (pointingMode === 'right_only') {
+        lines.push('/* Right Trackball Orientation (QMK single-side uses unsuffixed defines) */');
+        if ([90, 180, 270].includes(Number(tb.rightRotation))) {
+            lines.push(`#define POINTING_DEVICE_ROTATION_${Number(tb.rightRotation)}`);
+        }
+        if (isTrue(tb.rightInvertX, false)) lines.push('#define POINTING_DEVICE_INVERT_X');
+        if (isTrue(tb.rightInvertY, false)) lines.push('#define POINTING_DEVICE_INVERT_Y');
+        return lines;
+    }
+
+    if (pointingMode === 'left_only') {
+        lines.push('/* Left Trackball Orientation */');
+        if ([90, 180, 270].includes(Number(tb.leftRotation))) {
+            lines.push(`#define POINTING_DEVICE_ROTATION_${Number(tb.leftRotation)}`);
+        }
+        if (isTrue(tb.leftInvertX, false)) lines.push('#define POINTING_DEVICE_INVERT_X');
+        if (isTrue(tb.leftInvertY, false)) lines.push('#define POINTING_DEVICE_INVERT_Y');
+        return lines;
+    }
+
+    lines.push('/* Left Trackball Orientation */');
+    if ([90, 180, 270].includes(Number(tb.leftRotation))) {
+        lines.push(`#define POINTING_DEVICE_ROTATION_${Number(tb.leftRotation)}`);
+    }
+    if (isTrue(tb.leftInvertX, false)) lines.push('#define POINTING_DEVICE_INVERT_X');
+    if (isTrue(tb.leftInvertY, true)) lines.push('#define POINTING_DEVICE_INVERT_Y');
+
+    lines.push('', '/* Right Trackball Orientation */');
+    if ([90, 180, 270].includes(Number(tb.rightRotation))) {
+        lines.push(`#define POINTING_DEVICE_ROTATION_${Number(tb.rightRotation)}_RIGHT`);
+    }
+    if (isTrue(tb.rightInvertX, false)) lines.push('#define POINTING_DEVICE_INVERT_X_RIGHT');
+    if (isTrue(tb.rightInvertY, true)) lines.push('#define POINTING_DEVICE_INVERT_Y_RIGHT');
+    return lines;
+}
+
+function generateConfigHeader(settings, pointingMode = 'combined') {
     const tb = settings.trackball || {};
     const am = settings.autoMouse || {};
     const md = settings.metadata || {};
@@ -109,19 +158,8 @@ function generateConfigHeader(settings) {
         lines.push('#define POINTING_DEVICE_HIRES_SCROLL_ENABLE');
     }
 
-    lines.push('', '/* Left Trackball Orientation */');
-    if ([90, 180, 270].includes(Number(tb.leftRotation))) {
-        lines.push(`#define POINTING_DEVICE_ROTATION_${Number(tb.leftRotation)}`);
-    }
-    if (tb.leftInvertX) lines.push('#define POINTING_DEVICE_INVERT_X');
-    if (tb.leftInvertY !== false) lines.push('#define POINTING_DEVICE_INVERT_Y');
-
-    lines.push('', '/* Right Trackball Orientation */');
-    if ([90, 180, 270].includes(Number(tb.rightRotation))) {
-        lines.push(`#define POINTING_DEVICE_ROTATION_${Number(tb.rightRotation)}_RIGHT`);
-    }
-    if (tb.rightInvertX) lines.push('#define POINTING_DEVICE_INVERT_X_RIGHT');
-    if (tb.rightInvertY !== false) lines.push('#define POINTING_DEVICE_INVERT_Y_RIGHT');
+    const effectiveMode = pointingMode === 'none' ? 'combined' : pointingMode;
+    lines.push('', ...buildOrientationLines(tb, effectiveMode));
 
     lines.push('', '/* Auto-Mouse Layer */');
     if (am.enabled !== false) {
@@ -191,17 +229,36 @@ function generateRulesMk(settings) {
     return lines.join('\n');
 }
 
-function generateKeymapRulesMk(settings) {
+function generateKeymapRulesMk(settings, existingText = '') {
     const f = settings.features || {};
     const yn = (v) => (v ? 'yes' : 'no');
+    const managedKeys = new Set(['VIA_ENABLE', 'VIAL_ENABLE', 'VIALRGB_ENABLE', 'COMBO_ENABLE']);
     const lines = [
         `VIA_ENABLE         = ${yn(f.via !== false)}`,
         `VIAL_ENABLE        = ${yn(f.vial !== false)}`,
         `VIALRGB_ENABLE     = ${yn(f.vialRgb !== false && f.rgbMatrix !== false)}`,
-        'ENCODER_MAP_ENABLE = no',
         `COMBO_ENABLE       = ${yn(f.combo !== false)}`,
-        '',
     ];
+
+    let hasEncoderMap = false;
+    const preserved = [];
+    if (existingText && typeof existingText === 'string') {
+        for (const rawLine of existingText.split(/\r?\n/)) {
+            const trimmed = rawLine.trim();
+            if (!trimmed) continue;
+            const m = trimmed.match(/^([A-Z0-9_]+)\s*[:+?]?=/);
+            if (m && managedKeys.has(m[1])) continue;
+            if (m && m[1] === 'ENCODER_MAP_ENABLE') hasEncoderMap = true;
+            preserved.push(rawLine);
+        }
+    }
+    if (!hasEncoderMap) {
+        lines.splice(3, 0, 'ENCODER_MAP_ENABLE = no');
+    }
+    if (preserved.length) {
+        lines.push('', ...preserved);
+    }
+    lines.push('');
     return lines.join('\n');
 }
 
@@ -224,9 +281,9 @@ function generateCustomFeaturesHeader(settings) {
     return lines.join('\n');
 }
 
-function previewGeneratedFiles(settings) {
+function previewGeneratedFiles(settings, pointingMode = 'combined') {
     const result = {
-        'ergokeeb_generated_config.h': generateConfigHeader(settings),
+        'ergokeeb_generated_config.h': generateConfigHeader(settings, pointingMode),
         'ergokeeb_generated_rules.mk': generateRulesMk(settings),
         'ergokeeb_custom_features.h': generateCustomFeaturesHeader(settings),
         'keymap/rules.mk': generateKeymapRulesMk(settings),
@@ -237,6 +294,138 @@ function previewGeneratedFiles(settings) {
     return result;
 }
 
+function syncHandednessInConfigH(configHPath, handednessMode, handednessPin, skipPinDefine = false) {
+    if (!fs.existsSync(configHPath)) return;
+    if (!['ee_hands', 'master_left', 'master_right', 'pin'].includes(handednessMode)) return;
+
+    const raw = fs.readFileSync(configHPath, 'utf8');
+    const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+    const lines = raw.split(/\r?\n/);
+
+    const targetMacro =
+        handednessMode === 'ee_hands'
+            ? 'EE_HANDS'
+            : handednessMode === 'master_left'
+              ? 'MASTER_LEFT'
+              : handednessMode === 'master_right'
+                ? 'MASTER_RIGHT'
+                : 'SPLIT_HAND_PIN';
+    const targetLine =
+        handednessMode === 'pin'
+            ? `#define SPLIT_HAND_PIN ${sanitizePin(handednessPin, 'GP21')}`
+            : `#define ${targetMacro}`;
+
+    const matchAnyHandedness = /^(\s*)(?:\/\/\s*)?#define\s+(MASTER_LEFT|MASTER_RIGHT|EE_HANDS|SPLIT_HAND_PIN)\b(.*)$/;
+    let placed = handednessMode === 'pin' && skipPinDefine;
+    let firstHandIdx = -1;
+    let vbusIdx = -1;
+    let pragmaIdx = -1;
+
+    const updated = lines.map((line, idx) => {
+        if (/^\s*#pragma\s+once\b/.test(line) && pragmaIdx === -1) pragmaIdx = idx;
+        if (/^\s*#define\s+USB_VBUS_PIN\b/.test(line) && vbusIdx === -1) vbusIdx = idx;
+
+        const m = line.match(matchAnyHandedness);
+        if (!m) return line;
+        if (firstHandIdx === -1) firstHandIdx = idx;
+
+        const [, indent, macro, rest] = m;
+        if (!placed && macro === targetMacro) {
+            placed = true;
+            return `${indent}${targetLine}`;
+        }
+        // Comment out inactive handedness defines without double-commenting
+        if (/^\s*#define\s+/.test(line)) {
+            return `${indent}//#define ${macro}${rest}`;
+        }
+        return line;
+    });
+
+    if (!placed) {
+        const insertAt =
+            firstHandIdx >= 0
+                ? firstHandIdx + 1
+                : vbusIdx >= 0
+                  ? vbusIdx + 1
+                  : pragmaIdx >= 0
+                    ? pragmaIdx + 1
+                    : updated.length;
+        updated.splice(insertAt, 0, targetLine);
+    }
+
+    const next = updated.join(eol);
+    if (next !== raw) {
+        fs.writeFileSync(configHPath, next, 'utf8');
+    }
+}
+
+function syncTrackballOrientationInConfigH(configHPath, settings) {
+    if (!fs.existsSync(configHPath)) return;
+    const raw = fs.readFileSync(configHPath, 'utf8');
+    const pointingMode = detectPointingMode(raw);
+    if (pointingMode === 'none') return;
+
+    const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+    const startMarker = '/* ErgoKeeb Studio Trackball Orientation */';
+    const endMarker = '/* End ErgoKeeb Studio Trackball Orientation */';
+
+    // Strip any previously inserted managed block for idempotency
+    const rawLines = raw.split(/\r?\n/);
+    const strippedLines = [];
+    let inManagedBlock = false;
+    for (let i = 0; i < rawLines.length; i++) {
+        const line = rawLines[i];
+        if (line.trim() === startMarker) {
+            inManagedBlock = true;
+            // Remove a single extra blank separator line inserted immediately before the block
+            if (strippedLines.length && strippedLines[strippedLines.length - 1].trim() === '') {
+                strippedLines.pop();
+            }
+            continue;
+        }
+        if (inManagedBlock) {
+            if (line.trim() === endMarker) {
+                inManagedBlock = false;
+            }
+            continue;
+        }
+        strippedLines.push(line);
+    }
+
+    // Comment out active rotation/invert defines elsewhere in config.h (do not touch commented lines)
+    const activeOrientRegex = /^(\s*)#define\s+(POINTING_DEVICE_(?:ROTATION_(?:90|180|270)|INVERT_[XY])(?:_RIGHT)?)\b(.*)$/;
+    const cleanedLines = strippedLines.map((line) => {
+        const m = line.match(activeOrientRegex);
+        if (!m) return line;
+        const [, indent, macro, rest] = m;
+        return `${indent}//#define ${macro}${rest}`;
+    });
+
+    const tb = settings?.trackball || {};
+    const bodyLines = buildOrientationLines(tb, pointingMode).filter(
+        (l) => l.trim().startsWith('#define ') || l.trim() === ''
+    );
+    const activeDefineLines = bodyLines.filter((l) => l.trim().startsWith('#define '));
+    const blockLines = [startMarker, ...activeDefineLines, endMarker];
+
+    const eeIdx = cleanedLines.findIndex((l) => /^\s*#define\s+EECONFIG_USER_DATA_SIZE\b/.test(l));
+    if (eeIdx >= 0) {
+        const needsLeadingBlank = eeIdx > 0 && cleanedLines[eeIdx - 1].trim() !== '';
+        const toInsert = needsLeadingBlank ? ['', ...blockLines, ''] : [...blockLines, ''];
+        cleanedLines.splice(eeIdx, 0, ...toInsert);
+    } else {
+        if (cleanedLines.length && cleanedLines[cleanedLines.length - 1].trim() !== '') {
+            cleanedLines.push('');
+        }
+        cleanedLines.push(...blockLines);
+    }
+
+    const next = cleanedLines.join(eol);
+    if (next !== raw) {
+        fs.writeFileSync(configHPath, next, 'utf8');
+    }
+}
+
 function applySettingsToKeyboard(repoRoot, keyboard, keymap, settings) {
     const paths = resolveKeyboardPaths(repoRoot, keyboard, keymap);
     const targetDir = paths.settingsDir;
@@ -245,10 +434,10 @@ function applySettingsToKeyboard(repoRoot, keyboard, keymap, settings) {
     fs.writeFileSync(paths.settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf8');
 
     // 2. Write generated C header, rules.mk, custom features header, and display header
-    const files = previewGeneratedFiles(settings);
-    const hasManagedInclude =
-        fs.existsSync(paths.configHPath) &&
-        fs.readFileSync(paths.configHPath, 'utf8').includes('ergokeeb_generated_config.h');
+    const configText = fs.existsSync(paths.configHPath) ? fs.readFileSync(paths.configHPath, 'utf8') : '';
+    const pointingMode = detectPointingMode(configText);
+    const files = previewGeneratedFiles(settings, pointingMode);
+    const hasManagedInclude = configText.includes('ergokeeb_generated_config.h');
 
     // Always write generated headers for managed boards (or if settingsDir already has them)
     if (hasManagedInclude || fs.existsSync(path.join(targetDir, 'ergokeeb_generated_config.h'))) {
@@ -261,7 +450,10 @@ function applySettingsToKeyboard(repoRoot, keyboard, keymap, settings) {
     }
 
     if (fs.existsSync(paths.keymapDir) && paths.keymapDir.startsWith(paths.leafDir)) {
-        fs.writeFileSync(paths.keymapRulesMkPath, files['keymap/rules.mk'], 'utf8');
+        const existingKmRules = fs.existsSync(paths.keymapRulesMkPath)
+            ? fs.readFileSync(paths.keymapRulesMkPath, 'utf8')
+            : '';
+        fs.writeFileSync(paths.keymapRulesMkPath, generateKeymapRulesMk(settings, existingKmRules), 'utf8');
     }
 
     // 3. Sync editable keyboard.json / info.json cleanly (preserving layout & matrix pins)
@@ -302,15 +494,35 @@ function applySettingsToKeyboard(repoRoot, keyboard, keymap, settings) {
             kbJson.rgb_matrix.max_brightness = clampInt(md.rgbMaxBrightness, 10, 255, 50);
         }
 
-        if (kbJson.split && hasManagedInclude) {
+        if (kbJson.split) {
             if (md.handednessMode === 'pin' || !md.handednessMode) {
-                kbJson.split.handedness = { pin: sanitizePin(md.handednessPin, 'GP21') };
+                if (hasManagedInclude) {
+                    kbJson.split.handedness = { pin: sanitizePin(md.handednessPin, 'GP21') };
+                }
             } else {
                 delete kbJson.split.handedness;
             }
         }
 
         fs.writeFileSync(paths.editableKeyboardJsonPath, JSON.stringify(kbJson, null, 4) + '\n', 'utf8');
+    }
+
+    // 3b. Sync split handedness & trackball orientation directly into config.h for non-managed boards (e.g. EKBOX family)
+    if (!hasManagedInclude && settings.metadata?.handednessMode) {
+        let hasKbJsonHandedness = false;
+        if (fs.existsSync(paths.editableKeyboardJsonPath)) {
+            const kbCheck = readJsonc(paths.editableKeyboardJsonPath) || {};
+            hasKbJsonHandedness = Boolean(kbCheck.split?.handedness?.pin);
+        }
+        syncHandednessInConfigH(
+            paths.configHPath,
+            settings.metadata.handednessMode,
+            settings.metadata.handednessPin,
+            hasKbJsonHandedness
+        );
+    }
+    if (!hasManagedInclude && settings.trackball) {
+        syncTrackballOrientationInConfigH(paths.configHPath, settings);
     }
 
     // 4. Sync keymap vial.json (name, VID, PID, lighting) when local to keyboard
@@ -359,5 +571,8 @@ module.exports = {
     generateKeymapRulesMk,
     generateCustomFeaturesHeader,
     previewGeneratedFiles,
+    detectPointingMode,
+    syncHandednessInConfigH,
+    syncTrackballOrientationInConfigH,
     applySettingsToKeyboard,
 };

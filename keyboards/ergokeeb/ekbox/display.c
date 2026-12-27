@@ -313,6 +313,14 @@ __attribute__((weak)) void display_housekeeping_task(void) {
         return;
     }
 
+    // Keep layer indicator synced on the Left display even when USB is plugged into the Right half (Left = Slave)
+    static layer_state_t last_displayed_layer_state = ~((layer_state_t)0);
+    layer_state_t cur_layer_state = layer_state | default_layer_state;
+    if (cur_layer_state != last_displayed_layer_state) {
+        last_displayed_layer_state = cur_layer_state;
+        display_process_layer(cur_layer_state);
+    }
+
     toggle_state(label_shift, LV_STATE_PRESSED, MODS_SHIFT);
     toggle_state(label_ctrl, LV_STATE_PRESSED, MODS_CTRL);
     toggle_state(label_alt, LV_STATE_PRESSED, MODS_ALT);
