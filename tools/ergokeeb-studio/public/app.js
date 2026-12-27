@@ -247,56 +247,77 @@ async function confirmCloneKeyboard() {
   }
 }
 
-function isSideScrollEffective(tb, side, layerIdx) {
+const MODE_META = {
+  cursor: { label: 'CURSOR ONLY', short: 'CURSOR', pill: 'pill-emerald' },
+  scroll: { label: 'SCROLL ONLY', short: 'SCROLL', pill: 'pill-cyan' },
+  both: { label: 'BOTH (C+S)', short: 'BOTH', pill: 'pill-violet' },
+  disabled: { label: 'DISABLED', short: 'OFF', pill: 'pill-rose' },
+};
+
+function getSideEffectiveMode(tb, side, layerIdx) {
   const isLeft = side === 'left';
-  let scroll = isLeft ? tb.leftScrollDefault !== false : Boolean(tb.rightScrollDefault);
-  const ruleOn = isLeft ? Boolean(tb.leftScrollLayerEnable) : Boolean(tb.rightScrollLayerEnable);
-  const layers = isLeft ? (tb.leftScrollLayers || []) : (tb.rightScrollLayers || []);
-  const action = isLeft ? (tb.leftScrollLayerAction || 'scroll') : (tb.rightScrollLayerAction || 'scroll');
-  if (ruleOn && layers.includes(layerIdx)) {
-    scroll = action !== 'cursor';
+  const baseMode = isLeft
+    ? (tb.leftDefaultMode || (tb.leftScrollDefault === false ? 'cursor' : 'scroll'))
+    : (tb.rightDefaultMode || (tb.rightScrollDefault ? 'scroll' : 'cursor'));
+  const ruleOn = isLeft ? Boolean(tb.leftLayerOverridesEnable) : Boolean(tb.rightLayerOverridesEnable);
+  const map = isLeft ? (tb.leftLayerModes || {}) : (tb.rightLayerModes || {});
+  if (ruleOn) {
+    const ov = map[String(layerIdx)];
+    if (ov && ov !== 'inherit' && MODE_META[ov]) return ov;
   }
-  return scroll;
+  return MODE_META[baseMode] ? baseMode : (isLeft ? 'scroll' : 'cursor');
 }
 
-function renderLayerScrollChips(containerId, side, tb, layerCount, layerNames) {
+function renderModeSelector(containerId, side, currentMode) {
+  const el = $(containerId);
+  if (!el) return;
+  el.querySelectorAll('.mode-btn').forEach((btn) => {
+    const m = btn.dataset.mode;
+    btn.className = `mode-btn ${m === currentMode ? 'active-' + m : ''}`;
+  });
+}
+
+function renderLayerModeGrid(containerId, side, tb, layerCount, layerNames) {
   const el = $(containerId);
   if (!el) return;
   const isLeft = side === 'left';
-  const enabled = isLeft ? Boolean(tb.leftScrollLayerEnable) : Boolean(tb.rightScrollLayerEnable);
-  const action = isLeft ? (tb.leftScrollLayerAction || 'scroll') : (tb.rightScrollLayerAction || 'scroll');
-  const selected = new Set((isLeft ? tb.leftScrollLayers : tb.rightScrollLayers) || []);
+  const enabled = isLeft ? Boolean(tb.leftLayerOverridesEnable) : Boolean(tb.rightLayerOverridesEnable);
+  const map = isLeft ? (tb.leftLayerModes || {}) : (tb.rightLayerModes || {});
 
   el.classList.toggle('disabled', !enabled);
   el.innerHTML = '';
   const total = Math.max(6, Math.min(16, Number(layerCount) || 6));
+
   for (let i = 0; i < total; i++) {
+    const cur = map[String(i)] || 'inherit';
     const label = layerNames[i] ? `L${i} ${layerNames[i]}` : `L${i}`;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    const isSel = selected.has(i);
-    btn.className = `layer-chip-btn ${isSel ? (action === 'cursor' ? 'active-cursor' : 'active') : ''}`;
-    btn.textContent = label;
-    btn.title = `Toggle Layer ${i} for ${side} trackball`;
-    btn.addEventListener('click', () => {
-      if (selected.has(i)) selected.delete(i);
-      else selected.add(i);
-      const arr = Array.from(selected).sort((a, b) => a - b);
-      if (isLeft) {
-        Studio.settings.trackball.leftScrollLayers = arr;
-        if (arr.length && !Studio.settings.trackball.leftScrollLayerEnable) {
-          Studio.settings.trackball.leftScrollLayerEnable = true;
-        }
+    const row = document.createElement('div');
+    row.className = `layer-mode-row ${cur !== 'inherit' ? 'ov-' + cur : ''}`;
+    row.innerHTML = `
+      <span class="layer-mode-label">${escapeHtml(label)}</span>
+      <select class="layer-mode-select">
+        <option value="inherit" ${cur === 'inherit' ? 'selected' : ''}>Default</option>
+        <option value="cursor" ${cur === 'cursor' ? 'selected' : ''}>Cursor Only</option>
+        <option value="scroll" ${cur === 'scroll' ? 'selected' : ''}>Scroll Only</option>
+        <option value="both" ${cur === 'both' ? 'selected' : ''}>Both (C+S)</option>
+        <option value="disabled" ${cur === 'disabled' ? 'selected' : ''}>Disabled</option>
+      </select>
+    `;
+    row.querySelector('select').addEventListener('change', (e) => {
+      const val = e.target.value;
+      const targetKey = isLeft ? 'leftLayerModes' : 'rightLayerModes';
+      const enableKey = isLeft ? 'leftLayerOverridesEnable' : 'rightLayerOverridesEnable';
+      Studio.settings.trackball[targetKey] = Studio.settings.trackball[targetKey] || {};
+      if (val === 'inherit') {
+        delete Studio.settings.trackball[targetKey][String(i)];
       } else {
-        Studio.settings.trackball.rightScrollLayers = arr;
-        if (arr.length && !Studio.settings.trackball.rightScrollLayerEnable) {
-          Studio.settings.trackball.rightScrollLayerEnable = true;
-        }
+        Studio.settings.trackball[targetKey][String(i)] = val;
+        Studio.settings.trackball[enableKey] = true;
       }
       renderAll();
       setDirty(true);
     });
-    el.appendChild(btn);
+    el.appendChild(row);
   }
 }
 
@@ -310,10 +331,14 @@ function renderAll() {
   const layerNames = s.display?.layerNames || ['BASE', 'NAV', 'NUM', 'SYM', 'MOUSE', 'EXTRA'];
   const layerCount = md.layerCount ?? 6;
 
-  $('tbLeftScrollDefault').checked = tb.leftScrollDefault !== false;
-  $('tbLeftScrollLayerEnable').checked = Boolean(tb.leftScrollLayerEnable);
-  $('tbLeftScrollLayerAction').value = tb.leftScrollLayerAction || 'scroll';
-  renderLayerScrollChips('leftScrollLayerChips', 'left', tb, layerCount, layerNames);
+  const leftBase = tb.leftDefaultMode || (tb.leftScrollDefault === false ? 'cursor' : 'scroll');
+  const rightBase = tb.rightDefaultMode || (tb.rightScrollDefault ? 'scroll' : 'cursor');
+
+  renderModeSelector('leftDefaultModeSelector', 'left', leftBase);
+  $('leftModeBadge').textContent = MODE_META[leftBase]?.label || 'SCROLL ONLY';
+  $('leftModeBadge').className = `pill ${MODE_META[leftBase]?.pill || 'pill-cyan'}`;
+  $('tbLeftLayerOverridesEnable').checked = Boolean(tb.leftLayerOverridesEnable);
+  renderLayerModeGrid('leftLayerModeGrid', 'left', tb, layerCount, layerNames);
 
   $('tbLeftCpi').value = tb.leftCpi ?? 800;
   $('valLeftCpi').textContent = tb.leftCpi ?? 800;
@@ -330,10 +355,11 @@ function renderAll() {
   $('tbLeftInvertX').checked = Boolean(tb.leftInvertX);
   $('tbLeftInvertY').checked = tb.leftInvertY !== false;
 
-  $('tbRightScrollDefault').checked = Boolean(tb.rightScrollDefault);
-  $('tbRightScrollLayerEnable').checked = Boolean(tb.rightScrollLayerEnable);
-  $('tbRightScrollLayerAction').value = tb.rightScrollLayerAction || 'scroll';
-  renderLayerScrollChips('rightScrollLayerChips', 'right', tb, layerCount, layerNames);
+  renderModeSelector('rightDefaultModeSelector', 'right', rightBase);
+  $('rightModeBadge').textContent = MODE_META[rightBase]?.label || 'CURSOR ONLY';
+  $('rightModeBadge').className = `pill ${MODE_META[rightBase]?.pill || 'pill-emerald'}`;
+  $('tbRightLayerOverridesEnable').checked = Boolean(tb.rightLayerOverridesEnable);
+  renderLayerModeGrid('rightLayerModeGrid', 'right', tb, layerCount, layerNames);
 
   $('tbRightCpi').value = tb.rightCpi ?? 1000;
   $('valRightCpi').textContent = tb.rightCpi ?? 1000;
@@ -375,13 +401,13 @@ function renderAll() {
     simPills.appendChild(p);
   }
 
-  const leftScrollNow = isSideScrollEffective(tb, 'left', Studio.simLayer);
-  const rightScrollNow = isSideScrollEffective(tb, 'right', Studio.simLayer);
+  const leftEff = getSideEffectiveMode(tb, 'left', Studio.simLayer);
+  const rightEff = getSideEffectiveMode(tb, 'right', Studio.simLayer);
 
-  $('visLeftRole').textContent = `LEFT · ${leftScrollNow ? 'SCROLL' : 'CURSOR'} (L${Studio.simLayer})`;
-  $('visLeftRole').className = `pill ${leftScrollNow ? 'pill-cyan' : 'pill-emerald'}`;
-  $('visRightRole').textContent = `RIGHT · ${rightScrollNow ? 'SCROLL' : 'CURSOR'} (L${Studio.simLayer})`;
-  $('visRightRole').className = `pill ${rightScrollNow ? 'pill-cyan' : 'pill-emerald'}`;
+  $('visLeftRole').textContent = `LEFT · ${MODE_META[leftEff].short} (L${Studio.simLayer})`;
+  $('visLeftRole').className = `pill ${MODE_META[leftEff].pill}`;
+  $('visRightRole').textContent = `RIGHT · ${MODE_META[rightEff].short} (L${Studio.simLayer})`;
+  $('visRightRole').className = `pill ${MODE_META[rightEff].pill}`;
   $('visLeftCpi').textContent = `${tb.leftCpi ?? 800} CPI`;
   $('visRightCpi').textContent = `${tb.rightCpi ?? 1000} CPI`;
   $('visSnipeCpi').textContent = `${tb.snipeCpi ?? 400} CPI`;
@@ -599,9 +625,38 @@ function bindFormControls() {
     el.addEventListener('change', fn);
   };
 
-  bind('tbLeftScrollDefault', (el) => (Studio.settings.trackball.leftScrollDefault = el.checked));
-  bind('tbLeftScrollLayerEnable', (el) => (Studio.settings.trackball.leftScrollLayerEnable = el.checked));
-  bind('tbLeftScrollLayerAction', (el) => (Studio.settings.trackball.leftScrollLayerAction = el.value));
+  $('leftDefaultModeSelector').querySelectorAll('.mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!Studio.settings) return;
+      Studio.settings.trackball.leftDefaultMode = btn.dataset.mode;
+      renderAll();
+      setDirty(true);
+    });
+  });
+  $('rightDefaultModeSelector').querySelectorAll('.mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!Studio.settings) return;
+      Studio.settings.trackball.rightDefaultMode = btn.dataset.mode;
+      renderAll();
+      setDirty(true);
+    });
+  });
+  $('btnResetLeftLayerModes').addEventListener('click', () => {
+    if (!Studio.settings) return;
+    Studio.settings.trackball.leftLayerModes = {};
+    Studio.settings.trackball.leftLayerOverridesEnable = false;
+    renderAll();
+    setDirty(true);
+  });
+  $('btnResetRightLayerModes').addEventListener('click', () => {
+    if (!Studio.settings) return;
+    Studio.settings.trackball.rightLayerModes = {};
+    Studio.settings.trackball.rightLayerOverridesEnable = false;
+    renderAll();
+    setDirty(true);
+  });
+
+  bind('tbLeftLayerOverridesEnable', (el) => (Studio.settings.trackball.leftLayerOverridesEnable = el.checked));
   bind('tbLeftCpi', (el) => (Studio.settings.trackball.leftCpi = Number(el.value)));
   bind('tbScrollDivisorV', (el) => (Studio.settings.trackball.scrollDivisorV = Number(el.value)));
   bind('tbScrollDivisorH', (el) => (Studio.settings.trackball.scrollDivisorH = Number(el.value)));
@@ -614,9 +669,7 @@ function bindFormControls() {
   bind('tbLeftInvertX', (el) => (Studio.settings.trackball.leftInvertX = el.checked));
   bind('tbLeftInvertY', (el) => (Studio.settings.trackball.leftInvertY = el.checked));
 
-  bind('tbRightScrollDefault', (el) => (Studio.settings.trackball.rightScrollDefault = el.checked));
-  bind('tbRightScrollLayerEnable', (el) => (Studio.settings.trackball.rightScrollLayerEnable = el.checked));
-  bind('tbRightScrollLayerAction', (el) => (Studio.settings.trackball.rightScrollLayerAction = el.value));
+  bind('tbRightLayerOverridesEnable', (el) => (Studio.settings.trackball.rightLayerOverridesEnable = el.checked));
   bind('tbRightCpi', (el) => (Studio.settings.trackball.rightCpi = Number(el.value)));
   bind('tbSnipeCpi', (el) => (Studio.settings.trackball.snipeCpi = Number(el.value)));
   bind('tbCpiStep', (el) => (Studio.settings.trackball.cpiStep = Number(el.value)));
@@ -671,7 +724,12 @@ function initScrollSimulator() {
     let ly = Math.round(dy * scale);
     knob.style.transform = `translate(${Math.max(-24, Math.min(24, dx * 2))}px, ${Math.max(-24, Math.min(24, dy * 2))}px)`;
 
-    if (!isSideScrollEffective(tb, 'left', Studio.simLayer)) {
+    const effMode = getSideEffectiveMode(tb, 'left', Studio.simLayer);
+    if (effMode === 'disabled') {
+      $('simLastDelta').textContent = 'disabled (0,0)';
+      return;
+    }
+    if (effMode === 'cursor') {
       $('simLastDelta').textContent = `cursor x:${lx} y:${ly}`;
       return;
     }
@@ -696,7 +754,11 @@ function initScrollSimulator() {
       Studio.sim.totalV += vOut;
       $('simHTicks').textContent = String(Studio.sim.totalH);
       $('simVTicks').textContent = String(Studio.sim.totalV);
-      $('simLastDelta').textContent = `v:${vOut >= 0 ? '+' : ''}${vOut} h:${hOut >= 0 ? '+' : ''}${hOut}`;
+      $('simLastDelta').textContent = effMode === 'both'
+        ? `c(${lx},${ly}) s(v:${vOut},h:${hOut})`
+        : `v:${vOut >= 0 ? '+' : ''}${vOut} h:${hOut >= 0 ? '+' : ''}${hOut}`;
+    } else if (effMode === 'both') {
+      $('simLastDelta').textContent = `c(${lx},${ly}) s(0,0)`;
     }
   };
 

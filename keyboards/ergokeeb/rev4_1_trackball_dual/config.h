@@ -23,5 +23,8 @@
 #define POINTING_DEVICE_COMBINED
 #define SPLIT_POINTING_ENABLE
 
+/* Persistent 64-byte user EEPROM datablock for live WebHID trackball settings */
+#define EECONFIG_USER_DATA_SIZE 64
+
 /* Managed trackball, scroll, auto-mouse, and custom feature settings */
 #include "ergokeeb_generated_config.h"

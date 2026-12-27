@@ -1,0 +1,325 @@
+// ErgoKeeb Live WebHID Protocol Client (v1)
+// Talks directly to QMK Raw HID (usagePage 0xFF60, usage 0x61) using command ID 0xE0.
+// 100% compatible with VIA & Vial on the same keyboard.
+
+(function (global) {
+  const CMD_ID = 0xE0;
+  const SUBCMD = {
+    GET_INFO: 0x01,
+    GET_CORE_CONFIG: 0x02,
+    SET_CORE_CONFIG: 0x03,
+    GET_LAYER_MODES: 0x04,
+    SET_LAYER_MODES: 0x05,
+    SAVE_EEPROM: 0x06,
+    RESET_DEFAULTS: 0x07,
+  };
+
+  const MODE_TO_NUM = { cursor: 0, scroll: 1, both: 2, disabled: 3, inherit: 0xFF };
+  const NUM_TO_MODE = { 0: 'cursor', 1: 'scroll', 2: 'both', 3: 'disabled', 0xFF: 'inherit' };
+
+  const SFLAG_INVERT_V = 1 << 0;
+  const SFLAG_INVERT_H = 1 << 1;
+  const SFLAG_HORIZ_ENABLE = 1 << 2;
+  const SFLAG_AXIS_LOCK = 1 << 3;
+
+  const AMFLAG_ENABLED = 1 << 0;
+  const AMFLAG_SCROLL_TRIG = 1 << 1;
+
+  const ERGOKEEB_FILTERS = [
+    { vendorId: 0x4653, usagePage: 0xFF60, usage: 0x61 },
+  ];
+  const ANY_QMK_FILTERS = [
+    { usagePage: 0xFF60, usage: 0x61 },
+  ];
+
+  function readU16LE(view, offset) {
+    return view[offset] | (view[offset + 1] << 8);
+  }
+
+  function writeU16LE(arr, offset, val) {
+    const v = Math.max(0, Math.min(65535, Math.round(Number(val) || 0)));
+    arr[offset] = v & 0xFF;
+    arr[offset + 1] = (v >> 8) & 0xFF;
+  }
+
+  class ErgoKeebWebHID {
+    constructor() {
+      this.device = null;
+      this.pending = null;
+      this.queue = Promise.resolve();
+      this.onDisconnectCallback = null;
+      this._onInputReport = this._handleInputReport.bind(this);
+      this._onHidDisconnect = (e) => {
+        if (this.device && e.device === this.device) {
+          this.disconnect();
+        }
+      };
+      if (navigator.hid) {
+        navigator.hid.addEventListener('disconnect', this._onHidDisconnect);
+      }
+    }
+
+    static isSupported() {
+      return Boolean(navigator.hid && typeof navigator.hid.requestDevice === 'function');
+    }
+
+    get connected() {
+      return Boolean(this.device && this.device.opened);
+    }
+
+    async connect(anyQmkDevice = false) {
+      if (!ErgoKeebWebHID.isSupported()) {
+        throw new Error('WebHID is not supported in this browser. Please use Google Chrome, Microsoft Edge, Brave, or Opera.');
+      }
+      const filters = anyQmkDevice ? ANY_QMK_FILTERS : ERGOKEEB_FILTERS;
+      const devices = await navigator.hid.requestDevice({ filters });
+      if (!devices || !devices.length) {
+        throw new Error('No keyboard selected.');
+      }
+
+      const dev = devices[0];
+      if (this.device && this.device !== dev) {
+        await this.disconnect();
+      }
+      if (!dev.opened) {
+        await dev.open();
+      }
+      this.device = dev;
+      this.device.addEventListener('inputreport', this._onInputReport);
+
+      // Verify keyboard speaks ErgoKeeb WebHID protocol (0xE0)
+      try {
+        const info = await this.getInfo();
+        return { deviceName: dev.productName || info.modelName || 'ErgoKeeb', info };
+      } catch (err) {
+        await this.disconnect();
+        throw new Error(
+          `Connected to "${dev.productName || 'HID Device'}", but it did not reply to ErgoKeeb WebHID v1. Please flash the latest ErgoKeeb WebHID firmware first.`
+        );
+      }
+    }
+
+    async disconnect() {
+      if (this.device) {
+        try {
+          this.device.removeEventListener('inputreport', this._onInputReport);
+          if (this.device.opened) await this.device.close();
+        } catch {
+          // ignore close errors
+        }
+      }
+      this.device = null;
+      if (this.pending) {
+        clearTimeout(this.pending.timer);
+        this.pending.reject(new Error('Device disconnected'));
+        this.pending = null;
+      }
+      if (this.onDisconnectCallback) this.onDisconnectCallback();
+    }
+
+    _handleInputReport(event) {
+      const bytes = new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength);
+      if (this.pending && bytes.length >= 3 && bytes[0] === CMD_ID && bytes[1] === this.pending.subcmd) {
+        const { resolve, timer } = this.pending;
+        clearTimeout(timer);
+        this.pending = null;
+        resolve(bytes);
+      }
+    }
+
+    _sendPacket(subcmd, payloadSetter, timeoutMs = 1500) {
+      // Serialize all HID transactions cleanly so rapid slider drags never race
+      const task = this.queue.then(() => this._sendPacketNow(subcmd, payloadSetter, timeoutMs));
+      this.queue = task.catch(() => {});
+      return task;
+    }
+
+    _sendPacketNow(subcmd, payloadSetter, timeoutMs) {
+      return new Promise(async (resolve, reject) => {
+        if (!this.connected) return reject(new Error('Keyboard is not connected.'));
+
+        const pkt = new Uint8Array(32);
+        pkt[0] = CMD_ID;
+        pkt[1] = subcmd;
+        if (payloadSetter) payloadSetter(pkt);
+
+        const timer = setTimeout(() => {
+          this.pending = null;
+          reject(new Error(`Timed out waiting for keyboard response (subcmd 0x${subcmd.toString(16)}).`));
+        }, timeoutMs);
+
+        this.pending = { subcmd, resolve, reject, timer };
+        try {
+          await this.device.sendReport(0, pkt);
+        } catch (err) {
+          clearTimeout(timer);
+          this.pending = null;
+          reject(err);
+        }
+      });
+    }
+
+    async getInfo() {
+      const res = await this._sendPacket(SUBCMD.GET_INFO);
+      if (res[2] !== 0) throw new Error(`GET_INFO error status ${res[2]}`);
+
+      let modelName = '';
+      for (let i = 15; i < 31 && res[i] !== 0; i++) {
+        modelName += String.fromCharCode(res[i]);
+      }
+
+      return {
+        protocolVersion: res[3],
+        capabilities: res[4],
+        layerCount: res[5] || 6,
+        activeLayer: res[6],
+        leftEffectiveMode: NUM_TO_MODE[res[7]] || 'scroll',
+        rightEffectiveMode: NUM_TO_MODE[res[8]] || 'cursor',
+        snipeActive: res[9] !== 0,
+        autoMouseEnabled: res[10] !== 0,
+        leftCpi: readU16LE(res, 11),
+        rightCpi: readU16LE(res, 13),
+        modelName: modelName || 'EKCorne TB',
+      };
+    }
+
+    async getCoreConfig() {
+      const r = await this._sendPacket(SUBCMD.GET_CORE_CONFIG);
+      if (r[2] !== 0) throw new Error(`GET_CORE_CONFIG error status ${r[2]}`);
+
+      const lf = r[17];
+      const rf = r[20];
+      const amf = r[21];
+
+      return {
+        leftDefaultMode: NUM_TO_MODE[r[3]] || 'scroll',
+        leftLayerOverridesEnable: r[4] !== 0,
+        rightDefaultMode: NUM_TO_MODE[r[5]] || 'cursor',
+        rightLayerOverridesEnable: r[6] !== 0,
+        leftCpi: readU16LE(r, 7),
+        rightCpi: readU16LE(r, 9),
+        snipeCpi: readU16LE(r, 11),
+        cpiStep: readU16LE(r, 13),
+        scrollDivisorV: r[15] || 24,
+        scrollDivisorH: r[16] || 24,
+        scrollInvertV: (lf & SFLAG_INVERT_V) !== 0,
+        scrollInvertH: (lf & SFLAG_INVERT_H) !== 0,
+        scrollHorizontalEnable: (lf & SFLAG_HORIZ_ENABLE) !== 0,
+        scrollAxisLock: (lf & SFLAG_AXIS_LOCK) !== 0,
+        rightScrollDivisorV: r[18] || 24,
+        rightScrollDivisorH: r[19] || 24,
+        rightScrollInvertV: (rf & SFLAG_INVERT_V) !== 0,
+        rightScrollInvertH: (rf & SFLAG_INVERT_H) !== 0,
+        rightScrollHorizontalEnable: (rf & SFLAG_HORIZ_ENABLE) !== 0,
+        rightScrollAxisLock: (rf & SFLAG_AXIS_LOCK) !== 0,
+        autoMouseEnabled: (amf & AMFLAG_ENABLED) !== 0,
+        scrollTriggersAutoMouse: (amf & AMFLAG_SCROLL_TRIG) !== 0,
+        autoMouseLayer: r[22],
+        autoMouseTimeoutMs: readU16LE(r, 23),
+        autoMouseThreshold: r[25] || 10,
+      };
+    }
+
+    async setCoreConfig(cfg, saveToEeprom = false) {
+      const res = await this._sendPacket(SUBCMD.SET_CORE_CONFIG, (p) => {
+        p[3] = MODE_TO_NUM[cfg.leftDefaultMode] ?? 1;
+        p[4] = cfg.leftLayerOverridesEnable ? 1 : 0;
+        p[5] = MODE_TO_NUM[cfg.rightDefaultMode] ?? 0;
+        p[6] = cfg.rightLayerOverridesEnable ? 1 : 0;
+        writeU16LE(p, 7, cfg.leftCpi);
+        writeU16LE(p, 9, cfg.rightCpi);
+        writeU16LE(p, 11, cfg.snipeCpi);
+        writeU16LE(p, 13, cfg.cpiStep);
+        p[15] = Math.max(1, Math.min(128, Math.round(cfg.scrollDivisorV || 24)));
+        p[16] = Math.max(1, Math.min(128, Math.round(cfg.scrollDivisorH || 24)));
+        p[17] =
+          (cfg.scrollInvertV ? SFLAG_INVERT_V : 0) |
+          (cfg.scrollInvertH ? SFLAG_INVERT_H : 0) |
+          (cfg.scrollHorizontalEnable ? SFLAG_HORIZ_ENABLE : 0) |
+          (cfg.scrollAxisLock ? SFLAG_AXIS_LOCK : 0);
+        p[18] = Math.max(1, Math.min(128, Math.round(cfg.rightScrollDivisorV || 24)));
+        p[19] = Math.max(1, Math.min(128, Math.round(cfg.rightScrollDivisorH || 24)));
+        p[20] =
+          (cfg.rightScrollInvertV ? SFLAG_INVERT_V : 0) |
+          (cfg.rightScrollInvertH ? SFLAG_INVERT_H : 0) |
+          (cfg.rightScrollHorizontalEnable ? SFLAG_HORIZ_ENABLE : 0) |
+          (cfg.rightScrollAxisLock ? SFLAG_AXIS_LOCK : 0);
+        p[21] =
+          (cfg.autoMouseEnabled ? AMFLAG_ENABLED : 0) |
+          (cfg.scrollTriggersAutoMouse ? AMFLAG_SCROLL_TRIG : 0);
+        p[22] = Math.max(0, Math.min(15, Math.round(cfg.autoMouseLayer || 0)));
+        writeU16LE(p, 23, cfg.autoMouseTimeoutMs || 650);
+        p[25] = Math.max(1, Math.min(100, Math.round(cfg.autoMouseThreshold || 10)));
+        p[26] = saveToEeprom ? 1 : 0;
+      });
+      if (res[2] !== 0) throw new Error(`SET_CORE_CONFIG failed (status ${res[2]})`);
+      return true;
+    }
+
+    async getLayerModes(side) {
+      const sideNum = side === 'right' ? 1 : 0;
+      const res = await this._sendPacket(SUBCMD.GET_LAYER_MODES, (p) => {
+        p[2] = sideNum;
+      });
+      if (res[2] !== 0) throw new Error(`GET_LAYER_MODES failed (status ${res[2]})`);
+      const map = {};
+      for (let i = 0; i < 16; i++) {
+        const mode = NUM_TO_MODE[res[4 + i]];
+        if (mode && mode !== 'inherit') map[String(i)] = mode;
+      }
+      return map;
+    }
+
+    async setLayerModes(side, layerMap, saveToEeprom = false) {
+      const sideNum = side === 'right' ? 1 : 0;
+      const res = await this._sendPacket(SUBCMD.SET_LAYER_MODES, (p) => {
+        p[2] = sideNum;
+        p[3] = saveToEeprom ? 1 : 0;
+        for (let i = 0; i < 16; i++) {
+          const val = layerMap?.[String(i)];
+          p[4 + i] = val && MODE_TO_NUM[val] !== undefined ? MODE_TO_NUM[val] : 0xFF;
+        }
+      });
+      if (res[2] !== 0) throw new Error(`SET_LAYER_MODES failed (status ${res[2]})`);
+      return true;
+    }
+
+    async readFullConfig() {
+      const [info, core, leftLayerModes, rightLayerModes] = await Promise.all([
+        this.getInfo(),
+        this.getCoreConfig(),
+        this.getLayerModes('left'),
+        this.getLayerModes('right'),
+      ]);
+      return {
+        info,
+        config: {
+          ...core,
+          leftLayerModes,
+          rightLayerModes,
+        },
+      };
+    }
+
+    async writeFullConfig(config, saveToEeprom = false) {
+      await this.setCoreConfig(config, false);
+      await this.setLayerModes('left', config.leftLayerModes || {}, false);
+      await this.setLayerModes('right', config.rightLayerModes || {}, saveToEeprom);
+      return true;
+    }
+
+    async saveEeprom() {
+      const res = await this._sendPacket(SUBCMD.SAVE_EEPROM);
+      if (res[2] !== 0) throw new Error(`SAVE_EEPROM failed (status ${res[2]})`);
+      return true;
+    }
+
+    async resetDefaults() {
+      const res = await this._sendPacket(SUBCMD.RESET_DEFAULTS);
+      if (res[2] !== 0) throw new Error(`RESET_DEFAULTS failed (status ${res[2]})`);
+      return this.readFullConfig();
+    }
+  }
+
+  global.ErgoKeebWebHID = ErgoKeebWebHID;
+})(window);

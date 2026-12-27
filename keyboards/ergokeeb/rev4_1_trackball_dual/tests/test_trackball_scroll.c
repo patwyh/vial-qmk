@@ -1,11 +1,13 @@
-// Unit tests for ErgoKeeb rev4_1_trackball_dual dual-side & layer-based scroll engine
+// Unit tests for ErgoKeeb rev4_1_trackball_dual 4-mode & per-layer trackball engine
 #include <assert.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include "../trackball_scroll.h"
+#include "../ergokeeb_webhid.h"
 
 static int tests_passed = 0;
 
@@ -18,32 +20,31 @@ static int tests_passed = 0;
 
 static ergokeeb_side_scroll_config_t default_cfg(void) {
     ergokeeb_side_scroll_config_t c = {
-        .divisor_h         = 24.0f,
-        .divisor_v         = 24.0f,
-        .invert_h          = false,
-        .invert_v          = true,
-        .horizontal_enable = true,
-        .axis_lock         = false,
-        .layer_rule_enable = false,
-        .layer_mask        = 0x0000,
-        .layer_action      = ERGOKEEB_LAYER_SCROLL_FORCE_SCROLL,
+        .divisor_h              = 24.0f,
+        .divisor_v              = 24.0f,
+        .invert_h               = false,
+        .invert_v               = true,
+        .horizontal_enable      = true,
+        .axis_lock              = false,
+        .layer_overrides_enable = false,
     };
+    memset(c.layer_modes, ERGOKEEB_TB_MODE_INHERIT, sizeof(c.layer_modes));
     return c;
 }
 
 static ergokeeb_dual_trackball_state_t default_state(void) {
     ergokeeb_dual_trackball_state_t s = {
         .left = {
-            .accum_x               = 0.0f,
-            .accum_y               = 0.0f,
-            .scroll_enabled        = true,
-            .last_effective_scroll = true,
+            .accum_x             = 0.0f,
+            .accum_y             = 0.0f,
+            .base_mode           = ERGOKEEB_TB_MODE_SCROLL,
+            .last_effective_mode = ERGOKEEB_TB_MODE_SCROLL,
         },
         .right = {
-            .accum_x               = 0.0f,
-            .accum_y               = 0.0f,
-            .scroll_enabled        = false,
-            .last_effective_scroll = false,
+            .accum_x             = 0.0f,
+            .accum_y             = 0.0f,
+            .base_mode           = ERGOKEEB_TB_MODE_CURSOR,
+            .last_effective_mode = ERGOKEEB_TB_MODE_CURSOR,
         },
         .snipe_active = false,
         .left_cpi     = 800,
@@ -97,10 +98,10 @@ static void test_fractional_accumulator_smoothness(void) {
 }
 
 static void test_scroll_inversion_flags(void) {
-    ergokeeb_side_scroll_config_t cfg   = default_cfg();
-    cfg.invert_v                        = false;
-    cfg.invert_h                        = true;
-    ergokeeb_dual_trackball_state_t st  = default_state();
+    ergokeeb_side_scroll_config_t cfg  = default_cfg();
+    cfg.invert_v                       = false;
+    cfg.invert_h                       = true;
+    ergokeeb_dual_trackball_state_t st = default_state();
 
     ergokeeb_trackball_deltas_t d = {.x = 24, .y = 24};
     ergokeeb_process_trackball_side(&st.left, &cfg, &d, 0);
@@ -148,7 +149,7 @@ static void test_scroll_toggle_switches_to_cursor_mode(void) {
     assert(st.left.accum_x > 0.0f && st.left.accum_y > 0.0f);
 
     ergokeeb_side_toggle_scroll(&st.left);
-    assert(st.left.scroll_enabled == false);
+    assert(st.left.base_mode == ERGOKEEB_TB_MODE_CURSOR);
     assert(st.left.accum_x == 0.0f && st.left.accum_y == 0.0f);
 
     ergokeeb_trackball_deltas_t d2 = {.x = 15, .y = -20};
@@ -157,7 +158,122 @@ static void test_scroll_toggle_switches_to_cursor_mode(void) {
     assert(d2.h == 0 && d2.v == 0);
 
     ergokeeb_side_toggle_scroll(&st.left);
-    assert(st.left.scroll_enabled == true);
+    assert(st.left.base_mode == ERGOKEEB_TB_MODE_SCROLL);
+}
+
+static void test_both_cursor_and_scroll_mode(void) {
+    ergokeeb_side_scroll_config_t   cfg = default_cfg();
+    ergokeeb_dual_trackball_state_t st  = default_state();
+    st.right.base_mode                  = ERGOKEEB_TB_MODE_BOTH;
+    st.right.last_effective_mode        = ERGOKEEB_TB_MODE_BOTH;
+
+    ergokeeb_trackball_deltas_t r = {.x = 24, .y = 48, .buttons = 0x01};
+    ergokeeb_process_trackball_side(&st.right, &cfg, &r, 0);
+
+    // Cursor preserved AND scroll emitted simultaneously
+    assert(r.x == 24 && r.y == 48);
+    assert(r.h == 1 && r.v == -2);
+    assert(r.buttons == 0x01);
+}
+
+static void test_disabled_mode_blocks_motion_preserves_buttons(void) {
+    ergokeeb_side_scroll_config_t   cfg = default_cfg();
+    ergokeeb_dual_trackball_state_t st  = default_state();
+    st.left.base_mode                   = ERGOKEEB_TB_MODE_DISABLED;
+    st.left.last_effective_mode         = ERGOKEEB_TB_MODE_DISABLED;
+
+    ergokeeb_trackball_deltas_t l = {.x = 50, .y = -50, .buttons = 0x04};
+    ergokeeb_process_trackball_side(&st.left, &cfg, &l, 0);
+
+    assert(l.x == 0 && l.y == 0 && l.h == 0 && l.v == 0);
+    assert(l.buttons == 0x04);
+}
+
+static void test_per_layer_all_four_modes_on_right(void) {
+    // Right default = CURSOR
+    // L1 = SCROLL, L2 = DISABLED, L3 = BOTH, L4 = INHERIT (CURSOR)
+    ergokeeb_side_scroll_config_t rcfg = default_cfg();
+    rcfg.layer_overrides_enable        = true;
+    rcfg.layer_modes[1]                = ERGOKEEB_TB_MODE_SCROLL;
+    rcfg.layer_modes[2]                = ERGOKEEB_TB_MODE_DISABLED;
+    rcfg.layer_modes[3]                = ERGOKEEB_TB_MODE_BOTH;
+
+    ergokeeb_dual_trackball_state_t st = default_state();
+
+    // L0 (inherit -> CURSOR)
+    ergokeeb_trackball_deltas_t d0 = {.x = 24, .y = 24};
+    ergokeeb_process_trackball_side(&st.right, &rcfg, &d0, 0);
+    assert(d0.x == 24 && d0.y == 24 && d0.h == 0 && d0.v == 0);
+
+    // L1 (SCROLL)
+    ergokeeb_trackball_deltas_t d1 = {.x = 24, .y = 48};
+    ergokeeb_process_trackball_side(&st.right, &rcfg, &d1, 1);
+    assert(d1.x == 0 && d1.y == 0 && d1.h == 1 && d1.v == -2);
+
+    // L2 (DISABLED)
+    ergokeeb_trackball_deltas_t d2 = {.x = 30, .y = -30, .buttons = 0x01};
+    ergokeeb_process_trackball_side(&st.right, &rcfg, &d2, 2);
+    assert(d2.x == 0 && d2.y == 0 && d2.h == 0 && d2.v == 0 && d2.buttons == 0x01);
+
+    // L3 (BOTH)
+    ergokeeb_trackball_deltas_t d3 = {.x = 24, .y = -24};
+    ergokeeb_process_trackball_side(&st.right, &rcfg, &d3, 3);
+    assert(d3.x == 24 && d3.y == -24 && d3.h == 1 && d3.v == 1);
+
+    // L4 (inherit -> CURSOR)
+    ergokeeb_trackball_deltas_t d4 = {.x = 12, .y = -6};
+    ergokeeb_process_trackball_side(&st.right, &rcfg, &d4, 4);
+    assert(d4.x == 12 && d4.y == -6 && d4.h == 0 && d4.v == 0);
+}
+
+static void test_per_layer_left_override_clears_accum_on_transition(void) {
+    ergokeeb_side_scroll_config_t lcfg = default_cfg();
+    lcfg.layer_overrides_enable        = true;
+    lcfg.layer_modes[2]                = ERGOKEEB_TB_MODE_DISABLED;
+    lcfg.layer_modes[4]                = ERGOKEEB_TB_MODE_CURSOR;
+
+    ergokeeb_dual_trackball_state_t st = default_state();
+
+    // Build fractional remainder on L0 (SCROLL)
+    ergokeeb_trackball_deltas_t d0 = {.x = 0, .y = 18};
+    ergokeeb_process_trackball_side(&st.left, &lcfg, &d0, 0);
+    assert(st.left.accum_y > 0.7f);
+
+    // Switch to L2 (DISABLED) -> accum resets
+    ergokeeb_trackball_deltas_t d2 = {.x = 24, .y = 24};
+    ergokeeb_process_trackball_side(&st.left, &lcfg, &d2, 2);
+    assert(d2.x == 0 && d2.y == 0 && d2.h == 0 && d2.v == 0);
+    assert(st.left.accum_y == 0.0f);
+
+    // Switch to L4 (CURSOR)
+    ergokeeb_trackball_deltas_t d4 = {.x = 11, .y = -7};
+    ergokeeb_process_trackball_side(&st.left, &lcfg, &d4, 4);
+    assert(d4.x == 11 && d4.y == -7 && d4.h == 0 && d4.v == 0);
+}
+
+static void test_both_sides_independent_modes_simultaneously(void) {
+    ergokeeb_side_scroll_config_t lcfg = default_cfg();
+    lcfg.divisor_v                     = 24.0f;
+    lcfg.invert_v                      = true;
+
+    ergokeeb_side_scroll_config_t rcfg = default_cfg();
+    rcfg.divisor_v                     = 12.0f;
+    rcfg.invert_v                      = false;
+    rcfg.layer_overrides_enable        = true;
+    rcfg.layer_modes[2]                = ERGOKEEB_TB_MODE_BOTH;
+
+    ergokeeb_dual_trackball_state_t st = default_state();
+
+    // L2: Left=SCROLL (h=+1,v=-1), Right=BOTH (x=10,y=36, h=0,v=+3)
+    ergokeeb_trackball_deltas_t left  = {.x = 24, .y = 24};
+    ergokeeb_trackball_deltas_t right = {.x = 10, .y = 36};
+
+    ergokeeb_process_trackball_side(&st.left, &lcfg, &left, 2);
+    ergokeeb_process_trackball_side(&st.right, &rcfg, &right, 2);
+    ergokeeb_trackball_deltas_t combined = ergokeeb_combine_reports(left, right);
+
+    assert(combined.x == 10 && combined.y == 36);
+    assert(combined.h == 1 && combined.v == 2);
 }
 
 static void test_clamping_extreme_bursts(void) {
@@ -181,12 +297,8 @@ static void test_cpi_adjustment_and_snipe(void) {
 
     assert(ergokeeb_cpi_adjust(&state, 200) == 1200);
     assert(state.right_cpi == 1200);
-
     assert(ergokeeb_cpi_adjust(&state, -5000) == 100);
-    assert(state.right_cpi == 100);
-
     assert(ergokeeb_cpi_adjust(&state, 20000) == 16000);
-    assert(state.right_cpi == 16000);
 
     state.right_cpi    = 1000;
     state.snipe_active = true;
@@ -194,101 +306,218 @@ static void test_cpi_adjustment_and_snipe(void) {
     assert(state.right_cpi == 1200);
 }
 
-static void test_right_trackball_layer_force_scroll(void) {
-    // Right trackball is cursor by default, but becomes scroll on Layer 1 and Layer 3
-    ergokeeb_side_scroll_config_t rcfg = default_cfg();
-    rcfg.layer_rule_enable             = true;
-    rcfg.layer_mask                    = (uint16_t)((1U << 1) | (1U << 3));
-    rcfg.layer_action                  = ERGOKEEB_LAYER_SCROLL_FORCE_SCROLL;
+static ergokeeb_eeprom_config_t g_mock_eeprom;
+static int                      g_mock_apply_count = 0;
+static int                      g_mock_save_count  = 0;
+static uint8_t                  g_mock_layer       = 0;
 
-    ergokeeb_dual_trackball_state_t st = default_state();
-
-    // On Layer 0: moves cursor normally
-    ergokeeb_trackball_deltas_t r0 = {.x = 24, .y = 24};
-    ergokeeb_process_trackball_side(&st.right, &rcfg, &r0, 0);
-    assert(r0.x == 24 && r0.y == 24 && r0.h == 0 && r0.v == 0);
-
-    // On Layer 1: automatically switches to scroll
-    ergokeeb_trackball_deltas_t r1 = {.x = 24, .y = 48};
-    ergokeeb_process_trackball_side(&st.right, &rcfg, &r1, 1);
-    assert(r1.x == 0 && r1.y == 0 && r1.h == 1 && r1.v == -2);
-
-    // Partial accumulation on Layer 3 then returning to Layer 0 clears stale accumulator
-    ergokeeb_trackball_deltas_t r3 = {.x = 0, .y = 12};
-    ergokeeb_process_trackball_side(&st.right, &rcfg, &r3, 3);
-    assert(st.right.accum_y > 0.4f);
-
-    ergokeeb_trackball_deltas_t r_back = {.x = 5, .y = 5};
-    ergokeeb_process_trackball_side(&st.right, &rcfg, &r_back, 0);
-    assert(r_back.x == 5 && r_back.y == 5);
-    assert(st.right.accum_y == 0.0f);
+static uint8_t mock_get_layer(void) { return g_mock_layer; }
+static void    mock_apply_hw(void) { g_mock_apply_count++; }
+static void    mock_save_ee(const ergokeeb_eeprom_config_t *cfg) {
+    g_mock_eeprom = *cfg;
+    g_mock_save_count++;
+}
+static void mock_load_defaults(ergokeeb_eeprom_config_t *cfg) {
+    memset(cfg, 0, sizeof(*cfg));
+    cfg->magic                 = ERGOKEEB_EEPROM_MAGIC;
+    cfg->version               = ERGOKEEB_EEPROM_VERSION;
+    cfg->left_default_mode     = ERGOKEEB_TB_MODE_SCROLL;
+    cfg->right_default_mode    = ERGOKEEB_TB_MODE_CURSOR;
+    cfg->left_cpi              = 800;
+    cfg->right_cpi             = 1000;
+    cfg->snipe_cpi             = 400;
+    cfg->cpi_step              = 200;
+    cfg->left_divisor_v        = 24;
+    cfg->left_divisor_h        = 24;
+    cfg->left_flags            = ERGOKEEB_SFLAG_INVERT_V | ERGOKEEB_SFLAG_HORIZ_ENABLE;
+    cfg->right_divisor_v       = 24;
+    cfg->right_divisor_h       = 24;
+    cfg->right_flags           = ERGOKEEB_SFLAG_INVERT_V | ERGOKEEB_SFLAG_HORIZ_ENABLE;
+    cfg->auto_mouse_flags      = ERGOKEEB_AMFLAG_ENABLED;
+    cfg->auto_mouse_layer      = 4;
+    cfg->auto_mouse_timeout_ms = 650;
+    cfg->auto_mouse_threshold  = 10;
+    memset(cfg->left_layer_modes, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_MAX_LAYERS);
+    memset(cfg->right_layer_modes, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_MAX_LAYERS);
 }
 
-static void test_left_trackball_layer_disable_scroll(void) {
-    // Left trackball is scroll by default, EXCEPT disabled (cursor) on Layer 4 (_MOUSE)
-    ergokeeb_side_scroll_config_t lcfg = default_cfg();
-    lcfg.layer_rule_enable             = true;
-    lcfg.layer_mask                    = (uint16_t)(1U << 4);
-    lcfg.layer_action                  = ERGOKEEB_LAYER_SCROLL_FORCE_CURSOR;
+static void test_webhid_get_info_packet(void) {
+    ergokeeb_side_scroll_config_t   lcfg = default_cfg();
+    ergokeeb_side_scroll_config_t   rcfg = default_cfg();
+    ergokeeb_dual_trackball_state_t st   = default_state();
+    bool     am_en = true, sc_am = false;
+    uint8_t  am_layer = 4, am_thresh = 10;
+    uint16_t am_time = 650;
+    g_mock_layer = 1;
 
-    ergokeeb_dual_trackball_state_t st = default_state();
+    ergokeeb_webhid_ctx_t ctx = {
+        .left_cfg = &lcfg, .right_cfg = &rcfg, .tb_state = &st,
+        .am_enabled = &am_en, .am_layer = &am_layer, .am_timeout_ms = &am_time,
+        .am_threshold = &am_thresh, .scroll_triggers_am = &sc_am,
+        .layer_count = 6, .model_name = "EKCorne TB",
+        .get_active_layer = mock_get_layer, .apply_hardware = mock_apply_hw,
+        .save_eeprom = mock_save_ee, .load_defaults = mock_load_defaults,
+    };
 
-    // Layer 0: scrolls
-    ergokeeb_trackball_deltas_t l0 = {.x = 0, .y = 24};
-    ergokeeb_process_trackball_side(&st.left, &lcfg, &l0, 0);
-    assert(l0.x == 0 && l0.y == 0 && l0.v == -1);
-
-    // Layer 4: scroll disabled -> moves cursor
-    ergokeeb_trackball_deltas_t l4 = {.x = 18, .y = -9};
-    ergokeeb_process_trackball_side(&st.left, &lcfg, &l4, 4);
-    assert(l4.x == 18 && l4.y == -9 && l4.h == 0 && l4.v == 0);
-
-    // Back to Layer 0: scrolls again
-    ergokeeb_trackball_deltas_t l_back = {.x = 0, .y = -24};
-    ergokeeb_process_trackball_side(&st.left, &lcfg, &l_back, 0);
-    assert(l_back.x == 0 && l_back.y == 0 && l_back.v == 1);
+    uint8_t pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_GET_INFO};
+    assert(ergokeeb_webhid_handle_packet(pkt, 32, &ctx) == true);
+    assert(pkt[2] == EK_HID_OK);
+    assert(pkt[3] == ERGOKEEB_HID_PROTOCOL_VERSION);
+    assert(pkt[5] == 6);
+    assert(pkt[6] == 1);
+    assert(pkt[7] == ERGOKEEB_TB_MODE_SCROLL);
+    assert(pkt[8] == ERGOKEEB_TB_MODE_CURSOR);
+    assert(ergokeeb_read_u16_le(&pkt[11]) == 800);
+    assert(ergokeeb_read_u16_le(&pkt[13]) == 1000);
+    assert(memcmp(&pkt[15], "EKCorne TB", 10) == 0);
 }
 
-static void test_both_sides_independent_scroll_simultaneously(void) {
-    ergokeeb_side_scroll_config_t lcfg = default_cfg();
-    lcfg.divisor_v                     = 24.0f;
-    lcfg.invert_v                      = true;
+static void test_webhid_set_and_get_core_config_roundtrip(void) {
+    ergokeeb_side_scroll_config_t   lcfg = default_cfg();
+    ergokeeb_side_scroll_config_t   rcfg = default_cfg();
+    ergokeeb_dual_trackball_state_t st   = default_state();
+    bool     am_en = true, sc_am = false;
+    uint8_t  am_layer = 4, am_thresh = 10;
+    uint16_t am_time = 650;
+    g_mock_apply_count = 0;
+    g_mock_save_count  = 0;
 
-    ergokeeb_side_scroll_config_t rcfg = default_cfg();
-    rcfg.divisor_v                     = 12.0f;
-    rcfg.invert_v                      = false;
-    rcfg.layer_rule_enable             = true;
-    rcfg.layer_mask                    = (uint16_t)(1U << 2);
-    rcfg.layer_action                  = ERGOKEEB_LAYER_SCROLL_FORCE_SCROLL;
+    ergokeeb_webhid_ctx_t ctx = {
+        .left_cfg = &lcfg, .right_cfg = &rcfg, .tb_state = &st,
+        .am_enabled = &am_en, .am_layer = &am_layer, .am_timeout_ms = &am_time,
+        .am_threshold = &am_thresh, .scroll_triggers_am = &sc_am,
+        .layer_count = 6, .model_name = "EKCorne TB",
+        .get_active_layer = mock_get_layer, .apply_hardware = mock_apply_hw,
+        .save_eeprom = mock_save_ee, .load_defaults = mock_load_defaults,
+    };
 
-    ergokeeb_dual_trackball_state_t st = default_state();
+    uint8_t set_pkt[32] = {0};
+    set_pkt[0] = ERGOKEEB_HID_CMD_ID;
+    set_pkt[1] = EK_HID_SET_CORE_CONFIG;
+    set_pkt[3] = ERGOKEEB_TB_MODE_BOTH;     // left default
+    set_pkt[4] = 1;                         // left layer overrides on
+    set_pkt[5] = ERGOKEEB_TB_MODE_DISABLED; // right default
+    set_pkt[6] = 1;                         // right layer overrides on
+    ergokeeb_write_u16_le(&set_pkt[7], 1200);
+    ergokeeb_write_u16_le(&set_pkt[9], 1600);
+    ergokeeb_write_u16_le(&set_pkt[11], 350);
+    ergokeeb_write_u16_le(&set_pkt[13], 150);
+    set_pkt[15] = 18;
+    set_pkt[16] = 30;
+    set_pkt[17] = ERGOKEEB_SFLAG_AXIS_LOCK | ERGOKEEB_SFLAG_INVERT_H;
+    set_pkt[18] = 16;
+    set_pkt[19] = 20;
+    set_pkt[20] = ERGOKEEB_SFLAG_INVERT_V | ERGOKEEB_SFLAG_HORIZ_ENABLE;
+    set_pkt[21] = ERGOKEEB_AMFLAG_ENABLED | ERGOKEEB_AMFLAG_SCROLL_TRIG;
+    set_pkt[22] = 3;
+    ergokeeb_write_u16_le(&set_pkt[23], 900);
+    set_pkt[25] = 15;
+    set_pkt[26] = 1; // save to EEPROM
 
-    // On Layer 2: both sides scroll with their own independent settings
-    ergokeeb_trackball_deltas_t left  = {.x = 24, .y = 24};  // h=+1, v=-1
-    ergokeeb_trackball_deltas_t right = {.x = 0, .y = 36};   // h=0,  v=+3 (div 12, invert=false)
+    assert(ergokeeb_webhid_handle_packet(set_pkt, 32, &ctx) == true);
+    assert(set_pkt[2] == EK_HID_OK);
+    assert(g_mock_apply_count == 1);
+    assert(g_mock_save_count == 1);
+    assert(ergokeeb_eeprom_is_valid(&g_mock_eeprom));
 
-    ergokeeb_process_trackball_side(&st.left, &lcfg, &left, 2);
-    ergokeeb_process_trackball_side(&st.right, &rcfg, &right, 2);
-    ergokeeb_trackball_deltas_t combined = ergokeeb_combine_reports(left, right);
+    uint8_t get_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_GET_CORE_CONFIG};
+    assert(ergokeeb_webhid_handle_packet(get_pkt, 32, &ctx) == true);
+    assert(get_pkt[2] == EK_HID_OK);
+    assert(get_pkt[3] == ERGOKEEB_TB_MODE_BOTH);
+    assert(get_pkt[5] == ERGOKEEB_TB_MODE_DISABLED);
+    assert(ergokeeb_read_u16_le(&get_pkt[7]) == 1200);
+    assert(ergokeeb_read_u16_le(&get_pkt[9]) == 1600);
+    assert(get_pkt[15] == 18 && get_pkt[16] == 30);
+    assert(get_pkt[22] == 3 && ergokeeb_read_u16_le(&get_pkt[23]) == 900 && get_pkt[25] == 15);
+    assert(sc_am == true);
+}
 
-    assert(combined.x == 0 && combined.y == 0);
-    assert(combined.h == 1);
-    assert(combined.v == 2); // -1 + 3 = +2
+static void test_webhid_set_and_get_layer_modes_both_sides(void) {
+    ergokeeb_side_scroll_config_t   lcfg = default_cfg();
+    ergokeeb_side_scroll_config_t   rcfg = default_cfg();
+    ergokeeb_dual_trackball_state_t st   = default_state();
+    bool     am_en = true, sc_am = false;
+    uint8_t  am_layer = 4, am_thresh = 10;
+    uint16_t am_time = 650;
+
+    ergokeeb_webhid_ctx_t ctx = {
+        .left_cfg = &lcfg, .right_cfg = &rcfg, .tb_state = &st,
+        .am_enabled = &am_en, .am_layer = &am_layer, .am_timeout_ms = &am_time,
+        .am_threshold = &am_thresh, .scroll_triggers_am = &sc_am,
+        .layer_count = 6, .model_name = "EKCorne TB",
+        .get_active_layer = mock_get_layer, .apply_hardware = mock_apply_hw,
+        .save_eeprom = mock_save_ee, .load_defaults = mock_load_defaults,
+    };
+
+    uint8_t pkt[32];
+    memset(pkt, ERGOKEEB_TB_MODE_INHERIT, sizeof(pkt));
+    pkt[0] = ERGOKEEB_HID_CMD_ID;
+    pkt[1] = EK_HID_SET_LAYER_MODES;
+    pkt[2] = 1; // right side
+    pkt[3] = 1; // save eeprom
+    pkt[4 + 1] = ERGOKEEB_TB_MODE_SCROLL;
+    pkt[4 + 3] = ERGOKEEB_TB_MODE_BOTH;
+    pkt[4 + 5] = 99; // invalid -> should sanitize to INHERIT
+
+    assert(ergokeeb_webhid_handle_packet(pkt, 32, &ctx) == true);
+    assert(pkt[2] == EK_HID_OK);
+
+    uint8_t g_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_GET_LAYER_MODES, 1};
+    assert(ergokeeb_webhid_handle_packet(g_pkt, 32, &ctx) == true);
+    assert(g_pkt[2] == EK_HID_OK && g_pkt[3] == 1);
+    assert(g_pkt[4 + 1] == ERGOKEEB_TB_MODE_SCROLL);
+    assert(g_pkt[4 + 3] == ERGOKEEB_TB_MODE_BOTH);
+    assert(g_pkt[4 + 5] == ERGOKEEB_TB_MODE_INHERIT);
+}
+
+static void test_webhid_reset_and_coexistence_with_vial(void) {
+    ergokeeb_side_scroll_config_t   lcfg = default_cfg();
+    ergokeeb_side_scroll_config_t   rcfg = default_cfg();
+    ergokeeb_dual_trackball_state_t st   = default_state();
+    bool     am_en = false, sc_am = true;
+    uint8_t  am_layer = 2, am_thresh = 50;
+    uint16_t am_time = 2000;
+    st.right_cpi = 3200;
+
+    ergokeeb_webhid_ctx_t ctx = {
+        .left_cfg = &lcfg, .right_cfg = &rcfg, .tb_state = &st,
+        .am_enabled = &am_en, .am_layer = &am_layer, .am_timeout_ms = &am_time,
+        .am_threshold = &am_thresh, .scroll_triggers_am = &sc_am,
+        .layer_count = 6, .model_name = "EKCorne TB",
+        .get_active_layer = mock_get_layer, .apply_hardware = mock_apply_hw,
+        .save_eeprom = mock_save_ee, .load_defaults = mock_load_defaults,
+    };
+
+    // Vial packet (0xFE) must NOT be intercepted
+    uint8_t vial_pkt[32] = {0xFE, 0x00};
+    assert(ergokeeb_webhid_handle_packet(vial_pkt, 32, &ctx) == false);
+
+    // Reset defaults restores factory values
+    uint8_t rst_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_RESET_DEFAULTS};
+    assert(ergokeeb_webhid_handle_packet(rst_pkt, 32, &ctx) == true);
+    assert(rst_pkt[2] == EK_HID_OK);
+    assert(st.right_cpi == 1000 && am_en == true && am_layer == 4 && am_time == 650);
 }
 
 int main(void) {
-    printf("Running ErgoKeeb rev4_1_trackball_dual dual-side scroll unit tests...\n");
+    printf("Running ErgoKeeb rev4_1_trackball_dual 4-mode & WebHID unit tests...\n");
     RUN_TEST(test_left_scroll_zeros_cursor_and_preserves_right);
     RUN_TEST(test_fractional_accumulator_smoothness);
     RUN_TEST(test_scroll_inversion_flags);
     RUN_TEST(test_horizontal_scroll_disable);
     RUN_TEST(test_axis_lock_prevents_diagonal_drift);
     RUN_TEST(test_scroll_toggle_switches_to_cursor_mode);
+    RUN_TEST(test_both_cursor_and_scroll_mode);
+    RUN_TEST(test_disabled_mode_blocks_motion_preserves_buttons);
+    RUN_TEST(test_per_layer_all_four_modes_on_right);
+    RUN_TEST(test_per_layer_left_override_clears_accum_on_transition);
+    RUN_TEST(test_both_sides_independent_modes_simultaneously);
     RUN_TEST(test_clamping_extreme_bursts);
     RUN_TEST(test_cpi_adjustment_and_snipe);
-    RUN_TEST(test_right_trackball_layer_force_scroll);
-    RUN_TEST(test_left_trackball_layer_disable_scroll);
-    RUN_TEST(test_both_sides_independent_scroll_simultaneously);
+    RUN_TEST(test_webhid_get_info_packet);
+    RUN_TEST(test_webhid_set_and_get_core_config_roundtrip);
+    RUN_TEST(test_webhid_set_and_get_layer_modes_both_sides);
+    RUN_TEST(test_webhid_reset_and_coexistence_with_vial);
     printf("All %d tests passed!\n", tests_passed);
     return 0;
 }

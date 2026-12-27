@@ -32,6 +32,7 @@ const {
 const PORT = Number(process.env.PORT || 4173);
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const CUSTOMER_WEBHID_DIR = path.join(REPO_ROOT, 'public-configurator');
 const QMK_MSYS_BASH = 'C:\\QMK_MSYS\\usr\\bin\\bash.exe';
 const MINGW_GCC = 'C:\\QMK_MSYS\\mingw64\\bin\\gcc.exe';
 
@@ -819,10 +820,9 @@ async function handleApi(req, res, urlObj) {
     return sendJson(res, 404, { error: `Unknown API route: ${req.method} ${pathname}` });
 }
 
-function serveStatic(req, res, pathname) {
-    const relPath = pathname === '/' ? '/index.html' : pathname;
-    const safePath = path.normalize(path.join(PUBLIC_DIR, relPath));
-    if (!safePath.startsWith(PUBLIC_DIR)) {
+function serveFromDir(res, rootDir, relPath) {
+    const safePath = path.normalize(path.join(rootDir, relPath));
+    if (!safePath.startsWith(rootDir)) {
         res.writeHead(403);
         res.end('Forbidden');
         return;
@@ -840,6 +840,20 @@ function serveStatic(req, res, pathname) {
         'Cache-Control': 'no-cache',
     });
     fs.createReadStream(safePath).pipe(res);
+}
+
+function serveStatic(req, res, pathname) {
+    if (pathname === '/configurator') {
+        res.writeHead(302, { Location: '/configurator/' });
+        res.end();
+        return;
+    }
+    if (pathname.startsWith('/configurator/')) {
+        const sub = pathname.slice('/configurator/'.length) || 'index.html';
+        return serveFromDir(res, CUSTOMER_WEBHID_DIR, sub);
+    }
+    const relPath = pathname === '/' ? '/index.html' : pathname;
+    return serveFromDir(res, PUBLIC_DIR, relPath);
 }
 
 const server = http.createServer(async (req, res) => {

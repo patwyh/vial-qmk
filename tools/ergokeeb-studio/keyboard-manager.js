@@ -468,23 +468,36 @@ function loadOrSynthesizeSettings(repoRoot, keyboard, keymap) {
         };
     }
 
-    // Ensure trackball dual-side & layer-scroll fields always exist
+    // Ensure trackball 4-mode & per-layer fields always exist (auto-migrating legacy booleans)
+    const rawTb = settings.trackball || {};
+    const leftDefaultMode = rawTb.leftDefaultMode || (rawTb.leftScrollDefault === false ? 'cursor' : 'scroll');
+    const rightDefaultMode = rawTb.rightDefaultMode || (rawTb.rightScrollDefault ? 'scroll' : 'cursor');
+    const leftLayerModes = rawTb.leftLayerModes && typeof rawTb.leftLayerModes === 'object' ? { ...rawTb.leftLayerModes } : {};
+    const rightLayerModes = rawTb.rightLayerModes && typeof rawTb.rightLayerModes === 'object' ? { ...rawTb.rightLayerModes } : {};
+
+    if (!rawTb.leftLayerModes && Array.isArray(rawTb.leftScrollLayers) && rawTb.leftScrollLayerEnable) {
+        const act = rawTb.leftScrollLayerAction === 'cursor' ? 'cursor' : 'scroll';
+        for (const l of rawTb.leftScrollLayers) leftLayerModes[String(l)] = act;
+    }
+    if (!rawTb.rightLayerModes && Array.isArray(rawTb.rightScrollLayers) && rawTb.rightScrollLayerEnable) {
+        const act = rawTb.rightScrollLayerAction === 'cursor' ? 'cursor' : 'scroll';
+        for (const l of rawTb.rightScrollLayers) rightLayerModes[String(l)] = act;
+    }
+
     settings.trackball = {
-        leftScrollDefault: true,
-        leftScrollLayerEnable: false,
-        leftScrollLayerAction: 'scroll',
-        leftScrollLayers: [],
-        rightScrollDefault: false,
-        rightScrollLayerEnable: false,
-        rightScrollLayerAction: 'scroll',
-        rightScrollLayers: [1],
-        rightScrollDivisorV: settings.trackball?.scrollDivisorV ?? 24,
-        rightScrollDivisorH: settings.trackball?.scrollDivisorH ?? 24,
-        rightScrollInvertV: settings.trackball?.scrollInvertV !== false,
-        rightScrollInvertH: Boolean(settings.trackball?.scrollInvertH),
-        rightScrollHorizontalEnable: settings.trackball?.scrollHorizontalEnable !== false,
-        rightScrollAxisLock: Boolean(settings.trackball?.scrollAxisLock),
-        ...(settings.trackball || {}),
+        ...rawTb,
+        leftDefaultMode,
+        leftLayerOverridesEnable: Boolean(rawTb.leftLayerOverridesEnable ?? rawTb.leftScrollLayerEnable),
+        leftLayerModes,
+        rightDefaultMode,
+        rightLayerOverridesEnable: Boolean(rawTb.rightLayerOverridesEnable ?? rawTb.rightScrollLayerEnable),
+        rightLayerModes,
+        rightScrollDivisorV: rawTb.rightScrollDivisorV ?? rawTb.scrollDivisorV ?? 24,
+        rightScrollDivisorH: rawTb.rightScrollDivisorH ?? rawTb.scrollDivisorH ?? 24,
+        rightScrollInvertV: rawTb.rightScrollInvertV !== undefined ? Boolean(rawTb.rightScrollInvertV) : rawTb.scrollInvertV !== false,
+        rightScrollInvertH: rawTb.rightScrollInvertH !== undefined ? Boolean(rawTb.rightScrollInvertH) : Boolean(rawTb.scrollInvertH),
+        rightScrollHorizontalEnable: rawTb.rightScrollHorizontalEnable !== undefined ? Boolean(rawTb.rightScrollHorizontalEnable) : rawTb.scrollHorizontalEnable !== false,
+        rightScrollAxisLock: rawTb.rightScrollAxisLock !== undefined ? Boolean(rawTb.rightScrollAxisLock) : Boolean(rawTb.scrollAxisLock),
     };
 
     // Ensure display section always exists and matches detected hardware

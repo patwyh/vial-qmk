@@ -6,28 +6,32 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#define ERGOKEEB_MAX_LAYERS 16
+
 typedef enum {
-    ERGOKEEB_LAYER_SCROLL_FORCE_SCROLL = 0, // Specified layers force scroll mode
-    ERGOKEEB_LAYER_SCROLL_FORCE_CURSOR = 1, // Specified layers disable scroll (force cursor mode)
-} ergokeeb_layer_scroll_action_t;
+    ERGOKEEB_TB_MODE_CURSOR   = 0,    // Cursor movement only
+    ERGOKEEB_TB_MODE_SCROLL   = 1,    // Scroll only (cursor zeroed)
+    ERGOKEEB_TB_MODE_BOTH     = 2,    // Both cursor movement and scroll simultaneously
+    ERGOKEEB_TB_MODE_DISABLED = 3,    // Trackball movement disabled (buttons preserved)
+    ERGOKEEB_TB_MODE_INHERIT  = 0xFF, // Layer table sentinel: inherit side's default mode
+} ergokeeb_tb_mode_t;
 
 typedef struct {
-    float                          divisor_h;
-    float                          divisor_v;
-    bool                           invert_h;
-    bool                           invert_v;
-    bool                           horizontal_enable;
-    bool                           axis_lock;
-    bool                           layer_rule_enable;
-    uint16_t                       layer_mask; // bit N corresponds to layer N (0..15)
-    ergokeeb_layer_scroll_action_t layer_action;
+    float   divisor_h;
+    float   divisor_v;
+    bool    invert_h;
+    bool    invert_v;
+    bool    horizontal_enable;
+    bool    axis_lock;
+    bool    layer_overrides_enable;
+    uint8_t layer_modes[ERGOKEEB_MAX_LAYERS]; // ERGOKEEB_TB_MODE_INHERIT or CURSOR/SCROLL/BOTH/DISABLED
 } ergokeeb_side_scroll_config_t;
 
 typedef struct {
-    float accum_x;
-    float accum_y;
-    bool  scroll_enabled;        // Default / runtime-toggled scroll mode for this side
-    bool  last_effective_scroll; // Tracks mode transitions to clear stale accumulators
+    float              accum_x;
+    float              accum_y;
+    ergokeeb_tb_mode_t base_mode;           // Default / runtime-toggled mode for this side
+    ergokeeb_tb_mode_t last_effective_mode; // Tracks transitions to clear stale accumulators
 } ergokeeb_side_scroll_state_t;
 
 typedef struct {
@@ -75,7 +79,7 @@ static inline void ergokeeb_side_reset_accum(ergokeeb_side_scroll_state_t *side)
 }
 
 static inline void ergokeeb_side_toggle_scroll(ergokeeb_side_scroll_state_t *side) {
-    side->scroll_enabled = !side->scroll_enabled;
+    side->base_mode = (side->base_mode == ERGOKEEB_TB_MODE_SCROLL) ? ERGOKEEB_TB_MODE_CURSOR : ERGOKEEB_TB_MODE_SCROLL;
     ergokeeb_side_reset_accum(side);
 }
 
@@ -86,39 +90,47 @@ static inline uint16_t ergokeeb_cpi_adjust(ergokeeb_dual_trackball_state_t *stat
 }
 
 /**
- * Determine whether scroll mode is currently active for a trackball side,
- * considering its base/toggled mode AND any layer-specific scroll override.
+ * Determine the effective operating mode (CURSOR, SCROLL, BOTH, or DISABLED)
+ * for a trackball side on the given active layer.
  */
-static inline bool ergokeeb_is_side_scroll_active(const ergokeeb_side_scroll_state_t *side, const ergokeeb_side_scroll_config_t *cfg, uint8_t active_layer) {
-    bool scroll = side->scroll_enabled;
-    if (cfg->layer_rule_enable && active_layer < 16 && ((cfg->layer_mask & (uint16_t)(1U << active_layer)) != 0)) {
-        scroll = (cfg->layer_action == ERGOKEEB_LAYER_SCROLL_FORCE_SCROLL);
+static inline ergokeeb_tb_mode_t ergokeeb_get_effective_mode(const ergokeeb_side_scroll_state_t *side, const ergokeeb_side_scroll_config_t *cfg, uint8_t active_layer) {
+    ergokeeb_tb_mode_t mode = side->base_mode;
+    if (cfg->layer_overrides_enable && active_layer < ERGOKEEB_MAX_LAYERS) {
+        uint8_t ov = cfg->layer_modes[active_layer];
+        if (ov != ERGOKEEB_TB_MODE_INHERIT && ov <= ERGOKEEB_TB_MODE_DISABLED) {
+            mode = (ergokeeb_tb_mode_t)ov;
+        }
     }
-    return scroll;
+    return mode;
 }
 
 /**
- * Process a single trackball side (Left OR Right).
- * When scroll mode is active for this side on the current layer:
- *   - Converts (x, y) motion into smoothed (h, v) scroll ticks using
- *     floating-point fractional accumulators.
- *   - Clears (x, y) so this side never moves the cursor while scrolling.
- * When scroll mode is inactive:
- *   - Passes (x, y) through untouched as cursor movement.
+ * Process a single trackball side (Left OR Right) according to its effective mode:
+ *   - CURSOR:   passes (x, y) through untouched
+ *   - SCROLL:   converts (x, y) into smoothed (h, v) ticks and zeros (x, y)
+ *   - BOTH:     converts (x, y) into smoothed (h, v) ticks AND keeps (x, y)
+ *   - DISABLED: zeros (x, y) and emits no scroll (preserves mouse buttons)
  */
 static inline void ergokeeb_process_trackball_side(ergokeeb_side_scroll_state_t *side, const ergokeeb_side_scroll_config_t *cfg, ergokeeb_trackball_deltas_t *deltas, uint8_t active_layer) {
-    bool scroll_active = ergokeeb_is_side_scroll_active(side, cfg, active_layer);
+    ergokeeb_tb_mode_t mode = ergokeeb_get_effective_mode(side, cfg, active_layer);
 
-    // Clear residual fractional ticks whenever transitioning between scroll & cursor modes
-    if (scroll_active != side->last_effective_scroll) {
+    // Clear residual fractional scroll ticks on any mode transition
+    if (mode != side->last_effective_mode) {
         ergokeeb_side_reset_accum(side);
-        side->last_effective_scroll = scroll_active;
+        side->last_effective_mode = mode;
     }
 
-    if (!scroll_active) {
+    if (mode == ERGOKEEB_TB_MODE_DISABLED) {
+        deltas->x = 0;
+        deltas->y = 0;
         return;
     }
 
+    if (mode == ERGOKEEB_TB_MODE_CURSOR) {
+        return;
+    }
+
+    // SCROLL or BOTH: compute smoothed scroll ticks from (dx, dy)
     int16_t dx = deltas->x;
     int16_t dy = deltas->y;
 
@@ -153,8 +165,12 @@ static inline void ergokeeb_process_trackball_side(ergokeeb_side_scroll_state_t 
 
     deltas->h = ergokeeb_clamp_i16((int32_t)deltas->h + h_out, -127, 127);
     deltas->v = ergokeeb_clamp_i16((int32_t)deltas->v + v_out, -127, 127);
-    deltas->x = 0;
-    deltas->y = 0;
+
+    // Zero cursor movement only in SCROLL-only mode; keep cursor intact in BOTH mode
+    if (mode == ERGOKEEB_TB_MODE_SCROLL) {
+        deltas->x = 0;
+        deltas->y = 0;
+    }
 }
 
 /**

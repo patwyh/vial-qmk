@@ -5,34 +5,41 @@
 #include <stdlib.h>
 
 #include "trackball_scroll.h"
+#include "ergokeeb_webhid.h"
 #include "ergokeeb_display_generated.h"
 #include "ergokeeb_custom_features.h"
 
 /* Fallback defaults if not provided by ergokeeb_generated_config.h */
-#ifndef ERGOKEEB_LEFT_SCROLL_DEFAULT
-#    define ERGOKEEB_LEFT_SCROLL_DEFAULT 1
+#ifndef ERGOKEEB_LEFT_DEFAULT_MODE
+#    define ERGOKEEB_LEFT_DEFAULT_MODE ERGOKEEB_TB_MODE_SCROLL
 #endif
-#ifndef ERGOKEEB_LEFT_SCROLL_LAYER_ENABLE
-#    define ERGOKEEB_LEFT_SCROLL_LAYER_ENABLE 0
+#ifndef ERGOKEEB_LEFT_LAYER_OVERRIDES_ENABLE
+#    define ERGOKEEB_LEFT_LAYER_OVERRIDES_ENABLE 0
 #endif
-#ifndef ERGOKEEB_LEFT_SCROLL_LAYER_MASK
-#    define ERGOKEEB_LEFT_SCROLL_LAYER_MASK 0x0000
+#ifndef ERGOKEEB_LEFT_LAYER_MODES
+#    define ERGOKEEB_LEFT_LAYER_MODES { \
+        ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, \
+        ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, \
+        ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, \
+        ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT  \
+    }
 #endif
-#ifndef ERGOKEEB_LEFT_SCROLL_LAYER_ACTION
-#    define ERGOKEEB_LEFT_SCROLL_LAYER_ACTION ERGOKEEB_LAYER_SCROLL_FORCE_SCROLL
+
+#ifndef ERGOKEEB_RIGHT_DEFAULT_MODE
+#    define ERGOKEEB_RIGHT_DEFAULT_MODE ERGOKEEB_TB_MODE_CURSOR
 #endif
-#ifndef ERGOKEEB_RIGHT_SCROLL_DEFAULT
-#    define ERGOKEEB_RIGHT_SCROLL_DEFAULT 0
+#ifndef ERGOKEEB_RIGHT_LAYER_OVERRIDES_ENABLE
+#    define ERGOKEEB_RIGHT_LAYER_OVERRIDES_ENABLE 0
 #endif
-#ifndef ERGOKEEB_RIGHT_SCROLL_LAYER_ENABLE
-#    define ERGOKEEB_RIGHT_SCROLL_LAYER_ENABLE 0
+#ifndef ERGOKEEB_RIGHT_LAYER_MODES
+#    define ERGOKEEB_RIGHT_LAYER_MODES { \
+        ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, \
+        ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, \
+        ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, \
+        ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT, ERGOKEEB_TB_MODE_INHERIT  \
+    }
 #endif
-#ifndef ERGOKEEB_RIGHT_SCROLL_LAYER_MASK
-#    define ERGOKEEB_RIGHT_SCROLL_LAYER_MASK 0x0000
-#endif
-#ifndef ERGOKEEB_RIGHT_SCROLL_LAYER_ACTION
-#    define ERGOKEEB_RIGHT_SCROLL_LAYER_ACTION ERGOKEEB_LAYER_SCROLL_FORCE_SCROLL
-#endif
+
 #ifndef ERGOKEEB_LEFT_CPI
 #    define ERGOKEEB_LEFT_CPI 800
 #endif
@@ -83,6 +90,15 @@
 #endif
 #ifndef ERGOKEEB_SCROLL_TRIGGERS_AUTO_MOUSE
 #    define ERGOKEEB_SCROLL_TRIGGERS_AUTO_MOUSE 0
+#endif
+#ifndef AUTO_MOUSE_DEFAULT_LAYER
+#    define AUTO_MOUSE_DEFAULT_LAYER 4
+#endif
+#ifndef AUTO_MOUSE_TIME
+#    define AUTO_MOUSE_TIME 650
+#endif
+#ifndef AUTO_MOUSE_THRESHOLD
+#    define AUTO_MOUSE_THRESHOLD 10
 #endif
 
 enum custom_layers {
@@ -173,42 +189,40 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 
 #ifdef POINTING_DEVICE_ENABLE
 
-static const ergokeeb_side_scroll_config_t g_left_scroll_config = {
-    .divisor_h         = (float)ERGOKEEB_SCROLL_DIVISOR_H,
-    .divisor_v         = (float)ERGOKEEB_SCROLL_DIVISOR_V,
-    .invert_h          = (ERGOKEEB_SCROLL_INVERT_H != 0),
-    .invert_v          = (ERGOKEEB_SCROLL_INVERT_V != 0),
-    .horizontal_enable = (ERGOKEEB_SCROLL_HORIZONTAL_ENABLE != 0),
-    .axis_lock         = (ERGOKEEB_SCROLL_AXIS_LOCK != 0),
-    .layer_rule_enable = (ERGOKEEB_LEFT_SCROLL_LAYER_ENABLE != 0),
-    .layer_mask        = (uint16_t)(ERGOKEEB_LEFT_SCROLL_LAYER_MASK),
-    .layer_action      = (ergokeeb_layer_scroll_action_t)(ERGOKEEB_LEFT_SCROLL_LAYER_ACTION),
+static ergokeeb_side_scroll_config_t g_left_scroll_config = {
+    .divisor_h              = (float)ERGOKEEB_SCROLL_DIVISOR_H,
+    .divisor_v              = (float)ERGOKEEB_SCROLL_DIVISOR_V,
+    .invert_h               = (ERGOKEEB_SCROLL_INVERT_H != 0),
+    .invert_v               = (ERGOKEEB_SCROLL_INVERT_V != 0),
+    .horizontal_enable      = (ERGOKEEB_SCROLL_HORIZONTAL_ENABLE != 0),
+    .axis_lock              = (ERGOKEEB_SCROLL_AXIS_LOCK != 0),
+    .layer_overrides_enable = (ERGOKEEB_LEFT_LAYER_OVERRIDES_ENABLE != 0),
+    .layer_modes            = ERGOKEEB_LEFT_LAYER_MODES,
 };
 
-static const ergokeeb_side_scroll_config_t g_right_scroll_config = {
-    .divisor_h         = (float)ERGOKEEB_RIGHT_SCROLL_DIVISOR_H,
-    .divisor_v         = (float)ERGOKEEB_RIGHT_SCROLL_DIVISOR_V,
-    .invert_h          = (ERGOKEEB_RIGHT_SCROLL_INVERT_H != 0),
-    .invert_v          = (ERGOKEEB_RIGHT_SCROLL_INVERT_V != 0),
-    .horizontal_enable = (ERGOKEEB_RIGHT_SCROLL_HORIZONTAL_ENABLE != 0),
-    .axis_lock         = (ERGOKEEB_RIGHT_SCROLL_AXIS_LOCK != 0),
-    .layer_rule_enable = (ERGOKEEB_RIGHT_SCROLL_LAYER_ENABLE != 0),
-    .layer_mask        = (uint16_t)(ERGOKEEB_RIGHT_SCROLL_LAYER_MASK),
-    .layer_action      = (ergokeeb_layer_scroll_action_t)(ERGOKEEB_RIGHT_SCROLL_LAYER_ACTION),
+static ergokeeb_side_scroll_config_t g_right_scroll_config = {
+    .divisor_h              = (float)ERGOKEEB_RIGHT_SCROLL_DIVISOR_H,
+    .divisor_v              = (float)ERGOKEEB_RIGHT_SCROLL_DIVISOR_V,
+    .invert_h               = (ERGOKEEB_RIGHT_SCROLL_INVERT_H != 0),
+    .invert_v               = (ERGOKEEB_RIGHT_SCROLL_INVERT_V != 0),
+    .horizontal_enable      = (ERGOKEEB_RIGHT_SCROLL_HORIZONTAL_ENABLE != 0),
+    .axis_lock              = (ERGOKEEB_RIGHT_SCROLL_AXIS_LOCK != 0),
+    .layer_overrides_enable = (ERGOKEEB_RIGHT_LAYER_OVERRIDES_ENABLE != 0),
+    .layer_modes            = ERGOKEEB_RIGHT_LAYER_MODES,
 };
 
 static ergokeeb_dual_trackball_state_t g_scroll_state = {
     .left = {
-        .accum_x               = 0.0f,
-        .accum_y               = 0.0f,
-        .scroll_enabled        = (ERGOKEEB_LEFT_SCROLL_DEFAULT != 0),
-        .last_effective_scroll = (ERGOKEEB_LEFT_SCROLL_DEFAULT != 0),
+        .accum_x             = 0.0f,
+        .accum_y             = 0.0f,
+        .base_mode           = (ergokeeb_tb_mode_t)(ERGOKEEB_LEFT_DEFAULT_MODE),
+        .last_effective_mode = (ergokeeb_tb_mode_t)(ERGOKEEB_LEFT_DEFAULT_MODE),
     },
     .right = {
-        .accum_x               = 0.0f,
-        .accum_y               = 0.0f,
-        .scroll_enabled        = (ERGOKEEB_RIGHT_SCROLL_DEFAULT != 0),
-        .last_effective_scroll = (ERGOKEEB_RIGHT_SCROLL_DEFAULT != 0),
+        .accum_x             = 0.0f,
+        .accum_y             = 0.0f,
+        .base_mode           = (ergokeeb_tb_mode_t)(ERGOKEEB_RIGHT_DEFAULT_MODE),
+        .last_effective_mode = (ergokeeb_tb_mode_t)(ERGOKEEB_RIGHT_DEFAULT_MODE),
     },
     .snipe_active = false,
     .left_cpi     = ERGOKEEB_LEFT_CPI,
@@ -217,21 +231,132 @@ static ergokeeb_dual_trackball_state_t g_scroll_state = {
     .cpi_step     = ERGOKEEB_CPI_STEP,
 };
 
+static bool     g_am_enabled         = true;
+static uint8_t  g_am_layer           = AUTO_MOUSE_DEFAULT_LAYER;
+static uint16_t g_am_timeout_ms      = AUTO_MOUSE_TIME;
+static uint8_t  g_am_threshold       = AUTO_MOUSE_THRESHOLD;
+static bool     g_scroll_triggers_am = (ERGOKEEB_SCROLL_TRIGGERS_AUTO_MOUSE != 0);
+
+static void ergokeeb_populate_factory_defaults(ergokeeb_eeprom_config_t *cfg) {
+    static const uint8_t default_left_layers[ERGOKEEB_MAX_LAYERS]  = ERGOKEEB_LEFT_LAYER_MODES;
+    static const uint8_t default_right_layers[ERGOKEEB_MAX_LAYERS] = ERGOKEEB_RIGHT_LAYER_MODES;
+
+    memset(cfg, 0, sizeof(*cfg));
+    cfg->magic                        = ERGOKEEB_EEPROM_MAGIC;
+    cfg->version                      = ERGOKEEB_EEPROM_VERSION;
+    cfg->left_default_mode            = (uint8_t)ERGOKEEB_LEFT_DEFAULT_MODE;
+    cfg->left_layer_overrides_enable  = (ERGOKEEB_LEFT_LAYER_OVERRIDES_ENABLE != 0) ? 1 : 0;
+    cfg->right_default_mode           = (uint8_t)ERGOKEEB_RIGHT_DEFAULT_MODE;
+    cfg->right_layer_overrides_enable = (ERGOKEEB_RIGHT_LAYER_OVERRIDES_ENABLE != 0) ? 1 : 0;
+    cfg->left_cpi                     = ERGOKEEB_LEFT_CPI;
+    cfg->right_cpi                    = ERGOKEEB_RIGHT_CPI;
+    cfg->snipe_cpi                    = ERGOKEEB_SNIPE_CPI;
+    cfg->cpi_step                     = ERGOKEEB_CPI_STEP;
+    cfg->left_divisor_v               = (uint8_t)ERGOKEEB_SCROLL_DIVISOR_V;
+    cfg->left_divisor_h               = (uint8_t)ERGOKEEB_SCROLL_DIVISOR_H;
+    cfg->left_flags                   = (uint8_t)(((ERGOKEEB_SCROLL_INVERT_V != 0) ? ERGOKEEB_SFLAG_INVERT_V : 0) |
+                                ((ERGOKEEB_SCROLL_INVERT_H != 0) ? ERGOKEEB_SFLAG_INVERT_H : 0) |
+                                ((ERGOKEEB_SCROLL_HORIZONTAL_ENABLE != 0) ? ERGOKEEB_SFLAG_HORIZ_ENABLE : 0) |
+                                ((ERGOKEEB_SCROLL_AXIS_LOCK != 0) ? ERGOKEEB_SFLAG_AXIS_LOCK : 0));
+    cfg->right_divisor_v              = (uint8_t)ERGOKEEB_RIGHT_SCROLL_DIVISOR_V;
+    cfg->right_divisor_h              = (uint8_t)ERGOKEEB_RIGHT_SCROLL_DIVISOR_H;
+    cfg->right_flags                  = (uint8_t)(((ERGOKEEB_RIGHT_SCROLL_INVERT_V != 0) ? ERGOKEEB_SFLAG_INVERT_V : 0) |
+                                 ((ERGOKEEB_RIGHT_SCROLL_INVERT_H != 0) ? ERGOKEEB_SFLAG_INVERT_H : 0) |
+                                 ((ERGOKEEB_RIGHT_SCROLL_HORIZONTAL_ENABLE != 0) ? ERGOKEEB_SFLAG_HORIZ_ENABLE : 0) |
+                                 ((ERGOKEEB_RIGHT_SCROLL_AXIS_LOCK != 0) ? ERGOKEEB_SFLAG_AXIS_LOCK : 0));
+    cfg->auto_mouse_flags             = (uint8_t)(
+#    ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+        ERGOKEEB_AMFLAG_ENABLED |
+#    endif
+        ((ERGOKEEB_SCROLL_TRIGGERS_AUTO_MOUSE != 0) ? ERGOKEEB_AMFLAG_SCROLL_TRIG : 0));
+    cfg->auto_mouse_layer      = AUTO_MOUSE_DEFAULT_LAYER;
+    cfg->auto_mouse_timeout_ms = AUTO_MOUSE_TIME;
+    cfg->auto_mouse_threshold  = AUTO_MOUSE_THRESHOLD;
+    memcpy(cfg->left_layer_modes, default_left_layers, ERGOKEEB_MAX_LAYERS);
+    memcpy(cfg->right_layer_modes, default_right_layers, ERGOKEEB_MAX_LAYERS);
+}
+
+static uint8_t ergokeeb_get_active_layer_cb(void) {
+    return get_highest_layer(layer_state | default_layer_state);
+}
+
+static void ergokeeb_apply_hardware_cb(void) {
+#    if defined(SPLIT_POINTING_ENABLE) && defined(POINTING_DEVICE_COMBINED)
+    pointing_device_set_cpi_on_side(true, g_scroll_state.left_cpi);
+    pointing_device_set_cpi_on_side(false, g_scroll_state.snipe_active ? g_scroll_state.snipe_cpi : g_scroll_state.right_cpi);
+#    endif
+#    ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+    auto_mouse_layer_off();
+    set_auto_mouse_layer(g_am_layer);
+    set_auto_mouse_timeout(g_am_timeout_ms);
+    set_auto_mouse_enable(g_am_enabled);
+#    endif
+}
+
+static void ergokeeb_save_eeprom_cb(const ergokeeb_eeprom_config_t *cfg) {
+#    if (EECONFIG_USER_DATA_SIZE) >= 64
+    eeconfig_update_user_datablock(cfg, 0, sizeof(ergokeeb_eeprom_config_t));
+#    else
+    (void)cfg;
+#    endif
+}
+
+static const ergokeeb_webhid_ctx_t g_webhid_ctx = {
+    .left_cfg           = &g_left_scroll_config,
+    .right_cfg          = &g_right_scroll_config,
+    .tb_state           = &g_scroll_state,
+    .am_enabled         = &g_am_enabled,
+    .am_layer           = &g_am_layer,
+    .am_timeout_ms      = &g_am_timeout_ms,
+    .am_threshold       = &g_am_threshold,
+    .scroll_triggers_am = &g_scroll_triggers_am,
+    .layer_count        = DYNAMIC_KEYMAP_LAYER_COUNT,
+    .model_name         = "EKCorne TB",
+    .get_active_layer   = ergokeeb_get_active_layer_cb,
+    .apply_hardware     = ergokeeb_apply_hardware_cb,
+    .save_eeprom        = ergokeeb_save_eeprom_cb,
+    .load_defaults      = ergokeeb_populate_factory_defaults,
+};
+
+void eeconfig_init_user(void) {
+    ergokeeb_eeprom_config_t defaults;
+    ergokeeb_populate_factory_defaults(&defaults);
+    ergokeeb_apply_eeprom_to_runtime(&defaults, &g_webhid_ctx);
+    ergokeeb_save_eeprom_cb(&defaults);
+}
+
 void pointing_device_init_user(void) {
 #    ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
-    set_auto_mouse_enable(true);
+    set_auto_mouse_enable(g_am_enabled);
 #    endif
 }
 
 void keyboard_post_init_user(void) {
-#    if defined(SPLIT_POINTING_ENABLE) && defined(POINTING_DEVICE_COMBINED)
-    pointing_device_set_cpi_on_side(true, g_scroll_state.left_cpi);
-    pointing_device_set_cpi_on_side(false, g_scroll_state.right_cpi);
-#    endif
-#    ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
-    set_auto_mouse_timeout(AUTO_MOUSE_TIME);
+#    if (EECONFIG_USER_DATA_SIZE) >= 64
+    ergokeeb_eeprom_config_t stored;
+    memset(&stored, 0, sizeof(stored));
+    if (eeconfig_is_user_datablock_valid()) {
+        eeconfig_read_user_datablock(&stored, 0, sizeof(stored));
+    }
+    if (ergokeeb_eeprom_is_valid(&stored)) {
+        ergokeeb_apply_eeprom_to_runtime(&stored, &g_webhid_ctx);
+    } else {
+        ergokeeb_populate_factory_defaults(&stored);
+        ergokeeb_apply_eeprom_to_runtime(&stored, &g_webhid_ctx);
+        ergokeeb_save_eeprom_cb(&stored);
+    }
+#    else
+    ergokeeb_apply_hardware_cb();
 #    endif
 }
+
+#    if defined(VIA_ENABLE)
+void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
+    if (!ergokeeb_webhid_handle_packet(data, length, &g_webhid_ctx)) {
+        data[0] = id_unhandled;
+    }
+}
+#    endif
 
 #    if defined(SPLIT_POINTING_ENABLE) && defined(POINTING_DEVICE_COMBINED)
 report_mouse_t pointing_device_task_combined_user(report_mouse_t left_report, report_mouse_t right_report) {
@@ -269,14 +394,17 @@ report_mouse_t pointing_device_task_combined_user(report_mouse_t left_report, re
 }
 #    endif
 
-#    if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE) && (ERGOKEEB_SCROLL_TRIGGERS_AUTO_MOUSE == 0)
+#    if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
 bool auto_mouse_activation(report_mouse_t mouse_report) {
-    // Only trigger auto-mouse layer on cursor movement or mouse button presses,
-    // so scrolling with either trackball does not hijack typing keys.
     static int16_t accum_x = 0;
     static int16_t accum_y = 0;
+    static int16_t accum_h = 0;
+    static int16_t accum_v = 0;
 
-    if (mouse_report.x == 0 && mouse_report.y == 0) {
+    bool has_xy = (mouse_report.x != 0 || mouse_report.y != 0);
+    bool has_hv = (mouse_report.h != 0 || mouse_report.v != 0);
+
+    if (!has_xy) {
         accum_x = 0;
         accum_y = 0;
     } else {
@@ -284,9 +412,23 @@ bool auto_mouse_activation(report_mouse_t mouse_report) {
         accum_y += mouse_report.y;
     }
 
-    if (abs(accum_x) >= AUTO_MOUSE_THRESHOLD || abs(accum_y) >= AUTO_MOUSE_THRESHOLD || mouse_report.buttons) {
+    if (g_scroll_triggers_am && has_hv) {
+        accum_h += mouse_report.h;
+        accum_v += mouse_report.v;
+    } else {
+        accum_h = 0;
+        accum_v = 0;
+    }
+
+    int16_t thresh = (int16_t)g_am_threshold;
+    bool    hit_xy = (abs(accum_x) >= thresh || abs(accum_y) >= thresh);
+    bool    hit_hv = g_scroll_triggers_am && (abs(accum_h) >= 1 || abs(accum_v) >= 1);
+
+    if (hit_xy || hit_hv || mouse_report.buttons) {
         accum_x = 0;
         accum_y = 0;
+        accum_h = 0;
+        accum_v = 0;
         return true;
     }
     return false;
@@ -300,7 +442,8 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         case AM_TOGGLE:
             if (record->event.pressed) {
 #ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
-                set_auto_mouse_enable(!get_auto_mouse_enable());
+                g_am_enabled = !get_auto_mouse_enable();
+                set_auto_mouse_enable(g_am_enabled);
 #endif
             }
             return false;
@@ -360,10 +503,11 @@ bool oled_task_user(void) {
     bool snipe_active  = false;
     bool am_on         = false;
 #    ifdef POINTING_DEVICE_ENABLE
-    uint8_t active_layer = get_highest_layer(layer_state | default_layer_state);
-    left_scroll          = ergokeeb_is_side_scroll_active(&g_scroll_state.left, &g_left_scroll_config, active_layer);
-    right_cpi            = g_scroll_state.right_cpi;
-    snipe_active         = g_scroll_state.snipe_active;
+    uint8_t            active_layer = get_highest_layer(layer_state | default_layer_state);
+    ergokeeb_tb_mode_t l_mode       = ergokeeb_get_effective_mode(&g_scroll_state.left, &g_left_scroll_config, active_layer);
+    left_scroll                     = (l_mode == ERGOKEEB_TB_MODE_SCROLL || l_mode == ERGOKEEB_TB_MODE_BOTH);
+    right_cpi                       = g_scroll_state.right_cpi;
+    snipe_active                    = g_scroll_state.snipe_active;
 #    endif
 #    ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
     am_on = get_auto_mouse_enable();

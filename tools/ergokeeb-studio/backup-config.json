@@ -1,0 +1,10 @@
+{
+  "remote": "origin",
+  "branch": "",
+  "scope": "ergokeeb_and_studio",
+  "createTag": false,
+  "createReleaseWithUf2": false,
+  "lastBackupAt": "2026-12-26T17:48:15.700Z",
+  "lastBackupCommit": "343f159087",
+  "lastBackupUrl": "https://github.com/patwyh/vial-qmk/commit/343f159087252a108e0ab1212e4ada8da9a56ff0"
+}
