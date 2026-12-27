@@ -90,6 +90,24 @@ static inline uint16_t ergokeeb_cpi_adjust(ergokeeb_dual_trackball_state_t *stat
 }
 
 /**
+ * Resolve the effective active layer for trackball mode overrides.
+ * When Auto-Mouse temporarily activates am_layer (e.g. L4 _MOUSE) while the user
+ * is also on a lower layer (e.g. L1 _NAV), ignore am_layer so it cannot shadow
+ * the user's explicit per-layer scroll/cursor override.
+ */
+static inline uint8_t ergokeeb_resolve_active_layer(uint32_t layer_mask, uint32_t default_mask, uint8_t am_layer, bool am_auto_active) {
+    uint32_t am_bit      = (am_layer < ERGOKEEB_MAX_LAYERS) ? (1UL << am_layer) : 0UL;
+    uint32_t user_layers = layer_mask & ~am_bit;
+    uint32_t eff_mask    = (am_auto_active && user_layers != 0) ? (user_layers | default_mask) : (layer_mask | default_mask);
+    for (int8_t l = ERGOKEEB_MAX_LAYERS - 1; l >= 0; l--) {
+        if (eff_mask & (1UL << l)) {
+            return (uint8_t)l;
+        }
+    }
+    return 0;
+}
+
+/**
  * Determine the effective operating mode (CURSOR, SCROLL, BOTH, or DISABLED)
  * for a trackball side on the given active layer.
  */

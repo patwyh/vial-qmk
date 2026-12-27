@@ -499,6 +499,37 @@ static void test_webhid_reset_and_coexistence_with_vial(void) {
     assert(st.right_cpi == 1000 && am_en == true && am_layer == 4 && am_time == 650);
 }
 
+static void test_auto_mouse_layer_does_not_shadow_layer1_scroll(void) {
+    // Exact user scenario: Right default = BOTH, L0 = CURSOR, L1 = SCROLL, L4 = CURSOR
+    ergokeeb_side_scroll_config_t   rcfg = default_cfg();
+    ergokeeb_dual_trackball_state_t st   = default_state();
+    st.right.base_mode           = ERGOKEEB_TB_MODE_BOTH;
+    st.right.last_effective_mode = ERGOKEEB_TB_MODE_BOTH;
+    rcfg.layer_overrides_enable  = true;
+    rcfg.layer_modes[0]          = ERGOKEEB_TB_MODE_CURSOR;
+    rcfg.layer_modes[1]          = ERGOKEEB_TB_MODE_SCROLL;
+    rcfg.layer_modes[4]          = ERGOKEEB_TB_MODE_CURSOR;
+
+    // Auto-Mouse L4 active simultaneously with L1 _NAV -> must resolve to L1 (SCROLL ONLY)
+    uint32_t mask_l1_and_l4 = (1UL << 1) | (1UL << 4);
+    uint8_t  eff_layer      = ergokeeb_resolve_active_layer(mask_l1_and_l4, 1UL, 4, true);
+    assert(eff_layer == 1);
+
+    ergokeeb_trackball_deltas_t d = { .x = 0, .y = 24, .h = 0, .v = 0, .buttons = 0 };
+    ergokeeb_process_trackball_side(&st.right, &rcfg, &d, eff_layer);
+    assert(d.x == 0 && d.y == 0);
+    assert(d.v == -1);
+
+    // Only Auto-Mouse L4 active (no lower user layer) -> resolves to L4 (CURSOR)
+    assert(ergokeeb_resolve_active_layer(1UL << 4, 1UL, 4, true) == 4);
+
+    // L4 manually held (am_auto_active = false) -> resolves to L4 (CURSOR)
+    assert(ergokeeb_resolve_active_layer(mask_l1_and_l4, 1UL, 4, false) == 4);
+
+    // No non-base layer active -> resolves to L0 (CURSOR)
+    assert(ergokeeb_resolve_active_layer(0UL, 1UL, 4, false) == 0);
+}
+
 int main(void) {
     printf("Running ErgoKeeb rev4_1_trackball_dual 4-mode & WebHID unit tests...\n");
     RUN_TEST(test_left_scroll_zeros_cursor_and_preserves_right);
@@ -518,6 +549,7 @@ int main(void) {
     RUN_TEST(test_webhid_set_and_get_core_config_roundtrip);
     RUN_TEST(test_webhid_set_and_get_layer_modes_both_sides);
     RUN_TEST(test_webhid_reset_and_coexistence_with_vial);
+    RUN_TEST(test_auto_mouse_layer_does_not_shadow_layer1_scroll);
     printf("All %d tests passed!\n", tests_passed);
     return 0;
 }

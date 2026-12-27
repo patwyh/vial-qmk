@@ -276,8 +276,28 @@ static void ergokeeb_populate_factory_defaults(ergokeeb_eeprom_config_t *cfg) {
     memcpy(cfg->right_layer_modes, default_right_layers, ERGOKEEB_MAX_LAYERS);
 }
 
+static bool ergokeeb_is_am_auto_active(void) {
+#    ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+    return g_am_enabled && layer_state_is(g_am_layer) && !get_auto_mouse_toggle() && (get_auto_mouse_key_tracker() == 0);
+#    else
+    return false;
+#    endif
+}
+
+static uint8_t ergokeeb_get_effective_active_layer(bool dismiss_lingering_am) {
+    bool          am_auto     = ergokeeb_is_am_auto_active();
+    layer_state_t am_bit      = (g_am_layer < ERGOKEEB_MAX_LAYERS) ? ((layer_state_t)1 << g_am_layer) : 0;
+    layer_state_t user_layers = layer_state & ~am_bit;
+#    ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+    if (dismiss_lingering_am && am_auto && user_layers != 0) {
+        auto_mouse_layer_off();
+    }
+#    endif
+    return ergokeeb_resolve_active_layer((uint32_t)layer_state, (uint32_t)default_layer_state, g_am_layer, am_auto);
+}
+
 static uint8_t ergokeeb_get_active_layer_cb(void) {
-    return get_highest_layer(layer_state | default_layer_state);
+    return ergokeeb_get_effective_active_layer(false);
 }
 
 static void ergokeeb_apply_hardware_cb(void) {
@@ -360,7 +380,7 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
 
 #    if defined(SPLIT_POINTING_ENABLE) && defined(POINTING_DEVICE_COMBINED)
 report_mouse_t pointing_device_task_combined_user(report_mouse_t left_report, report_mouse_t right_report) {
-    uint8_t active_layer = get_highest_layer(layer_state | default_layer_state);
+    uint8_t active_layer = ergokeeb_get_effective_active_layer(true);
 
     ergokeeb_trackball_deltas_t left_d = {
         .x       = left_report.x,
@@ -400,6 +420,16 @@ bool auto_mouse_activation(report_mouse_t mouse_report) {
     static int16_t accum_y = 0;
     static int16_t accum_h = 0;
     static int16_t accum_v = 0;
+
+    // Never let Auto-Mouse layer interrupt/shadow an active user layer (e.g. L1 _NAV scroll mode)
+    layer_state_t am_bit = (g_am_layer < ERGOKEEB_MAX_LAYERS) ? ((layer_state_t)1 << g_am_layer) : 0;
+    if ((layer_state & ~am_bit) != 0) {
+        accum_x = 0;
+        accum_y = 0;
+        accum_h = 0;
+        accum_v = 0;
+        return false;
+    }
 
     bool has_xy = (mouse_report.x != 0 || mouse_report.y != 0);
     bool has_hv = (mouse_report.h != 0 || mouse_report.v != 0);
