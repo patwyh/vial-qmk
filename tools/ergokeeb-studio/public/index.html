@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ErgoKeeb Firmware Studio — Multi-Board QMK Vial Suite</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">EK</div>
+        <div class="brand-text">
+          <div class="brand-name">ErgoKeeb</div>
+          <div class="brand-sub">Firmware Studio v2</div>
+        </div>
+      </div>
+
+      <!-- Multi-Keyboard & Keymap Selector + Clone -->
+      <div class="target-card">
+        <div class="target-head-row">
+          <span class="target-label">KEYBOARD TARGET</span>
+          <span class="pill pill-emerald" id="toolchainPill">QMK MSYS</span>
+        </div>
+        <select id="boardSelect" class="sidebar-select" title="Select keyboard under ergokeeb/"></select>
+        <div class="target-km-row">
+          <select id="keymapSelect" class="sidebar-select" title="Select keymap"></select>
+          <button id="btnOpenCloneModal" class="btn btn-xs btn-secondary" title="Clone an existing keyboard into a new keyboard">+ Clone</button>
+        </div>
+        <div class="target-meta" id="targetMetaBadges"></div>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-item active" data-tab="trackball">
+          <span class="nav-dot dot-cyan"></span>
+          <span>Trackball &amp; Scroll</span>
+        </button>
+        <button class="nav-item" data-tab="pins">
+          <span class="nav-dot dot-sky"></span>
+          <span>MCU Pinout</span>
+          <span class="nav-badge" id="pinConflictBadge">OK</span>
+        </button>
+        <button class="nav-item" data-tab="display">
+          <span class="nav-dot dot-teal"></span>
+          <span>Display Content</span>
+          <span class="nav-badge" id="displayTypeBadge">OLED</span>
+        </button>
+        <button class="nav-item" data-tab="layout">
+          <span class="nav-dot dot-indigo"></span>
+          <span>Layout Editor</span>
+          <span class="nav-badge" id="layoutLayerBadge">6L</span>
+        </button>
+        <button class="nav-item" data-tab="features">
+          <span class="nav-dot dot-violet"></span>
+          <span>Features &amp; Modules</span>
+          <span class="nav-badge" id="customFeatCount">0</span>
+        </button>
+        <button class="nav-item" data-tab="board">
+          <span class="nav-dot dot-amber"></span>
+          <span>Board &amp; Presets</span>
+        </button>
+        <button class="nav-item" data-tab="build">
+          <span class="nav-dot dot-emerald"></span>
+          <span>Build &amp; Test</span>
+          <span class="nav-badge" id="buildNavBadge">IDLE</span>
+        </button>
+        <button class="nav-item" data-tab="flash">
+          <span class="nav-dot dot-rose"></span>
+          <span>Flash Firmware</span>
+          <span class="nav-badge" id="driveNavBadge">0</span>
+        </button>
+        <button class="nav-item" data-tab="tester">
+          <span class="nav-dot dot-lime"></span>
+          <span>Typing &amp; QC Test</span>
+        </button>
+        <button class="nav-item" data-tab="backup">
+          <span class="nav-dot dot-github"></span>
+          <span>GitHub Backup</span>
+          <span class="nav-badge" id="backupNavBadge">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="/configurator/" target="_blank" rel="noopener" class="btn btn-sm btn-emerald" style="width:100%;">Open Public WebHID Site ↗</a>
+        <div class="unsaved-banner hidden" id="unsavedBanner">
+          <span class="pulse-dot"></span> Unsaved changes
+        </div>
+        <div class="footer-note">Vial Protocol v6 · RP2040 · ErgoKeeb</div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-area">
+      <!-- Top Header -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="pageTitle">Trackball &amp; Scroll</h1>
+          <p id="pageSubtitle">Configure left scroll trackball, right cursor trackball, and auto-mouse behavior.</p>
+        </div>
+        <div class="topbar-actions">
+          <select id="presetQuickSelect" class="select-compact" title="Quick-load preset"></select>
+          <button id="btnQuickBackup" class="btn btn-ghost" title="Open GitHub Backup">GitHub Backup</button>
+          <button id="btnSave" class="btn btn-secondary">Save &amp; Apply</button>
+          <button id="btnQuickBuild" class="btn btn-primary">Save &amp; Build UF2</button>
+        </div>
+      </header>
+
+      <div id="toastContainer" class="toast-container"></div>
+
+      <main class="content">
+        <!-- TAB 1: TRACKBALL & SCROLL -->
+        <section id="tab-trackball" class="tab-panel active">
+          <div class="card hero-split-card">
+            <div class="split-visualizer">
+              <div class="half-panel half-left">
+                <div class="half-header">
+                  <span class="pill pill-cyan" id="visLeftRole">LEFT · SCROLL</span>
+                  <span class="mono-dim" id="visLeftCpi">800 CPI</span>
+                </div>
+                <div class="sim-area">
+                  <div class="trackball-pad" id="scrollSimPad" title="Drag here to test scroll feel">
+                    <div class="trackball-ring"></div>
+                    <div class="trackball-knob" id="scrollSimKnob"></div>
+                    <span class="pad-hint">Drag to test</span>
+                  </div>
+                  <div class="sim-readout">
+                    <div class="sim-metric">
+                      <span>V-Scroll Ticks</span>
+                      <strong id="simVTicks" class="mono text-cyan">0</strong>
+                    </div>
+                    <div class="sim-metric">
+                      <span>H-Scroll Ticks</span>
+                      <strong id="simHTicks" class="mono text-cyan">0</strong>
+                    </div>
+                    <div class="sim-metric">
+                      <span>Last Report</span>
+                      <strong id="simLastDelta" class="mono">v:0 h:0</strong>
+                    </div>
+                    <button id="btnSimReset" class="btn btn-xs btn-ghost">Reset Counter</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="split-bridge">
+                <div class="trrs-line"></div>
+                <span class="bridge-label">TEST LAYER</span>
+                <div class="sim-layer-pills" id="simLayerPills"></div>
+                <div class="trrs-line"></div>
+              </div>
+
+              <div class="half-panel half-right">
+                <div class="half-header">
+                  <span class="pill pill-emerald" id="visRightRole">RIGHT · CURSOR</span>
+                  <span class="mono-dim" id="visRightCpi">1000 CPI</span>
+                </div>
+                <div class="right-summary-grid">
+                  <div class="stat-box">
+                    <div class="stat-label">Snipe Precision</div>
+                    <div class="stat-val mono" id="visSnipeCpi">400 CPI</div>
+                  </div>
+                  <div class="stat-box">
+                    <div class="stat-label">Auto-Mouse</div>
+                    <div class="stat-val mono" id="visAutoMouse">Layer 4 · 650ms</div>
+                  </div>
+                  <div class="stat-box">
+                    <div class="stat-label">Left / Right Scroll</div>
+                    <div class="stat-val mono" id="visDivisor">L:24 / R:24</div>
+                  </div>
+                  <div class="stat-box">
+                    <div class="stat-label">Vial Keys</div>
+                    <div class="stat-val mono">6 Custom Keys</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h2>Left Trackball Mode &amp; Layer Rules</h2>
+                <span class="pill pill-cyan" id="leftModeBadge">SCROLL ONLY</span>
+              </div>
+              <p class="card-desc">Choose the default mode (Cursor Only, Scroll Only, Both Cursor &amp; Scroll, or Disabled) and customize per-layer overrides (also toggleable via <code>SCROLL_TOGGLE</code> in Vial).</p>
+
+              <div class="form-group">
+                <label>Left Default Mode</label>
+                <div class="mode-selector" id="leftDefaultModeSelector">
+                  <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
+                  <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
+                  <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
+                  <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
+                </div>
+              </div>
+
+              <!-- Left Per-Layer Mode Overrides -->
+              <div class="layer-scroll-box">
+                <div class="layer-scroll-head">
+                  <label class="toggle-chip" style="color:var(--text); font-weight:600;">
+                    <input type="checkbox" id="tbLeftLayerOverridesEnable" />
+                    <span>Enable Per-Layer Overrides (Left)</span>
+                  </label>
+                  <button type="button" id="btnResetLeftLayerModes" class="btn btn-xs btn-ghost">Reset All</button>
+                </div>
+                <div class="layer-mode-grid" id="leftLayerModeGrid"></div>
+              </div>
+
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="tbLeftCpi">Left Sensor CPI (PMW3389)</label>
+                  <span class="value-chip mono" id="valLeftCpi">800</span>
+                </div>
+                <input type="range" id="tbLeftCpi" min="100" max="3200" step="50" />
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <div class="label-row">
+                    <label for="tbScrollDivisorV">Vertical Divisor</label>
+                    <span class="value-chip mono" id="valScrollDivisorV">24</span>
+                  </div>
+                  <input type="range" id="tbScrollDivisorV" min="4" max="64" step="1" />
+                  <div class="hint">Lower = faster scroll, higher = finer control</div>
+                </div>
+                <div class="form-group">
+                  <div class="label-row">
+                    <label for="tbScrollDivisorH">Horizontal Divisor</label>
+                    <span class="value-chip mono" id="valScrollDivisorH">24</span>
+                  </div>
+                  <input type="range" id="tbScrollDivisorH" min="4" max="64" step="1" />
+                  <div class="hint">Applies when horizontal scrolling is enabled</div>
+                </div>
+              </div>
+
+              <div class="toggle-grid">
+                <label class="toggle-row">
+                  <span>Invert Vertical Scroll (Standard Wheel)</span>
+                  <input type="checkbox" id="tbScrollInvertV" />
+                </label>
+                <label class="toggle-row">
+                  <span>Invert Horizontal Scroll</span>
+                  <input type="checkbox" id="tbScrollInvertH" />
+                </label>
+                <label class="toggle-row">
+                  <span>Enable Horizontal Scroll</span>
+                  <input type="checkbox" id="tbScrollHorizontalEnable" />
+                </label>
+                <label class="toggle-row">
+                  <span>Axis Lock (Prevent Diagonal Drift)</span>
+                  <input type="checkbox" id="tbScrollAxisLock" />
+                </label>
+                <label class="toggle-row">
+                  <span>Hi-Res Scroll (USB High-Resolution Wheel)</span>
+                  <input type="checkbox" id="tbHiresScrollEnable" />
+                </label>
+              </div>
+
+              <div class="divider"></div>
+              <div class="form-row-3">
+                <div class="form-group">
+                  <label for="tbLeftRotation">Left Rotation</label>
+                  <select id="tbLeftRotation">
+                    <option value="0">0°</option>
+                    <option value="90">90°</option>
+                    <option value="180">180°</option>
+                    <option value="270">270°</option>
+                  </select>
+                </div>
+                <label class="check-box-card">
+                  <input type="checkbox" id="tbLeftInvertX" />
+                  <span>Invert X</span>
+                </label>
+                <label class="check-box-card">
+                  <input type="checkbox" id="tbLeftInvertY" />
+                  <span>Invert Y</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="stack-col">
+              <div class="card">
+                <div class="card-header">
+                  <h2>Right Trackball Mode &amp; Layer Rules</h2>
+                  <span class="pill pill-emerald" id="rightModeBadge">CURSOR ONLY</span>
+                </div>
+                <p class="card-desc">Choose the default mode (Cursor Only, Scroll Only, Both Cursor &amp; Scroll, or Disabled) and customize per-layer overrides (also toggleable via <code>SCROLL_TOGGLE_R</code> in Vial).</p>
+
+                <div class="form-group">
+                  <label>Right Default Mode</label>
+                  <div class="mode-selector" id="rightDefaultModeSelector">
+                    <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
+                    <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
+                    <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
+                    <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
+                  </div>
+                </div>
+
+                <!-- Right Per-Layer Mode Overrides -->
+                <div class="layer-scroll-box">
+                  <div class="layer-scroll-head">
+                    <label class="toggle-chip" style="color:var(--text); font-weight:600;">
+                      <input type="checkbox" id="tbRightLayerOverridesEnable" />
+                      <span>Enable Per-Layer Overrides (Right)</span>
+                    </label>
+                    <button type="button" id="btnResetRightLayerModes" class="btn btn-xs btn-ghost">Reset All</button>
+                  </div>
+                  <div class="layer-mode-grid" id="rightLayerModeGrid"></div>
+                </div>
+
+                <div class="form-group">
+                  <div class="label-row">
+                    <label for="tbRightCpi">Right Sensor CPI (PMW3389)</label>
+                    <span class="value-chip mono" id="valRightCpi">1000</span>
+                  </div>
+                  <input type="range" id="tbRightCpi" min="200" max="4000" step="50" />
+                </div>
+
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <div class="label-row">
+                      <label for="tbSnipeCpi">Snipe Mode CPI</label>
+                      <span class="value-chip mono" id="valSnipeCpi">400</span>
+                    </div>
+                    <input type="range" id="tbSnipeCpi" min="100" max="1200" step="50" />
+                  </div>
+                  <div class="form-group">
+                    <div class="label-row">
+                      <label for="tbCpiStep">CPI Up/Down Step</label>
+                      <span class="value-chip mono" id="valCpiStep">200</span>
+                    </div>
+                    <input type="range" id="tbCpiStep" min="50" max="500" step="50" />
+                  </div>
+                </div>
+
+                <div class="divider"></div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <div class="label-row">
+                      <label for="tbRightScrollDivisorV">Right Vertical Scroll Divisor</label>
+                      <span class="value-chip mono" id="valRightScrollDivisorV">24</span>
+                    </div>
+                    <input type="range" id="tbRightScrollDivisorV" min="4" max="64" step="1" />
+                  </div>
+                  <div class="form-group">
+                    <div class="label-row">
+                      <label for="tbRightScrollDivisorH">Right Horizontal Scroll Divisor</label>
+                      <span class="value-chip mono" id="valRightScrollDivisorH">24</span>
+                    </div>
+                    <input type="range" id="tbRightScrollDivisorH" min="4" max="64" step="1" />
+                  </div>
+                </div>
+
+                <div class="toggle-grid" style="margin-bottom: 12px;">
+                  <label class="toggle-row">
+                    <span>Right Invert Vertical Scroll (Standard Wheel)</span>
+                    <input type="checkbox" id="tbRightScrollInvertV" />
+                  </label>
+                  <label class="toggle-row">
+                    <span>Right Invert Horizontal Scroll</span>
+                    <input type="checkbox" id="tbRightScrollInvertH" />
+                  </label>
+                  <label class="toggle-row">
+                    <span>Right Enable Horizontal Scroll</span>
+                    <input type="checkbox" id="tbRightScrollHorizontalEnable" />
+                  </label>
+                  <label class="toggle-row">
+                    <span>Right Axis Lock (Prevent Diagonal Drift)</span>
+                    <input type="checkbox" id="tbRightScrollAxisLock" />
+                  </label>
+                </div>
+
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="tbRightRotation">Right Rotation</label>
+                    <select id="tbRightRotation">
+                      <option value="0">0°</option>
+                      <option value="90">90°</option>
+                      <option value="180">180°</option>
+                      <option value="270">270°</option>
+                    </select>
+                  </div>
+                  <label class="check-box-card">
+                    <input type="checkbox" id="tbRightInvertX" />
+                    <span>Invert X</span>
+                  </label>
+                  <label class="check-box-card">
+                    <input type="checkbox" id="tbRightInvertY" />
+                    <span>Invert Y</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h2>Auto-Mouse Layer</h2>
+                  <label class="switch">
+                    <input type="checkbox" id="amEnabled" />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+                <p class="card-desc">Automatically activates your mouse click layer when moving the trackball.</p>
+
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="amDefaultLayer">Target Layer</label>
+                    <input type="number" id="amDefaultLayer" min="0" max="15" />
+                  </div>
+                  <div class="form-group">
+                    <label for="amTimeoutMs">Timeout (ms)</label>
+                    <input type="number" id="amTimeoutMs" min="100" max="5000" step="50" />
+                  </div>
+                  <div class="form-group">
+                    <label for="amThreshold">Threshold</label>
+                    <input type="number" id="amThreshold" min="1" max="100" />
+                  </div>
+                </div>
+
+                <label class="toggle-row">
+                  <span>Allow Left Scroll to Trigger Auto-Mouse Layer</span>
+                  <input type="checkbox" id="amScrollTriggers" />
+                </label>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: MCU PINOUT MANAGER -->
+        <section id="tab-pins" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>RP2040 GPIO Pinout Map (GP0 – GP29)</h2>
+                <p class="card-desc">Visual pin allocation for the selected keyboard with automatic conflict checking.</p>
+              </div>
+              <div class="inline-actions">
+                <div class="segmented" id="pinSideToggle">
+                  <button class="seg-btn active" data-side="left">Left Half</button>
+                  <button class="seg-btn" data-side="right">Right Half</button>
+                </div>
+                <button id="btnReloadPins" class="btn btn-sm btn-secondary">Reload</button>
+                <button id="btnSavePins" class="btn btn-sm btn-primary">Save Pin Assignments</button>
+              </div>
+            </div>
+
+            <div id="pinConflictBox" class="conflict-banner ok">Checking RP2040 pin map...</div>
+            <div id="rp2040PinGrid" class="rp2040-pin-grid"></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h2>Peripheral &amp; Bus Pins</h2>
+                <span class="pill pill-cyan">config.h / keyboard.json</span>
+              </div>
+              <p class="card-desc">Assign SPI, I2C, Split UART, Trackball CS, RGB LED, Backlight, and TFT LCD pins.</p>
+              <div id="peripheralPinsForm" class="pins-form-grid"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Switch Matrix Pins</h2>
+                  <p class="card-desc" id="matrixTypeDesc">Direct or Row/Col GPIO matrix pins per split half.</p>
+                </div>
+                <span class="pill pill-violet" id="matrixTypePill">DIRECT</span>
+              </div>
+              <div id="matrixPinsEditor"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: DISPLAY CONTENT MANAGER -->
+        <section id="tab-display" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Live Display Content Preview</h2>
+                <p class="card-desc" id="displayDetectDesc">Inspecting display hardware for the active keyboard...</p>
+              </div>
+              <div class="inline-actions">
+                <span class="pill pill-cyan" id="displayModePill">OLED 128×32</span>
+                <button id="btnSaveDisplay" class="btn btn-primary">Save Display Content</button>
+              </div>
+            </div>
+
+            <div class="display-preview-stage" id="displayPreviewStage">
+              <div class="display-unit">
+                <div class="display-unit-label">MASTER HALF SCREEN</div>
+                <div class="oled-screen" id="oledPreviewMaster"></div>
+              </div>
+              <div class="display-unit">
+                <div class="display-unit-label">SLAVE HALF SCREEN</div>
+                <div class="oled-screen" id="oledPreviewSlave"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h2>Display Text &amp; Hardware Settings</h2>
+                <label class="switch" title="Enable Display">
+                  <input type="checkbox" id="dispEnabled" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <label class="toggle-row" id="dispManagedOledRow" style="margin-bottom:14px;">
+                <span>Enable Studio Managed OLED Renderer (<code>ERGOKEEB_MANAGED_OLED</code>)</span>
+                <input type="checkbox" id="dispManagedOled" />
+              </label>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="dispBrandTitle">Brand Header (max 16 chars)</label>
+                  <input type="text" id="dispBrandTitle" maxlength="16" placeholder="ERGOKEEB" />
+                </div>
+                <div class="form-group">
+                  <label for="dispSubtitle">Model / Customer Name (max 20 chars)</label>
+                  <input type="text" id="dispSubtitle" maxlength="20" placeholder="EKCorne TB" />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="dispSlaveText">Slave Screen Custom Line</label>
+                <input type="text" id="dispSlaveText" maxlength="20" placeholder="Dual Trackball" />
+              </div>
+
+              <div class="form-group">
+                <label for="dispLayerNames">Layer Display Names (comma-separated, Layer 0..5+)</label>
+                <input type="text" id="dispLayerNames" placeholder="BASE, NAV, NUM, SYM, MOUSE, EXTRA" />
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="dispMasterRot">Master Rotation</label>
+                  <select id="dispMasterRot">
+                    <option value="0">0°</option>
+                    <option value="90">90°</option>
+                    <option value="180">180°</option>
+                    <option value="270">270°</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="dispSlaveRot">Slave Rotation</label>
+                  <select id="dispSlaveRot">
+                    <option value="0">0°</option>
+                    <option value="90">90°</option>
+                    <option value="180">180°</option>
+                    <option value="270">270°</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="dispTimeoutMs">Screen Sleep Timeout (ms, 0 = never)</label>
+                  <input type="number" id="dispTimeoutMs" min="0" max="600000" step="1000" />
+                </div>
+                <div class="form-group">
+                  <div class="label-row">
+                    <label for="dispBrightness">OLED Brightness</label>
+                    <span class="value-chip mono" id="valDispBrightness">255</span>
+                  </div>
+                  <input type="range" id="dispBrightness" min="16" max="255" step="1" />
+                </div>
+              </div>
+            </div>
+
+            <div class="stack-col">
+              <div class="card">
+                <div class="card-header">
+                  <h2>Screen Widgets</h2>
+                </div>
+                <div class="toggle-grid">
+                  <label class="toggle-row"><span>Show Brand Title</span><input type="checkbox" id="dispWBrand" /></label>
+                  <label class="toggle-row"><span>Show Active Layer Name</span><input type="checkbox" id="dispWLayer" /></label>
+                  <label class="toggle-row"><span>Show Left Trackball Mode (SCRL/CURS)</span><input type="checkbox" id="dispWTbMode" /></label>
+                  <label class="toggle-row"><span>Show Right Trackball CPI / Snipe</span><input type="checkbox" id="dispWCpi" /></label>
+                  <label class="toggle-row"><span>Show Modifier Keys (SFT/CTL/ALT/GUI)</span><input type="checkbox" id="dispWMods" /></label>
+                  <label class="toggle-row"><span>Show Auto-Mouse Status</span><input type="checkbox" id="dispWAutoMouse" /></label>
+                  <label class="toggle-row"><span>Enable WPM Counter (<code>WPM_ENABLE</code>)</span><input type="checkbox" id="dispWWpm" /></label>
+                </div>
+              </div>
+
+              <div class="card hidden" id="tftConfigCard">
+                <div class="card-header">
+                  <h2>TFT LCD (ST7789 / LVGL) Settings</h2>
+                  <span class="pill pill-amber">Quantum Painter</span>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group"><label for="tftWidth">LCD Width (px)</label><input type="number" id="tftWidth" /></div>
+                  <div class="form-group"><label for="tftHeight">LCD Height (px)</label><input type="number" id="tftHeight" /></div>
+                </div>
+                <div class="form-row-3">
+                  <div class="form-group"><label for="tftOffsetX">Offset X</label><input type="number" id="tftOffsetX" /></div>
+                  <div class="form-group"><label for="tftOffsetY">Offset Y</label><input type="number" id="tftOffsetY" /></div>
+                  <div class="form-group"><label for="tftBacklight">Backlight (0-5)</label><input type="number" id="tftBacklight" min="0" max="5" /></div>
+                </div>
+                <div class="form-group">
+                  <label for="tftDisplayC">Custom <code>display.c</code> Source (advanced)</label>
+                  <textarea id="tftDisplayC" class="mono" rows="6"></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: KEYBOARD LAYOUT & KEYMAP EDITOR -->
+        <section id="tab-layout" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Visual Keyboard Layout &amp; Keymap Editor</h2>
+                <p class="card-desc">Click any key on the keyboard below to assign QMK/Vial keycodes or adjust physical key geometry.</p>
+              </div>
+              <div class="inline-actions">
+                <div class="segmented" id="layoutModeToggle">
+                  <button class="seg-btn active" data-mode="keymap">Keymap Mode</button>
+                  <button class="seg-btn" data-mode="physical">Physical Layout</button>
+                </div>
+                <button id="btnAddLayer" class="btn btn-sm btn-secondary">+ Add Layer</button>
+                <button id="btnSaveLayout" class="btn btn-sm btn-primary">Save to keymap.c</button>
+              </div>
+            </div>
+
+            <div class="layer-tabs-bar" id="layoutLayerTabs"></div>
+
+            <div class="keyboard-canvas-wrap">
+              <div class="keyboard-canvas" id="layoutKeyboardCanvas"></div>
+            </div>
+          </div>
+
+          <div class="grid-2-wide">
+            <div class="card">
+              <div class="card-header">
+                <h2 id="selectedKeyHeading">Key Inspector — Click a key above</h2>
+                <span class="pill pill-cyan mono" id="selectedKeyMatrix">Matrix: -</span>
+              </div>
+
+              <div id="keymapInspectorPanel">
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="keyCodeInput">Assigned QMK Keycode / Macro</label>
+                    <input type="text" id="keyCodeInput" class="mono" placeholder="e.g. KC_A, LT(_NAV, KC_SPC), SCROLL_TOGGLE" />
+                  </div>
+                  <div class="form-group">
+                    <label>Quick Actions</label>
+                    <div class="inline-actions">
+                      <button id="btnApplyKeycode" class="btn btn-sm btn-primary">Apply to Key</button>
+                      <button id="btnClearKeycode" class="btn btn-sm btn-secondary">Set XXXXXXX</button>
+                      <button id="btnTransKeycode" class="btn btn-sm btn-ghost">Set _______</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="picker-tabs" id="keycodePickerTabs"></div>
+                <div class="keycode-palette" id="keycodePalette"></div>
+              </div>
+
+              <div id="physicalInspectorPanel" class="hidden">
+                <div class="form-row-3">
+                  <div class="form-group"><label for="physX">X Position (u)</label><input type="number" id="physX" step="0.1" /></div>
+                  <div class="form-group"><label for="physY">Y Position (u)</label><input type="number" id="physY" step="0.1" /></div>
+                  <div class="form-group"><label for="physW">Width (u)</label><input type="number" id="physW" step="0.25" min="0.5" max="6" /></div>
+                </div>
+                <div class="form-row-3">
+                  <div class="form-group"><label for="physH">Height (u)</label><input type="number" id="physH" step="0.25" min="0.5" max="3" /></div>
+                  <div class="form-group"><label for="physRow">Matrix Row</label><input type="number" id="physRow" min="0" max="15" /></div>
+                  <div class="form-group"><label for="physCol">Matrix Col</label><input type="number" id="physCol" min="0" max="15" /></div>
+                </div>
+                <button id="btnApplyPhysicalKey" class="btn btn-sm btn-primary">Apply Key Geometry</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2>Defined Macros &amp; Vial Custom Keys</h2>
+              </div>
+              <p class="card-desc">Click any macro alias or custom keycode below to assign it to the selected key.</p>
+              <div id="keymapAliasesList" class="keycode-palette"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 5: FEATURES & CUSTOM MODULES -->
+        <section id="tab-features" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Built-in QMK &amp; Vial Features</h2>
+                <p class="card-desc">Toggle core firmware capabilities synced directly to <code>keyboard.json</code>, <code>rules.mk</code>, and <code>vial.json</code>.</p>
+              </div>
+            </div>
+            <div class="feature-toggle-grid" id="builtinFeaturesGrid"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Custom Features &amp; Feature Modules</h2>
+                <p class="card-desc">Add, update, enable, or remove custom firmware features (<code>config.h</code> defines, <code>rules.mk</code> flags, and C hooks) for customer orders and product iterations.</p>
+              </div>
+              <button id="btnAddFeature" class="btn btn-primary">+ Add Custom Feature</button>
+            </div>
+            <div id="customFeaturesList" class="custom-features-list"></div>
+          </div>
+        </section>
+
+        <!-- TAB 6: BOARD & PRESETS -->
+        <section id="tab-board" class="tab-panel">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h2>Keyboard Identity &amp; Hardware</h2>
+                <span class="pill pill-amber">USB / Vial</span>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="mdKeyboardName">Keyboard Name (USB &amp; Vial)</label>
+                  <input type="text" id="mdKeyboardName" />
+                </div>
+                <div class="form-group">
+                  <label for="mdManufacturer">Manufacturer / Brand</label>
+                  <input type="text" id="mdManufacturer" />
+                </div>
+              </div>
+
+              <div class="form-row-3">
+                <div class="form-group">
+                  <label for="mdVid">USB VID</label>
+                  <input type="text" id="mdVid" class="mono" placeholder="0x4653" />
+                </div>
+                <div class="form-group">
+                  <label for="mdPid">USB PID</label>
+                  <input type="text" id="mdPid" class="mono" placeholder="0x0004" />
+                </div>
+                <div class="form-group">
+                  <label for="mdDeviceVersion">Firmware Version</label>
+                  <input type="text" id="mdDeviceVersion" class="mono" placeholder="4.1.0" />
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="mdLayerCount">Vial Dynamic Layers</label>
+                  <input type="number" id="mdLayerCount" min="2" max="16" />
+                </div>
+                <div class="form-group">
+                  <div class="label-row">
+                    <label for="mdRgbMaxBrightness">RGB Max Brightness</label>
+                    <span class="value-chip mono" id="valRgbBrightness">50</span>
+                  </div>
+                  <input type="range" id="mdRgbMaxBrightness" min="10" max="200" step="5" />
+                </div>
+              </div>
+
+              <div class="divider"></div>
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="mdHandednessMode">Split Handedness Mode</label>
+                  <select id="mdHandednessMode">
+                    <option value="pin">Hardware Pin (Default GP21)</option>
+                    <option value="master_left">MASTER_LEFT</option>
+                    <option value="master_right">MASTER_RIGHT</option>
+                    <option value="ee_hands">EE_HANDS (EEPROM)</option>
+                  </select>
+                </div>
+                <div class="form-group" id="handednessPinGroup">
+                  <label for="mdHandednessPin">Handedness Pin</label>
+                  <input type="text" id="mdHandednessPin" class="mono" placeholder="GP21" />
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label>Vial Unlock Combo Key 1 (Row, Col)</label>
+                  <div class="inline-pair">
+                    <input type="number" id="mdUnlockR0" min="0" max="7" />
+                    <input type="number" id="mdUnlockC0" min="0" max="6" />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label>Vial Unlock Combo Key 2 (Row, Col)</label>
+                  <div class="inline-pair">
+                    <input type="number" id="mdUnlockR1" min="0" max="7" />
+                    <input type="number" id="mdUnlockC1" min="0" max="6" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2>Customer &amp; Production Presets</h2>
+                <span class="pill pill-cyan">Shopify / Etsy</span>
+              </div>
+              <p class="card-desc">Save reusable trackball &amp; auto-mouse profiles for standard production runs or bespoke customer orders.</p>
+
+              <div class="preset-create-box">
+                <input type="text" id="newPresetName" placeholder="Preset name (e.g. Order #1042 - Mac Natural)" />
+                <input type="text" id="newPresetDesc" placeholder="Short description (optional)" />
+                <button id="btnSavePreset" class="btn btn-primary">Save Current as Preset</button>
+              </div>
+
+              <div id="presetsList" class="presets-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 7: BUILD & TEST -->
+        <section id="tab-build" class="tab-panel">
+          <div class="grid-2-wide">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Compile QMK Vial Firmware</h2>
+                  <p class="card-desc" id="buildCmdPreview">Runs <code>qmk compile -j 0 -kb ergokeeb/rev4_1_trackball_dual -km default</code> via QMK MSYS.</p>
+                </div>
+                <span class="status-pill" id="buildStatusPill">IDLE</span>
+              </div>
+
+              <div class="action-bar">
+                <button id="btnBuildIncremental" class="btn btn-primary">Save &amp; Build UF2</button>
+                <button id="btnBuildClean" class="btn btn-secondary">Clean Rebuild</button>
+                <button id="btnRunTests" class="btn btn-emerald">Run C Unit Tests</button>
+                <button id="btnClearLog" class="btn btn-ghost">Clear Console</button>
+              </div>
+
+              <div class="terminal-box" id="buildTerminal">
+                <div class="term-line term-meta">Ready. Click "Save &amp; Build UF2" to compile firmware or "Run C Unit Tests" to verify scroll math.</div>
+              </div>
+            </div>
+
+            <div class="stack-col">
+              <div class="card">
+                <div class="card-header">
+                  <h2>Scroll Logic C Unit Tests</h2>
+                  <span class="status-pill" id="testStatusPill">NOT RUN</span>
+                </div>
+                <p class="card-desc">Compiles and executes <code>tests/test_trackball_scroll.c</code> with strict <code>-Wall -Wextra -Werror</code>.</p>
+                <div id="testResultsList" class="test-results-list">
+                  <div class="empty-muted">Click "Run C Unit Tests" to run the 8-case trackball test suite.</div>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h2>Recent Builds</h2>
+                </div>
+                <div id="buildHistoryList" class="history-list">
+                  <div class="empty-muted">No builds run in this session yet.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Generated Firmware Files Preview</h2>
+              <div class="code-tabs" id="codePreviewTabs"></div>
+            </div>
+            <pre class="code-preview mono" id="codePreviewContent"></pre>
+          </div>
+        </section>
+
+        <!-- TAB 8: FLASH FIRMWARE -->
+        <section id="tab-flash" class="tab-panel">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>RP2040 Bootloader Drives (RPI-RP2)</h2>
+                  <p class="card-desc">Auto-detects connected RP2040 halves in UF2 bootloader mode. Verifies <code>INFO_UF2.TXT</code> before flashing.</p>
+                </div>
+                <div class="inline-actions">
+                  <label class="toggle-chip">
+                    <input type="checkbox" id="chkAutoScanDrives" checked />
+                    <span>Auto-Scan</span>
+                  </label>
+                  <button id="btnRefreshDrives" class="btn btn-sm btn-secondary">Scan Now</button>
+                </div>
+              </div>
+
+              <div id="drivesList" class="drives-list"></div>
+
+              <div class="split-flash-tracker">
+                <div class="tracker-item" id="trackerLeft">
+                  <div class="tracker-title">Left Half (Scroll)</div>
+                  <div class="tracker-status" id="trackerLeftStatus">Pending</div>
+                  <button class="btn btn-sm btn-primary flash-side-btn" data-side="left">Flash to Left</button>
+                </div>
+                <div class="tracker-item" id="trackerRight">
+                  <div class="tracker-title">Right Half (Cursor)</div>
+                  <div class="tracker-status" id="trackerRightStatus">Pending</div>
+                  <button class="btn btn-sm btn-primary flash-side-btn" data-side="right">Flash to Right</button>
+                </div>
+              </div>
+
+              <div class="bootloader-guide">
+                <div class="guide-title">How to enter RP2040 Bootloader Mode</div>
+                <ol>
+                  <li>Unplug TRRS cable or flash one half at a time via USB-C.</li>
+                  <li>Double-tap the physical <strong>RESET</strong> button (or hold <strong>Q</strong> on Left / <strong>P</strong> on Right while plugging in, or press <code>QK_BOOT</code> on Layer 5).</li>
+                  <li>Wait for <code>RPI-RP2</code> drive to appear above, then click <strong>Flash</strong>. The half reboots automatically.</li>
+                  <li>Repeat for the second half, then reconnect TRRS and open <strong>Vial</strong> or the <strong>Typing &amp; QC Test</strong> tab!</li>
+                </ol>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Compiled UF2 Firmware Artifacts</h2>
+                  <p class="card-desc">Select a firmware file to flash, or download it to attach to customer orders.</p>
+                </div>
+                <button id="btnRefreshArtifacts" class="btn btn-sm btn-secondary">Refresh</button>
+              </div>
+
+              <div class="selected-artifact-banner" id="selectedArtifactBanner">
+                <span>Selected for flashing:</span>
+                <strong class="mono" id="selectedArtifactName">None</strong>
+              </div>
+
+              <div id="artifactsList" class="artifacts-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 9: TYPING & HARDWARE QC TESTER -->
+        <section id="tab-tester" class="tab-panel">
+          <!-- Typing Test -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Firmware Typing Test (Layers &amp; Home-Row Mods)</h2>
+                <p class="card-desc">Test your flashed keyboard's Base, Symbols, Numbers, and Home-Row Mods with real-time WPM &amp; accuracy tracking.</p>
+              </div>
+              <div class="inline-actions">
+                <select id="typingModeSelect" class="select-compact" style="min-width:165px;">
+                  <option value="words">English Words (Base)</option>
+                  <option value="symbols">Code &amp; Symbols (Sym Layer)</option>
+                  <option value="numbers">Numbers &amp; Math (Num Layer)</option>
+                  <option value="pangrams">All 26 Letters (QC Pangrams)</option>
+                </select>
+                <select id="typingTimeSelect" class="select-compact" style="min-width:95px;">
+                  <option value="30">30 sec</option>
+                  <option value="60">60 sec</option>
+                  <option value="15">15 sec</option>
+                  <option value="0">Free</option>
+                </select>
+                <button id="btnRestartTyping" class="btn btn-sm btn-primary">Restart Test</button>
+              </div>
+            </div>
+
+            <div class="typing-stats-bar">
+              <div class="typing-stat"><span>WPM</span><strong id="statWpm" class="mono text-cyan">0</strong></div>
+              <div class="typing-stat"><span>Accuracy</span><strong id="statAcc" class="mono">100%</strong></div>
+              <div class="typing-stat"><span>Errors</span><strong id="statErr" class="mono">0</strong></div>
+              <div class="typing-stat"><span>Time</span><strong id="statTime" class="mono">30s</strong></div>
+              <div class="typing-stat"><span>Best WPM</span><strong id="statBestWpm" class="mono">0</strong></div>
+            </div>
+
+            <div id="typingPromptBox" class="typing-prompt mono" tabindex="0"></div>
+            <input type="text" id="typingInput" class="typing-input mono" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Click here and start typing with your ErgoKeeb keyboard..." />
+          </div>
+
+          <div class="grid-2">
+            <!-- Live Switch QC Tester -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Live Key &amp; Switch QC Tester</h2>
+                  <p class="card-desc">Press keys on your flashed keyboard — each detected switch highlights live and marks as verified.</p>
+                </div>
+                <div class="inline-actions">
+                  <span class="pill pill-emerald mono" id="qcVerifiedCount">0 keys tested</span>
+                  <button id="btnResetQc" class="btn btn-xs btn-secondary">Reset QC</button>
+                </div>
+              </div>
+
+              <div class="qc-last-event mono" id="qcLastEvent">Waiting for keypress... (focus anywhere outside text inputs, or click box below)</div>
+              <div class="qc-capture-box" id="qcCaptureBox" tabindex="0">
+                <div class="qc-key-grid" id="qcKeyGrid"></div>
+              </div>
+            </div>
+
+            <!-- Live Physical Trackball Cursor & Left-Scroll Tester -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Live Trackball &amp; Left-Scroll Hardware Tester</h2>
+                  <p class="card-desc">Roll your physical Left Trackball (scroll) and Right Trackball (cursor + clicks) inside this zone.</p>
+                </div>
+                <button id="btnResetTbTest" class="btn btn-xs btn-secondary">Reset</button>
+              </div>
+
+              <div class="tb-hw-zone" id="tbHwZone">
+                <canvas id="tbHwCanvas" width="460" height="190"></canvas>
+                <div class="tb-hw-overlay-hint">Move Right Trackball or Scroll Left Trackball here</div>
+              </div>
+
+              <div class="tb-hw-metrics">
+                <div class="stat-box">
+                  <div class="stat-label">Left Scroll Vertical</div>
+                  <div class="stat-val mono text-cyan" id="hwScrollV">0 (idle)</div>
+                </div>
+                <div class="stat-box">
+                  <div class="stat-label">Left Scroll Horizontal</div>
+                  <div class="stat-val mono text-cyan" id="hwScrollH">0 (idle)</div>
+                </div>
+                <div class="stat-box">
+                  <div class="stat-label">Right Cursor Delta</div>
+                  <div class="stat-val mono" id="hwCursorDelta">dx:0 dy:0</div>
+                </div>
+                <div class="stat-box">
+                  <div class="stat-label">Mouse Buttons Verified</div>
+                  <div class="btn-pills-row" id="hwMouseBtns">
+                    <span class="mbtn" data-btn="0">L</span>
+                    <span class="mbtn" data-btn="2">R</span>
+                    <span class="mbtn" data-btn="1">M</span>
+                    <span class="mbtn" data-btn="3">B4</span>
+                    <span class="mbtn" data-btn="4">B5</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 10: GITHUB BACKUP & RESTORE -->
+        <section id="tab-backup" class="tab-panel">
+          <!-- GitHub Repo & Auth Summary -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>GitHub Repository &amp; Sync Status</h2>
+                <p class="card-desc">Back up your ErgoKeeb keyboards, Vial configs, Studio settings, and compiled <code>.uf2</code> releases directly to GitHub.</p>
+              </div>
+              <div class="inline-actions">
+                <a id="ghRepoLink" class="btn btn-sm btn-secondary hidden" href="#" target="_blank" rel="noopener">Open on GitHub</a>
+                <button id="btnFetchGitHub" class="btn btn-sm btn-secondary">Fetch Remote</button>
+                <button id="btnRefreshBackup" class="btn btn-sm btn-ghost">Refresh</button>
+              </div>
+            </div>
+
+            <div class="backup-summary-grid">
+              <div class="stat-box">
+                <div class="stat-label">GitHub Remote</div>
+                <div class="stat-val mono" id="bkRemoteName">origin</div>
+                <div class="hint mono" id="bkRemoteUrl">Loading...</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Branch &amp; Sync</div>
+                <div class="stat-val mono" id="bkBranchName">vial</div>
+                <div class="hint mono" id="bkSyncState">0 ahead · 0 behind</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">GitHub CLI Auth</div>
+                <div class="stat-val" id="bkGhAuth">Checking...</div>
+                <div class="hint mono" id="bkGitAuthor">-</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Last Studio Backup</div>
+                <div class="stat-val mono" id="bkLastBackup">Never</div>
+                <div class="hint" id="bkLastBackupLink">-</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <!-- Push Backup Form -->
+            <div class="card">
+              <div class="card-header">
+                <h2>Backup &amp; Push to GitHub</h2>
+                <span class="pill pill-emerald" id="bkPendingPill">0 files</span>
+              </div>
+
+              <div class="form-group">
+                <label for="bkScope">What to Back Up</label>
+                <select id="bkScope">
+                  <option value="ergokeeb_and_studio">ErgoKeeb Keyboards + Firmware Studio (Recommended)</option>
+                  <option value="active_keyboard">Active Keyboard Folder Only</option>
+                  <option value="custom">Selected Files Only (choose on right)</option>
+                  <option value="all">All Repository Changes (git add -A)</option>
+                </select>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="bkRemoteSelect">Target Remote</label>
+                  <select id="bkRemoteSelect"></select>
+                </div>
+                <div class="form-group">
+                  <label for="bkTargetBranch">Target Branch (blank = current)</label>
+                  <input type="text" id="bkTargetBranch" class="mono" placeholder="e.g. vial or ergokeeb-backup" />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="bkCommitMsg">Commit Message</label>
+                  <button id="btnAutoCommitMsg" class="btn btn-xs btn-ghost">Auto-Fill</button>
+                </div>
+                <input type="text" id="bkCommitMsg" placeholder="backup(ergokeeb): update rev4_1_trackball_dual & studio" />
+              </div>
+
+              <div class="toggle-grid" style="margin-bottom: 12px;">
+                <label class="toggle-row">
+                  <span>Create Snapshot Tag (<code>backup-&lt;board&gt;-YYYYMMDD-HHMMSS</code>)</span>
+                  <input type="checkbox" id="bkCreateTag" />
+                </label>
+                <label class="toggle-row">
+                  <span>Also Publish GitHub Release with Compiled <code>.uf2</code> Firmware</span>
+                  <input type="checkbox" id="bkCreateRelease" />
+                </label>
+              </div>
+
+              <div class="form-group hidden" id="bkUf2SelectGroup">
+                <label for="bkUf2Select">Attach Compiled <code>.uf2</code> to GitHub Release</label>
+                <select id="bkUf2Select" class="mono"></select>
+              </div>
+
+              <div class="action-bar">
+                <button id="btnRunBackup" class="btn btn-primary">Commit &amp; Push Backup to GitHub</button>
+                <button id="btnSaveBackupPrefs" class="btn btn-secondary">Save Defaults</button>
+              </div>
+
+              <div id="bkResultBanner" class="backup-result-banner hidden"></div>
+              <div id="bkLogBox" class="terminal-box" style="height: 170px;">
+                <div class="term-line term-meta">Ready to back up your ErgoKeeb firmware &amp; Studio config to GitHub.</div>
+              </div>
+            </div>
+
+            <!-- Pending Local Changes -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Pending Local Changes</h2>
+                  <p class="card-desc">Inspect modified/new files or select specific files for a custom backup.</p>
+                </div>
+                <div class="inline-actions">
+                  <button id="btnSelErgoKeeb" class="btn btn-xs btn-secondary">ErgoKeeb</button>
+                  <button id="btnSelActiveKb" class="btn btn-xs btn-secondary">Active KB</button>
+                  <button id="btnSelAllFiles" class="btn btn-xs btn-ghost">All</button>
+                  <button id="btnSelNoneFiles" class="btn btn-xs btn-ghost">None</button>
+                </div>
+              </div>
+              <div id="bkChangedFilesList" class="changed-files-list"></div>
+            </div>
+          </div>
+
+          <!-- Backup History, Snapshot Tags & Restore -->
+          <div class="grid-2-wide">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Recent GitHub Commits &amp; Restore</h2>
+                  <p class="card-desc">Inspect any previous commit or restore your active keyboard folder back to a previous backup snapshot.</p>
+                </div>
+              </div>
+              <div id="bkCommitsList" class="commits-list"></div>
+              <pre id="bkCommitInspectBox" class="code-preview mono hidden" style="margin-top: 12px;"></pre>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2>Snapshot Tags &amp; Releases</h2>
+                <span class="pill pill-cyan">backup-*</span>
+              </div>
+              <div id="bkTagsList" class="tags-list"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Custom Feature -->
+  <div id="featureModal" class="modal-backdrop hidden">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="featureModalTitle">Add Custom Feature</h2>
+        <button id="btnCloseFeatureModal" class="btn-icon">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="featEditId" />
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="featName">Feature Name *</label>
+            <input type="text" id="featName" placeholder="e.g. Drag Scroll Layer / Custom OLED Status" />
+          </div>
+          <div class="form-group">
+            <label for="featCategory">Category</label>
+            <select id="featCategory">
+              <option value="Trackball">Trackball</option>
+              <option value="Typing">Typing</option>
+              <option value="Lighting">Lighting</option>
+              <option value="OLED">OLED</option>
+              <option value="Vial">Vial</option>
+              <option value="Custom">Custom</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="featDescription">Description</label>
+          <input type="text" id="featDescription" placeholder="What does this feature do?" />
+        </div>
+
+        <label class="toggle-row" style="margin-bottom: 14px;">
+          <span>Enabled in Firmware Build</span>
+          <input type="checkbox" id="featEnabled" checked />
+        </label>
+
+        <div class="form-group">
+          <label for="featConfigDefines"><code>config.h</code> Defines (optional)</label>
+          <textarea id="featConfigDefines" class="mono" rows="3" placeholder="#define TAPPING_TERM 180&#10;#define QUICK_TAP_TERM 120"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="featRulesFlags"><code>rules.mk</code> Flags (optional)</label>
+          <textarea id="featRulesFlags" class="mono" rows="2" placeholder="WPM_ENABLE = yes"></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="featCCode">Custom C Hook / Snippet (optional)</label>
+          <textarea id="featCCode" class="mono" rows="4" placeholder="// Optional C helper or callback"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCancelFeatureModal" class="btn btn-secondary">Cancel</button>
+        <button id="btnSaveFeatureModal" class="btn btn-primary">Save Feature</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Clone Existing Keyboard -> New Keyboard -->
+  <div id="cloneModal" class="modal-backdrop hidden">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2>Clone Keyboard to New ErgoKeeb Model</h2>
+        <button id="btnCloseCloneModal" class="btn-icon">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="card-desc">Create a standalone new keyboard folder under <code>keyboards/ergokeeb/</code> from any existing model, complete with its own USB PID and fresh Vial UID.</p>
+
+        <div class="form-group">
+          <label for="cloneSourceSelect">Source Keyboard to Clone</label>
+          <select id="cloneSourceSelect"></select>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="cloneNewSlug">New Folder Slug * (<code>ergokeeb/&lt;slug&gt;</code>)</label>
+            <input type="text" id="cloneNewSlug" class="mono" placeholder="e.g. rev4_2_trackball_pro" />
+          </div>
+          <div class="form-group">
+            <label for="cloneKeyboardName">New Product Name *</label>
+            <input type="text" id="cloneKeyboardName" placeholder="e.g. EKCorne Pro TB" />
+          </div>
+        </div>
+
+        <div class="form-row-3">
+          <div class="form-group">
+            <label for="cloneManufacturer">Manufacturer</label>
+            <input type="text" id="cloneManufacturer" value="ergokeeb" />
+          </div>
+          <div class="form-group">
+            <label for="cloneVid">USB VID</label>
+            <input type="text" id="cloneVid" class="mono" value="0x4653" />
+          </div>
+          <div class="form-group">
+            <label for="clonePid">New USB PID</label>
+            <input type="text" id="clonePid" class="mono" value="0x0005" />
+          </div>
+        </div>
+
+        <label class="toggle-row">
+          <span>Generate fresh unique 8-byte <code>VIAL_KEYBOARD_UID</code> (Recommended)</span>
+          <input type="checkbox" id="cloneNewUid" checked />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCancelCloneModal" class="btn btn-secondary">Cancel</button>
+        <button id="btnConfirmClone" class="btn btn-primary">Clone &amp; Open Keyboard</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+  <script src="/modules-ui.js"></script>
+</body>
+</html>

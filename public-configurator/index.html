@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ErgoKeeb — Live Trackball Configurator (WebHID)</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="page-wrap">
+    <!-- Hero Header -->
+    <header class="hero-header">
+      <div class="brand-row">
+        <div class="brand-badge">EK</div>
+        <div>
+          <div class="brand-title">ErgoKeeb Live Trackball Configurator</div>
+          <div class="brand-sub">Tune dual trackballs, 4-mode per-layer rules, CPI &amp; Auto-Mouse live in your browser — no flashing needed.</div>
+        </div>
+      </div>
+
+      <div class="connect-actions">
+        <span class="pill pill-amber" id="connPill">DEMO MODE · NOT CONNECTED</span>
+        <button id="btnConnect" class="btn btn-primary">Connect ErgoKeeb (WebHID)</button>
+        <button id="btnConnectAny" class="btn btn-secondary btn-sm" title="Use if your board has a custom USB VID">Any QMK Device</button>
+        <button id="btnDisconnect" class="btn btn-ghost btn-sm hidden">Disconnect</button>
+      </div>
+    </header>
+
+    <!-- Browser / Connection Status Banner -->
+    <div id="browserWarnBanner" class="banner banner-warn hidden">
+      <span><strong>WebHID unavailable in this browser.</strong> Open this page in <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong>, <strong>Brave</strong>, or <strong>Opera</strong> over HTTPS to connect your keyboard. You can still preview settings and copy share links here.</span>
+    </div>
+
+    <div id="statusBanner" class="banner banner-info">
+      <span id="statusBannerText">Plug in your ErgoKeeb keyboard via USB-C and click <strong>Connect ErgoKeeb</strong> to load live settings from keyboard memory.</span>
+      <label class="toggle-chip">
+        <input type="checkbox" id="chkLiveSync" checked />
+        <span>Instant Live Apply</span>
+      </label>
+    </div>
+
+    <!-- Presets & Persistence Toolbar -->
+    <section class="toolbar-card">
+      <div class="preset-strip">
+        <span class="half-meta">Quick Presets:</span>
+        <button class="btn btn-xs btn-secondary preset-btn" data-preset="default">ErgoKeeb Default</button>
+        <button class="btn btn-xs btn-secondary preset-btn" data-preset="macos">macOS Natural</button>
+        <button class="btn btn-xs btn-secondary preset-btn" data-preset="right_drag">Right Scroll (L1)</button>
+        <button class="btn btn-xs btn-secondary preset-btn" data-preset="left_handed">Left-Handed</button>
+        <button class="btn btn-xs btn-secondary preset-btn" data-preset="high_cpi">4K Precision</button>
+      </div>
+      <div class="toolbar-right">
+        <button id="btnCopyShareLink" class="btn btn-sm btn-ghost">Copy Share Link</button>
+        <button id="btnExportJson" class="btn btn-sm btn-ghost">Export JSON</button>
+        <button id="btnImportJson" class="btn btn-sm btn-ghost">Import JSON</button>
+        <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
+        <button id="btnResetDefaults" class="btn btn-sm btn-danger" disabled>Factory Reset</button>
+        <button id="btnSaveEeprom" class="btn btn-sm btn-emerald" disabled>Save to Keyboard (EEPROM)</button>
+      </div>
+    </section>
+
+    <!-- Live Split Status Bar -->
+    <section class="card">
+      <div class="split-bar">
+        <div class="half-box">
+          <div>
+            <div class="half-meta" style="margin-bottom:4px;">LEFT TRACKBALL</div>
+            <span class="pill pill-cyan" id="visLeftRole">LEFT · SCROLL (L0)</span>
+          </div>
+          <div style="text-align:right;">
+            <div class="mono" style="font-weight:700;" id="visLeftCpi">800 CPI</div>
+            <div class="half-meta" id="visLeftDiv">Div V:24 / H:24</div>
+          </div>
+        </div>
+
+        <div class="layer-preview-box">
+          <span class="layer-preview-label">PREVIEW LAYER</span>
+          <div class="sim-layer-pills" id="previewLayerPills"></div>
+        </div>
+
+        <div class="half-box">
+          <div>
+            <div class="half-meta" style="margin-bottom:4px;">RIGHT TRACKBALL</div>
+            <span class="pill pill-emerald" id="visRightRole">RIGHT · CURSOR (L0)</span>
+          </div>
+          <div style="text-align:right;">
+            <div class="mono" style="font-weight:700;" id="visRightCpi">1000 CPI</div>
+            <div class="half-meta" id="visRightMeta">Snipe 400 · AM L4</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Left & Right Trackball Cards -->
+    <section class="grid-2">
+      <!-- LEFT TRACKBALL -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Left Trackball</h2>
+            <p class="card-desc" style="margin-bottom:0;">Default mode, per-layer overrides, CPI, and scroll feel.</p>
+          </div>
+          <span class="pill pill-cyan" id="leftModeBadge">SCROLL ONLY</span>
+        </div>
+
+        <div class="mode-selector" id="leftDefaultModeSelector">
+          <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
+          <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
+          <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
+          <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
+        </div>
+
+        <div class="layer-box">
+          <div class="layer-head">
+            <label class="toggle-chip">
+              <input type="checkbox" id="tbLeftLayerOverridesEnable" />
+              <span>Enable Per-Layer Overrides (Left)</span>
+            </label>
+            <button type="button" id="btnResetLeftLayers" class="btn btn-xs btn-ghost">Reset All</button>
+          </div>
+          <div class="layer-grid" id="leftLayerGrid"></div>
+        </div>
+
+        <div class="form-group">
+          <div class="label-row">
+            <label for="tbLeftCpi">Left Sensor CPI</label>
+            <span class="value-chip" id="valLeftCpi">800</span>
+          </div>
+          <input type="range" id="tbLeftCpi" min="100" max="4000" step="50" />
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <div class="label-row">
+              <label for="tbScrollDivisorV">Vertical Scroll Divisor</label>
+              <span class="value-chip" id="valScrollDivisorV">24</span>
+            </div>
+            <input type="range" id="tbScrollDivisorV" min="4" max="64" step="1" />
+          </div>
+          <div class="form-group">
+            <div class="label-row">
+              <label for="tbScrollDivisorH">Horizontal Scroll Divisor</label>
+              <span class="value-chip" id="valScrollDivisorH">24</span>
+            </div>
+            <input type="range" id="tbScrollDivisorH" min="4" max="64" step="1" />
+          </div>
+        </div>
+
+        <div class="toggle-grid">
+          <label class="toggle-row"><span>Invert Vertical Scroll (Standard Wheel)</span><input type="checkbox" id="tbScrollInvertV" /></label>
+          <label class="toggle-row"><span>Invert Horizontal Scroll</span><input type="checkbox" id="tbScrollInvertH" /></label>
+          <label class="toggle-row"><span>Enable Horizontal Scroll</span><input type="checkbox" id="tbScrollHorizontalEnable" /></label>
+          <label class="toggle-row"><span>Axis Lock (Prevent Diagonal Drift)</span><input type="checkbox" id="tbScrollAxisLock" /></label>
+        </div>
+      </div>
+
+      <!-- RIGHT TRACKBALL + AUTO-MOUSE -->
+      <div class="stack-col">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Right Trackball</h2>
+              <p class="card-desc" style="margin-bottom:0;">Default mode, per-layer overrides, CPI, Snipe mode, and scroll tuning.</p>
+            </div>
+            <span class="pill pill-emerald" id="rightModeBadge">CURSOR ONLY</span>
+          </div>
+
+          <div class="mode-selector" id="rightDefaultModeSelector">
+            <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
+            <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
+            <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
+            <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
+          </div>
+
+          <div class="layer-box">
+            <div class="layer-head">
+              <label class="toggle-chip">
+                <input type="checkbox" id="tbRightLayerOverridesEnable" />
+                <span>Enable Per-Layer Overrides (Right)</span>
+              </label>
+              <button type="button" id="btnResetRightLayers" class="btn btn-xs btn-ghost">Reset All</button>
+            </div>
+            <div class="layer-grid" id="rightLayerGrid"></div>
+          </div>
+
+          <div class="form-group">
+            <div class="label-row">
+              <label for="tbRightCpi">Right Sensor CPI</label>
+              <span class="value-chip" id="valRightCpi">1000</span>
+            </div>
+            <input type="range" id="tbRightCpi" min="100" max="4000" step="50" />
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <div class="label-row">
+                <label for="tbSnipeCpi">Snipe Precision CPI</label>
+                <span class="value-chip" id="valSnipeCpi">400</span>
+              </div>
+              <input type="range" id="tbSnipeCpi" min="100" max="1200" step="50" />
+            </div>
+            <div class="form-group">
+              <div class="label-row">
+                <label for="tbCpiStep">CPI Up/Down Step</label>
+                <span class="value-chip" id="valCpiStep">200</span>
+              </div>
+              <input type="range" id="tbCpiStep" min="50" max="500" step="50" />
+            </div>
+          </div>
+
+          <div class="divider"></div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <div class="label-row">
+                <label for="tbRightScrollDivisorV">Right Vertical Scroll Divisor</label>
+                <span class="value-chip" id="valRightScrollDivisorV">24</span>
+              </div>
+              <input type="range" id="tbRightScrollDivisorV" min="4" max="64" step="1" />
+            </div>
+            <div class="form-group">
+              <div class="label-row">
+                <label for="tbRightScrollDivisorH">Right Horizontal Scroll Divisor</label>
+                <span class="value-chip" id="valRightScrollDivisorH">24</span>
+              </div>
+              <input type="range" id="tbRightScrollDivisorH" min="4" max="64" step="1" />
+            </div>
+          </div>
+
+          <div class="toggle-grid">
+            <label class="toggle-row"><span>Right Invert Vertical Scroll</span><input type="checkbox" id="tbRightScrollInvertV" /></label>
+            <label class="toggle-row"><span>Right Invert Horizontal Scroll</span><input type="checkbox" id="tbRightScrollInvertH" /></label>
+            <label class="toggle-row"><span>Right Enable Horizontal Scroll</span><input type="checkbox" id="tbRightScrollHorizontalEnable" /></label>
+            <label class="toggle-row"><span>Right Axis Lock</span><input type="checkbox" id="tbRightScrollAxisLock" /></label>
+          </div>
+        </div>
+
+        <!-- Auto-Mouse Layer -->
+        <div class="card">
+          <div class="card-header">
+            <h2>Auto-Mouse Layer</h2>
+            <label class="toggle-chip">
+              <input type="checkbox" id="amEnabled" />
+              <span>Enabled</span>
+            </label>
+          </div>
+          <div class="form-row-3">
+            <div class="form-group">
+              <label for="amLayer">Target Layer</label>
+              <input type="number" id="amLayer" min="0" max="15" />
+            </div>
+            <div class="form-group">
+              <label for="amTimeout">Timeout (ms)</label>
+              <input type="number" id="amTimeout" min="100" max="5000" step="50" />
+            </div>
+            <div class="form-group">
+              <label for="amThreshold">Threshold</label>
+              <input type="number" id="amThreshold" min="1" max="100" />
+            </div>
+          </div>
+          <label class="toggle-row">
+            <span>Allow Scroll Movement to Trigger Auto-Mouse Layer</span>
+            <input type="checkbox" id="amScrollTriggers" />
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Trackball Hardware Test Zone -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Live Trackball &amp; Scroll Feel Tester</h2>
+          <p class="card-desc" style="margin-bottom:0;">Roll your Left and Right trackballs inside the pad below to test your settings immediately.</p>
+        </div>
+        <button id="btnResetTestPad" class="btn btn-xs btn-secondary">Reset Counters</button>
+      </div>
+      <div class="test-grid">
+        <div class="hw-canvas-wrap" id="hwTestZone">
+          <canvas id="hwTestCanvas" width="600" height="185"></canvas>
+          <div class="hw-hint">Move cursor or scroll inside this pad</div>
+        </div>
+        <div class="hw-metrics">
+          <div class="stat-box">
+            <div class="stat-lbl">Vertical Scroll</div>
+            <div class="stat-val text-cyan" id="testScrollV">0 (idle)</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-lbl">Horizontal Scroll</div>
+            <div class="stat-val text-cyan" id="testScrollH">0 (idle)</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-lbl">Cursor Movement</div>
+            <div class="stat-val" id="testCursorDelta">dx:0 dy:0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-lbl">Mouse Buttons</div>
+            <div class="mbtn-row">
+              <span class="mbtn" data-btn="0">L</span>
+              <span class="mbtn" data-btn="2">R</span>
+              <span class="mbtn" data-btn="1">M</span>
+              <span class="mbtn" data-btn="3">B4</span>
+              <span class="mbtn" data-btn="4">B5</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      ErgoKeeb WebHID Trackball Configurator · Works alongside <a href="https://vial.rocks" target="_blank" rel="noopener">Vial</a> (keymap/RGB/macros) · Zero server required
+    </footer>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="./webhid.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

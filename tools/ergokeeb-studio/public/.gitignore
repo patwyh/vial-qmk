@@ -1,0 +1,2 @@
+# Override QMK root .gitignore rule that ignores index.html globally
+!index.html
