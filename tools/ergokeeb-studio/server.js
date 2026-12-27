@@ -29,6 +29,15 @@ const {
     inspectCommit,
     restoreFromCommit,
 } = require('./backup-manager');
+const {
+    saveAiConfig,
+    getPublicAiConfig,
+    extractKeyboardGuideSpec,
+    generateQuickSetupGuide,
+    renderPrintableGuideHtml,
+    getSavedGuide,
+    saveGuideToKeyboard,
+} = require('./guide-manager');
 
 const PORT = Number(process.env.PORT || 4173);
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
@@ -778,6 +787,80 @@ async function handleApi(req, res, urlObj) {
         sseClients.add(res);
         req.on('close', () => sseClients.delete(res));
         return;
+    }
+
+    // GET /api/guide/config
+    if (req.method === 'GET' && pathname === '/api/guide/config') {
+        return sendJson(res, 200, getPublicAiConfig());
+    }
+
+    // PUT /api/guide/config
+    if (req.method === 'PUT' && pathname === '/api/guide/config') {
+        try {
+            const body = await readJsonBody(req);
+            return sendJson(res, 200, { ok: true, config: saveAiConfig(body) });
+        } catch (err) {
+            return sendJson(res, 400, { error: err.message });
+        }
+    }
+
+    // GET /api/guide/spec
+    if (req.method === 'GET' && pathname === '/api/guide/spec') {
+        try {
+            const { kb, km } = sanitizeTarget(urlObj.searchParams.get('keyboard'), urlObj.searchParams.get('keymap'));
+            const spec = extractKeyboardGuideSpec(REPO_ROOT, kb, km);
+            const saved = getSavedGuide(REPO_ROOT, kb, km);
+            return sendJson(res, 200, { spec, saved });
+        } catch (err) {
+            return sendJson(res, 400, { error: err.message });
+        }
+    }
+
+    // POST /api/guide/generate
+    if (req.method === 'POST' && pathname === '/api/guide/generate') {
+        try {
+            const body = await readJsonBody(req);
+            const { kb, km } = sanitizeTarget(body.keyboard, body.keymap);
+            const result = await generateQuickSetupGuide(REPO_ROOT, {
+                ...body,
+                keyboard: kb,
+                keymap: km,
+            });
+            return sendJson(res, 200, { ok: true, ...result });
+        } catch (err) {
+            return sendJson(res, 400, { error: err.message });
+        }
+    }
+
+    // POST /api/guide/render-html
+    if (req.method === 'POST' && pathname === '/api/guide/render-html') {
+        try {
+            const body = await readJsonBody(req);
+            const { kb, km } = sanitizeTarget(body.keyboard, body.keymap);
+            const spec = extractKeyboardGuideSpec(REPO_ROOT, kb, km);
+            const html = renderPrintableGuideHtml(body.markdown || '', spec, {
+                language: body.language || 'en',
+                configuratorUrl: body.configuratorUrl || 'https://config.ergokeeb.com/',
+            });
+            return sendJson(res, 200, { ok: true, html });
+        } catch (err) {
+            return sendJson(res, 400, { error: err.message });
+        }
+    }
+
+    // POST /api/guide/save
+    if (req.method === 'POST' && pathname === '/api/guide/save') {
+        try {
+            const body = await readJsonBody(req);
+            const { kb, km } = sanitizeTarget(body.keyboard, body.keymap);
+            if (!body.markdown || !String(body.markdown).trim()) {
+                return sendJson(res, 400, { error: 'Guide markdown cannot be empty.' });
+            }
+            const saved = saveGuideToKeyboard(REPO_ROOT, kb, km, body.markdown, body.html);
+            return sendJson(res, 200, saved);
+        } catch (err) {
+            return sendJson(res, 400, { error: err.message });
+        }
     }
 
     // POST /api/test

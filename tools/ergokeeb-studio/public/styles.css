@@ -946,3 +946,64 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 [data-theme="light"] .mode-btn.active-disabled { background: #ffe4e6; border-color: #e11d48; color: #9f1239; }
 [data-theme="light"] .terminal,
 [data-theme="light"] pre.code-preview { background: #0f172a; color: #e2e8f0; }
+
+/* AI Quick Setup Guide Tab */
+.guide-layout {
+  display: grid;
+  grid-template-columns: minmax(310px, 390px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 1120px) {
+  .guide-layout { grid-template-columns: 1fr; }
+}
+.guide-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.guide-spec-item {
+  background: var(--panel-elev, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+.guide-spec-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+.guide-spec-val {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  margin-top: 2px;
+  word-break: break-word;
+}
+.guide-preview-frame {
+  width: 100%;
+  min-height: 680px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #f4f6fa;
+}
+.guide-md-editor {
+  width: 100%;
+  min-height: 680px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  padding: 14px;
+  border-radius: 10px;
+  resize: vertical;
+}
+.guide-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+[data-theme="light"] .guide-spec-item { background: #f8fafc; border-color: var(--border); }

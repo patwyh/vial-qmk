@@ -27,6 +27,7 @@ const TAB_META = {
   build: { title: 'Build & Test Firmware', subtitle: 'Compile RP2040 Vial .uf2 firmware via QMK MSYS and run C unit tests.' },
   flash: { title: 'Flash RP2040 Firmware', subtitle: 'Detect RPI-RP2 bootloader drives and flash left & right halves safely.' },
   tester: { title: 'Typing & Hardware QC Test', subtitle: 'Test typing WPM/layers, verify every switch, and test live left-scroll & right-cursor trackballs.' },
+  guide: { title: 'AI Quick Setup Guide Generator', subtitle: 'Generate branded, printable customer setup cards, manuals, and store guides directly from real QMK specs.' },
   backup: { title: 'GitHub Backup & Restore', subtitle: 'Commit and push ErgoKeeb firmware, Studio configs, snapshot tags, and .uf2 releases to GitHub.' },
 };
 
@@ -115,6 +116,7 @@ function switchTab(tabId) {
   if (tabId === 'display' && Studio.hooks.loadDisplay) Studio.hooks.loadDisplay();
   if (tabId === 'layout' && Studio.hooks.loadLayout) Studio.hooks.loadLayout();
   if (tabId === 'tester' && Studio.hooks.onOpenTester) Studio.hooks.onOpenTester();
+  if (tabId === 'guide' && Studio.hooks.loadGuide) Studio.hooks.loadGuide();
   if (tabId === 'backup' && Studio.hooks.loadBackup) Studio.hooks.loadBackup();
 }
 window.switchTab = switchTab;
@@ -186,6 +188,7 @@ async function selectBoardAndKeymap(keyboard, keymap) {
     if (Studio.hooks.loadPins) Studio.hooks.loadPins(true);
     if (Studio.hooks.loadDisplay) Studio.hooks.loadDisplay(true);
     if (Studio.hooks.loadLayout) Studio.hooks.loadLayout(true);
+    if (Studio.hooks.loadGuide) Studio.hooks.loadGuide(true);
     if (Studio.hooks.loadBackup) Studio.hooks.loadBackup(true);
   } catch (err) {
     showToast(`Failed loading ${keyboard}: ${err.message}`, 'error');
