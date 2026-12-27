@@ -46,6 +46,11 @@ void keyboard_post_init_user(void) {
     debug_matrix = true;
     debug_keyboard=true;
 
+    // Only the Left half has the ST7789 display; Right shares SPID0 with the PMW3389 trackball.
+    if (!is_keyboard_left()) {
+        return;
+    }
+
     dprint("display_init_kb - start\n");
     // LCDのBACKLIGHT PINをHIGHにする
     setPinOutput(LCD_BACKLIGHT_PIN);

@@ -1,7 +1,7 @@
 // Copyright 2026 ErgoKeeb
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// ErgoKeeb Live WebHID & Persistent EEPROM Protocol (v1)
+// Shared ErgoKeeb Live WebHID & Persistent EEPROM Protocol (v1)
 // Coexists cleanly with VIA & Vial on QMK Raw HID (usagePage 0xFF60, usage 0x61).
 
 #pragma once
@@ -24,6 +24,7 @@
 #define ERGOKEEB_CAP_EEPROM_PERSIST   (1U << 3)
 #define ERGOKEEB_CAP_LEFT_TRACKBALL   (1U << 4)
 #define ERGOKEEB_CAP_RIGHT_TRACKBALL  (1U << 5)
+#define ERGOKEEB_CAP_AM_TOGGLE_COMBO  (1U << 6)
 
 // Scroll flags bitmask (used in left_flags / right_flags)
 #define ERGOKEEB_SFLAG_INVERT_V       (1U << 0)
@@ -34,6 +35,91 @@
 // Auto-mouse flags bitmask
 #define ERGOKEEB_AMFLAG_ENABLED       (1U << 0)
 #define ERGOKEEB_AMFLAG_SCROLL_TRIG   (1U << 1)
+#define ERGOKEEB_AMFLAG_TOGGLE_COMBO  (1U << 2)
+
+// Packed matrix position helper (4-bit row [0..15] | 4-bit col [0..15])
+#define ERGOKEEB_PACK_KEYPOS(row, col) ((uint8_t)((((uint8_t)(row) & 0x0FU) << 4) | ((uint8_t)(col) & 0x0FU)))
+#define ERGOKEEB_KEYPOS_ROW(packed)    ((uint8_t)(((uint8_t)(packed) >> 4) & 0x0FU))
+#define ERGOKEEB_KEYPOS_COL(packed)    ((uint8_t)((uint8_t)(packed) & 0x0FU))
+
+typedef enum {
+    ERGOKEEB_AM_COMBO_PASSTHROUGH = 0,
+    ERGOKEEB_AM_COMBO_TOGGLED     = 1,
+    ERGOKEEB_AM_COMBO_SWALLOW     = 2,
+} ergokeeb_am_combo_result_t;
+
+typedef struct {
+    bool key1_down;
+    bool key2_down;
+    bool fired;
+    bool suppress_key1_up;
+    bool suppress_key2_up;
+} ergokeeb_am_combo_state_t;
+
+static inline ergokeeb_am_combo_result_t ergokeeb_am_combo_process(
+    ergokeeb_am_combo_state_t *st,
+    bool                       enabled,
+    uint8_t                    key1_packed,
+    uint8_t                    key2_packed,
+    uint8_t                    row,
+    uint8_t                    col,
+    bool                       pressed
+) {
+    if (!enabled || key1_packed == key2_packed) {
+        st->key1_down        = false;
+        st->key2_down        = false;
+        st->fired            = false;
+        st->suppress_key1_up = false;
+        st->suppress_key2_up = false;
+        return ERGOKEEB_AM_COMBO_PASSTHROUGH;
+    }
+
+    uint8_t pos   = ERGOKEEB_PACK_KEYPOS(row, col);
+    bool    is_k1 = (pos == key1_packed);
+    bool    is_k2 = (pos == key2_packed);
+    if (!is_k1 && !is_k2) {
+        return ERGOKEEB_AM_COMBO_PASSTHROUGH;
+    }
+
+    if (pressed) {
+        if (is_k1) {
+            st->key1_down = true;
+            if (st->key2_down && !st->fired) {
+                st->fired            = true;
+                st->suppress_key1_up = true;
+                return ERGOKEEB_AM_COMBO_TOGGLED;
+            }
+        } else {
+            st->key2_down = true;
+            if (st->key1_down && !st->fired) {
+                st->fired            = true;
+                st->suppress_key2_up = true;
+                return ERGOKEEB_AM_COMBO_TOGGLED;
+            }
+        }
+        return ERGOKEEB_AM_COMBO_PASSTHROUGH;
+    }
+
+    // Key released: re-arm combo and swallow release of the triggering key
+    bool swallow = false;
+    if (is_k1) {
+        st->key1_down = false;
+        if (st->suppress_key1_up) {
+            st->suppress_key1_up = false;
+            swallow              = true;
+        }
+    } else {
+        st->key2_down = false;
+        if (st->suppress_key2_up) {
+            st->suppress_key2_up = false;
+            swallow              = true;
+        }
+    }
+    if (!st->key1_down || !st->key2_down) {
+        st->fired = false;
+    }
+    return swallow ? ERGOKEEB_AM_COMBO_SWALLOW : ERGOKEEB_AM_COMBO_PASSTHROUGH;
+}
 
 enum ergokeeb_hid_subcmd {
     EK_HID_GET_INFO        = 0x01,
@@ -76,7 +162,8 @@ typedef struct __attribute__((packed)) {
     uint8_t  auto_mouse_threshold;
     uint8_t  left_layer_modes[ERGOKEEB_MAX_LAYERS];
     uint8_t  right_layer_modes[ERGOKEEB_MAX_LAYERS];
-    uint8_t  reserved[2];
+    uint8_t  am_toggle_key1;
+    uint8_t  am_toggle_key2;
 } ergokeeb_eeprom_config_t;
 
 _Static_assert(sizeof(ergokeeb_eeprom_config_t) <= 64, "ergokeeb_eeprom_config_t exceeds 64-byte EECONFIG_USER_DATA_SIZE");
@@ -90,6 +177,9 @@ typedef struct {
     uint16_t                        *am_timeout_ms;
     uint8_t                         *am_threshold;
     bool                            *scroll_triggers_am;
+    bool                            *am_toggle_combo_enabled;
+    uint8_t                         *am_toggle_key1;
+    uint8_t                         *am_toggle_key2;
     uint8_t                          layer_count;
     uint8_t                          capabilities;
     const char                      *model_name;
@@ -152,7 +242,7 @@ static inline void ergokeeb_sanitize_eeprom_config(ergokeeb_eeprom_config_t *cfg
     cfg->right_divisor_v              = ergokeeb_clamp_u8(cfg->right_divisor_v, 1, 128);
     cfg->right_divisor_h              = ergokeeb_clamp_u8(cfg->right_divisor_h, 1, 128);
     cfg->right_flags                  &= 0x0F;
-    cfg->auto_mouse_flags             &= 0x03;
+    cfg->auto_mouse_flags             &= 0x07;
     cfg->auto_mouse_layer             = ergokeeb_clamp_u8(cfg->auto_mouse_layer, 0, ERGOKEEB_MAX_LAYERS - 1);
     cfg->auto_mouse_timeout_ms        = ergokeeb_clamp_u16(cfg->auto_mouse_timeout_ms, 100, 5000);
     cfg->auto_mouse_threshold         = ergokeeb_clamp_u8(cfg->auto_mouse_threshold, 1, 100);
@@ -160,8 +250,6 @@ static inline void ergokeeb_sanitize_eeprom_config(ergokeeb_eeprom_config_t *cfg
         cfg->left_layer_modes[i]  = ergokeeb_sanitize_layer_mode(cfg->left_layer_modes[i]);
         cfg->right_layer_modes[i] = ergokeeb_sanitize_layer_mode(cfg->right_layer_modes[i]);
     }
-    cfg->reserved[0] = 0;
-    cfg->reserved[1] = 0;
 }
 
 static inline void ergokeeb_pack_runtime_to_eeprom(const ergokeeb_webhid_ctx_t *ctx, ergokeeb_eeprom_config_t *out) {
@@ -189,12 +277,15 @@ static inline void ergokeeb_pack_runtime_to_eeprom(const ergokeeb_webhid_ctx_t *
                                  (ctx->right_cfg->horizontal_enable ? ERGOKEEB_SFLAG_HORIZ_ENABLE : 0) |
                                  (ctx->right_cfg->axis_lock ? ERGOKEEB_SFLAG_AXIS_LOCK : 0));
     out->auto_mouse_flags             = (uint8_t)(((*ctx->am_enabled) ? ERGOKEEB_AMFLAG_ENABLED : 0) |
-                                      ((*ctx->scroll_triggers_am) ? ERGOKEEB_AMFLAG_SCROLL_TRIG : 0));
+                                      ((*ctx->scroll_triggers_am) ? ERGOKEEB_AMFLAG_SCROLL_TRIG : 0) |
+                                      ((ctx->am_toggle_combo_enabled && *ctx->am_toggle_combo_enabled) ? ERGOKEEB_AMFLAG_TOGGLE_COMBO : 0));
     out->auto_mouse_layer             = *ctx->am_layer;
     out->auto_mouse_timeout_ms        = *ctx->am_timeout_ms;
     out->auto_mouse_threshold         = *ctx->am_threshold;
     memcpy(out->left_layer_modes, ctx->left_cfg->layer_modes, ERGOKEEB_MAX_LAYERS);
     memcpy(out->right_layer_modes, ctx->right_cfg->layer_modes, ERGOKEEB_MAX_LAYERS);
+    out->am_toggle_key1               = ctx->am_toggle_key1 ? *ctx->am_toggle_key1 : ERGOKEEB_PACK_KEYPOS(4, 6);
+    out->am_toggle_key2               = ctx->am_toggle_key2 ? *ctx->am_toggle_key2 : ERGOKEEB_PACK_KEYPOS(4, 4);
 }
 
 static inline void ergokeeb_apply_eeprom_to_runtime(const ergokeeb_eeprom_config_t *in, const ergokeeb_webhid_ctx_t *ctx) {
@@ -230,6 +321,14 @@ static inline void ergokeeb_apply_eeprom_to_runtime(const ergokeeb_eeprom_config
 
     *ctx->am_enabled                          = (cfg.auto_mouse_flags & ERGOKEEB_AMFLAG_ENABLED) != 0;
     *ctx->scroll_triggers_am                  = (cfg.auto_mouse_flags & ERGOKEEB_AMFLAG_SCROLL_TRIG) != 0;
+    if (ctx->am_toggle_combo_enabled) {
+        *ctx->am_toggle_combo_enabled = (cfg.auto_mouse_flags & ERGOKEEB_AMFLAG_TOGGLE_COMBO) != 0;
+    }
+    if (ctx->am_toggle_key1 && ctx->am_toggle_key2 &&
+        ((cfg.auto_mouse_flags & ERGOKEEB_AMFLAG_TOGGLE_COMBO) != 0 || cfg.am_toggle_key1 != 0 || cfg.am_toggle_key2 != 0)) {
+        *ctx->am_toggle_key1 = cfg.am_toggle_key1;
+        *ctx->am_toggle_key2 = cfg.am_toggle_key2;
+    }
     *ctx->am_layer                            = cfg.auto_mouse_layer;
     *ctx->am_timeout_ms                       = cfg.auto_mouse_timeout_ms;
     *ctx->am_threshold                        = cfg.auto_mouse_threshold;
@@ -298,6 +397,8 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
             data[22] = cfg.auto_mouse_layer;
             ergokeeb_write_u16_le(&data[23], cfg.auto_mouse_timeout_ms);
             data[25] = cfg.auto_mouse_threshold;
+            data[27] = cfg.am_toggle_key1;
+            data[28] = cfg.am_toggle_key2;
             return true;
         }
 
@@ -321,6 +422,10 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
             cfg.auto_mouse_layer             = data[22];
             cfg.auto_mouse_timeout_ms        = ergokeeb_read_u16_le(&data[23]);
             cfg.auto_mouse_threshold         = data[25];
+            if ((data[21] & ERGOKEEB_AMFLAG_TOGGLE_COMBO) != 0 || data[27] != 0 || data[28] != 0) {
+                cfg.am_toggle_key1 = data[27];
+                cfg.am_toggle_key2 = data[28];
+            }
             bool save_now                    = (data[26] != 0);
 
             ergokeeb_sanitize_eeprom_config(&cfg);

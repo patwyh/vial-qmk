@@ -385,6 +385,14 @@ function renderAll() {
   $('amTimeoutMs').value = am.timeoutMs ?? 650;
   $('amThreshold').value = am.threshold ?? 10;
   $('amScrollTriggers').checked = Boolean(am.scrollTriggersAutoMouse);
+  if ($('amToggleComboEnabled')) $('amToggleComboEnabled').checked = Boolean(am.toggleComboEnabled);
+  if ($('amToggleKey1Row')) $('amToggleKey1Row').value = am.toggleKey1Row ?? 4;
+  if ($('amToggleKey1Col')) $('amToggleKey1Col').value = am.toggleKey1Col ?? 6;
+  if ($('amToggleKey2Row')) $('amToggleKey2Row').value = am.toggleKey2Row ?? 4;
+  if ($('amToggleKey2Col')) $('amToggleKey2Col').value = am.toggleKey2Col ?? 4;
+  if ($('amToggleComboFields')) {
+    $('amToggleComboFields').style.opacity = am.toggleComboEnabled ? '1' : '0.45';
+  }
 
   // Simulator Layer Switcher Pills
   const simPills = $('simLayerPills');
@@ -693,6 +701,11 @@ function bindFormControls() {
   bind('amTimeoutMs', (el) => (Studio.settings.autoMouse.timeoutMs = Number(el.value)));
   bind('amThreshold', (el) => (Studio.settings.autoMouse.threshold = Number(el.value)));
   bind('amScrollTriggers', (el) => (Studio.settings.autoMouse.scrollTriggersAutoMouse = el.checked));
+  bind('amToggleComboEnabled', (el) => (Studio.settings.autoMouse.toggleComboEnabled = el.checked));
+  bind('amToggleKey1Row', (el) => (Studio.settings.autoMouse.toggleKey1Row = Math.max(0, Math.min(15, Number(el.value) || 0))));
+  bind('amToggleKey1Col', (el) => (Studio.settings.autoMouse.toggleKey1Col = Math.max(0, Math.min(15, Number(el.value) || 0))));
+  bind('amToggleKey2Row', (el) => (Studio.settings.autoMouse.toggleKey2Row = Math.max(0, Math.min(15, Number(el.value) || 0))));
+  bind('amToggleKey2Col', (el) => (Studio.settings.autoMouse.toggleKey2Col = Math.max(0, Math.min(15, Number(el.value) || 0))));
 
   bind('mdKeyboardName', (el) => (Studio.settings.metadata.keyboardName = el.value));
   bind('mdManufacturer', (el) => (Studio.settings.metadata.manufacturer = el.value));

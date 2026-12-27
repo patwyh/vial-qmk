@@ -386,6 +386,28 @@
               <span>Allow Scroll Movement to Trigger Auto-Mouse Layer</span>
               <input type="checkbox" id="amScrollTriggers" />
             </label>
+            <div class="divider"></div>
+            <label class="toggle-row">
+              <span>Toggle Auto-Mouse Layer by Pressing 2 Keys</span>
+              <input type="checkbox" id="amToggleComboEnabled" />
+            </label>
+            <div id="amToggleComboFields" class="form-row-2" style="margin-top:8px;">
+              <div class="form-group">
+                <label>Key 1 (Row, Col)</label>
+                <div style="display:flex; gap:6px;">
+                  <input type="number" id="amToggleKey1Row" min="0" max="15" placeholder="Row" title="Key 1 Matrix Row" />
+                  <input type="number" id="amToggleKey1Col" min="0" max="15" placeholder="Col" title="Key 1 Matrix Col" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Key 2 (Row, Col)</label>
+                <div style="display:flex; gap:6px;">
+                  <input type="number" id="amToggleKey2Row" min="0" max="15" placeholder="Row" title="Key 2 Matrix Row" />
+                  <input type="number" id="amToggleKey2Col" min="0" max="15" placeholder="Col" title="Key 2 Matrix Col" />
+                </div>
+              </div>
+            </div>
+            <p class="card-desc" style="margin-top:6px; font-size:11.5px;">Example: <code>(4, 6)</code> + <code>(4, 4)</code> on right side. Hover any key in the <strong>Keymap</strong> tab to see its <code>(Row, Col)</code> coordinate.</p>
           </div>
         </div>
       </section>

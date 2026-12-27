@@ -76,6 +76,10 @@ static bool key_0_0_pressed = false;
 static bool key_0_1_pressed = false;
 
 bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
+    if (!ergokeeb_tb_runtime_process_record(keycode, record)) {
+        return false;
+    }
+
     // Read the matrix row and column directly
     uint8_t row = record->event.key.row;
     uint8_t col = record->event.key.col;

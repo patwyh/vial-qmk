@@ -26,6 +26,7 @@
 
   const AMFLAG_ENABLED = 1 << 0;
   const AMFLAG_SCROLL_TRIG = 1 << 1;
+  const AMFLAG_TOGGLE_COMBO = 1 << 2;
 
   // Universal VIA / Vial Raw HID interface filter:
   // matches all ErgoKeeb VIDs (0x4653, 0x4622, etc.) AND any other Vial/QMK keyboard.
@@ -214,7 +215,8 @@
         leftEffectiveMode: NUM_TO_MODE[res[7]] || 'scroll',
         rightEffectiveMode: NUM_TO_MODE[res[8]] || 'cursor',
         snipeActive: res[9] !== 0,
-        autoMouseEnabled: res[10] !== 0,
+        autoMouseEnabled: (res[10] !== 0),
+        hasAmToggleCombo: (caps & 0x40) !== 0,
         leftCpi: readU16LE(res, 11),
         rightCpi: readU16LE(res, 13),
         modelName: modelName || 'EKCorne TB',
@@ -252,6 +254,11 @@
         rightScrollAxisLock: (rf & SFLAG_AXIS_LOCK) !== 0,
         autoMouseEnabled: (amf & AMFLAG_ENABLED) !== 0,
         scrollTriggersAutoMouse: (amf & AMFLAG_SCROLL_TRIG) !== 0,
+        amToggleComboEnabled: (amf & AMFLAG_TOGGLE_COMBO) !== 0,
+        amToggleKey1Row: (r[27] === 0 && r[28] === 0 && (amf & AMFLAG_TOGGLE_COMBO) === 0) ? 4 : (r[27] >> 4) & 0x0F,
+        amToggleKey1Col: (r[27] === 0 && r[28] === 0 && (amf & AMFLAG_TOGGLE_COMBO) === 0) ? 6 : r[27] & 0x0F,
+        amToggleKey2Row: (r[27] === 0 && r[28] === 0 && (amf & AMFLAG_TOGGLE_COMBO) === 0) ? 4 : (r[28] >> 4) & 0x0F,
+        amToggleKey2Col: (r[27] === 0 && r[28] === 0 && (amf & AMFLAG_TOGGLE_COMBO) === 0) ? 4 : r[28] & 0x0F,
         autoMouseLayer: r[22],
         autoMouseTimeoutMs: readU16LE(r, 23),
         autoMouseThreshold: r[25] || 10,
@@ -284,11 +291,16 @@
           (cfg.rightScrollAxisLock ? SFLAG_AXIS_LOCK : 0);
         p[21] =
           (cfg.autoMouseEnabled ? AMFLAG_ENABLED : 0) |
-          (cfg.scrollTriggersAutoMouse ? AMFLAG_SCROLL_TRIG : 0);
+          (cfg.scrollTriggersAutoMouse ? AMFLAG_SCROLL_TRIG : 0) |
+          (cfg.amToggleComboEnabled ? AMFLAG_TOGGLE_COMBO : 0);
         p[22] = Math.max(0, Math.min(15, Math.round(cfg.autoMouseLayer || 0)));
         writeU16LE(p, 23, cfg.autoMouseTimeoutMs || 650);
         p[25] = Math.max(1, Math.min(100, Math.round(cfg.autoMouseThreshold || 10)));
         p[26] = saveToEeprom ? 1 : 0;
+        p[27] = (((Math.max(0, Math.min(15, Math.round(cfg.amToggleKey1Row ?? 4))) & 0x0F) << 4) |
+                 (Math.max(0, Math.min(15, Math.round(cfg.amToggleKey1Col ?? 6))) & 0x0F));
+        p[28] = (((Math.max(0, Math.min(15, Math.round(cfg.amToggleKey2Row ?? 4))) & 0x0F) << 4) |
+                 (Math.max(0, Math.min(15, Math.round(cfg.amToggleKey2Col ?? 4))) & 0x0F));
       });
       if (res[2] !== 0) throw new Error(`SET_CORE_CONFIG failed (status ${res[2]})`);
       return true;

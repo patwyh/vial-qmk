@@ -123,6 +123,21 @@
 #ifndef AUTO_MOUSE_THRESHOLD
 #    define AUTO_MOUSE_THRESHOLD 10
 #endif
+#ifndef ERGOKEEB_AM_TOGGLE_COMBO_ENABLE
+#    define ERGOKEEB_AM_TOGGLE_COMBO_ENABLE 0
+#endif
+#ifndef ERGOKEEB_AM_TOGGLE_KEY1_ROW
+#    define ERGOKEEB_AM_TOGGLE_KEY1_ROW 4
+#endif
+#ifndef ERGOKEEB_AM_TOGGLE_KEY1_COL
+#    define ERGOKEEB_AM_TOGGLE_KEY1_COL 6
+#endif
+#ifndef ERGOKEEB_AM_TOGGLE_KEY2_ROW
+#    define ERGOKEEB_AM_TOGGLE_KEY2_ROW 4
+#endif
+#ifndef ERGOKEEB_AM_TOGGLE_KEY2_COL
+#    define ERGOKEEB_AM_TOGGLE_KEY2_COL 4
+#endif
 
 #ifdef DYNAMIC_KEYMAP_LAYER_COUNT
 #    define ERGOKEEB_RT_LAYER_COUNT DYNAMIC_KEYMAP_LAYER_COUNT
@@ -192,11 +207,15 @@ static ergokeeb_dual_trackball_state_t g_scroll_state = {
     .cpi_step     = ERGOKEEB_CPI_STEP,
 };
 
-static bool     g_am_enabled         = true;
-static uint8_t  g_am_layer           = AUTO_MOUSE_DEFAULT_LAYER;
-static uint16_t g_am_timeout_ms      = AUTO_MOUSE_TIME;
-static uint8_t  g_am_threshold       = AUTO_MOUSE_THRESHOLD;
-static bool     g_scroll_triggers_am = (ERGOKEEB_SCROLL_TRIGGERS_AUTO_MOUSE != 0);
+static bool                      g_am_enabled              = true;
+static uint8_t                   g_am_layer                = AUTO_MOUSE_DEFAULT_LAYER;
+static uint16_t                  g_am_timeout_ms           = AUTO_MOUSE_TIME;
+static uint8_t                   g_am_threshold            = AUTO_MOUSE_THRESHOLD;
+static bool                      g_scroll_triggers_am      = (ERGOKEEB_SCROLL_TRIGGERS_AUTO_MOUSE != 0);
+static bool                      g_am_toggle_combo_enabled = (ERGOKEEB_AM_TOGGLE_COMBO_ENABLE != 0);
+static uint8_t                   g_am_toggle_key1          = ERGOKEEB_PACK_KEYPOS(ERGOKEEB_AM_TOGGLE_KEY1_ROW, ERGOKEEB_AM_TOGGLE_KEY1_COL);
+static uint8_t                   g_am_toggle_key2          = ERGOKEEB_PACK_KEYPOS(ERGOKEEB_AM_TOGGLE_KEY2_ROW, ERGOKEEB_AM_TOGGLE_KEY2_COL);
+static ergokeeb_am_combo_state_t g_am_combo_state          = {0};
 
 static void ergokeeb_populate_factory_defaults(ergokeeb_eeprom_config_t *cfg) {
     static const uint8_t default_left_layers[ERGOKEEB_MAX_LAYERS]  = ERGOKEEB_LEFT_LAYER_MODES;
@@ -229,10 +248,13 @@ static void ergokeeb_populate_factory_defaults(ergokeeb_eeprom_config_t *cfg) {
 #ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
         ERGOKEEB_AMFLAG_ENABLED |
 #endif
-        ((ERGOKEEB_SCROLL_TRIGGERS_AUTO_MOUSE != 0) ? ERGOKEEB_AMFLAG_SCROLL_TRIG : 0));
+        ((ERGOKEEB_SCROLL_TRIGGERS_AUTO_MOUSE != 0) ? ERGOKEEB_AMFLAG_SCROLL_TRIG : 0) |
+        ((ERGOKEEB_AM_TOGGLE_COMBO_ENABLE != 0) ? ERGOKEEB_AMFLAG_TOGGLE_COMBO : 0));
     cfg->auto_mouse_layer      = AUTO_MOUSE_DEFAULT_LAYER;
     cfg->auto_mouse_timeout_ms = AUTO_MOUSE_TIME;
     cfg->auto_mouse_threshold  = AUTO_MOUSE_THRESHOLD;
+    cfg->am_toggle_key1        = ERGOKEEB_PACK_KEYPOS(ERGOKEEB_AM_TOGGLE_KEY1_ROW, ERGOKEEB_AM_TOGGLE_KEY1_COL);
+    cfg->am_toggle_key2        = ERGOKEEB_PACK_KEYPOS(ERGOKEEB_AM_TOGGLE_KEY2_ROW, ERGOKEEB_AM_TOGGLE_KEY2_COL);
     memcpy(cfg->left_layer_modes, default_left_layers, ERGOKEEB_MAX_LAYERS);
     memcpy(cfg->right_layer_modes, default_right_layers, ERGOKEEB_MAX_LAYERS);
 }
@@ -293,10 +315,13 @@ static const ergokeeb_webhid_ctx_t g_webhid_ctx = {
     .am_enabled         = &g_am_enabled,
     .am_layer           = &g_am_layer,
     .am_timeout_ms      = &g_am_timeout_ms,
-    .am_threshold       = &g_am_threshold,
-    .scroll_triggers_am = &g_scroll_triggers_am,
-    .layer_count        = ERGOKEEB_RT_LAYER_COUNT,
-    .capabilities       = (uint8_t)(ERGOKEEB_RT_SIDE_CAPS | ERGOKEEB_CAP_PER_LAYER_4MODE | ERGOKEEB_RT_AM_CAP | ERGOKEEB_RT_EE_CAP),
+    .am_threshold            = &g_am_threshold,
+    .scroll_triggers_am      = &g_scroll_triggers_am,
+    .am_toggle_combo_enabled = &g_am_toggle_combo_enabled,
+    .am_toggle_key1          = &g_am_toggle_key1,
+    .am_toggle_key2          = &g_am_toggle_key2,
+    .layer_count             = ERGOKEEB_RT_LAYER_COUNT,
+    .capabilities            = (uint8_t)(ERGOKEEB_RT_SIDE_CAPS | ERGOKEEB_CAP_PER_LAYER_4MODE | ERGOKEEB_RT_AM_CAP | ERGOKEEB_RT_EE_CAP | ERGOKEEB_CAP_AM_TOGGLE_COMBO),
     .model_name         = ERGOKEEB_MODEL_NAME,
     .get_active_layer   = ergokeeb_get_active_layer_cb,
     .apply_hardware     = ergokeeb_apply_hardware_cb,
@@ -367,6 +392,36 @@ report_mouse_t ergokeeb_tb_runtime_task_combined(report_mouse_t left_report, rep
     return pointing_device_combine_reports(left_report, right_report);
 }
 #endif
+
+bool ergokeeb_tb_runtime_process_record(uint16_t keycode, keyrecord_t *record) {
+    (void)keycode;
+    if (!IS_KEYEVENT(record->event)) {
+        return true;
+    }
+    ergokeeb_am_combo_result_t res = ergokeeb_am_combo_process(
+        &g_am_combo_state,
+        g_am_toggle_combo_enabled,
+        g_am_toggle_key1,
+        g_am_toggle_key2,
+        record->event.key.row,
+        record->event.key.col,
+        record->event.pressed
+    );
+    if (res == ERGOKEEB_AM_COMBO_TOGGLED) {
+        g_am_enabled = !g_am_enabled;
+#ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
+        if (!g_am_enabled) {
+            auto_mouse_layer_off();
+        }
+        set_auto_mouse_enable(g_am_enabled);
+#endif
+        return false;
+    }
+    if (res == ERGOKEEB_AM_COMBO_SWALLOW) {
+        return false;
+    }
+    return true;
+}
 
 bool ergokeeb_tb_runtime_hid(uint8_t *data, uint8_t length) {
     return ergokeeb_webhid_handle_packet(data, length, &g_webhid_ctx);
@@ -442,6 +497,13 @@ void keyboard_post_init_kb(void) {
     // Apply EEPROM/default trackball & auto-mouse settings AFTER keymap init
     // so live config.ergokeeb.com edits always win over legacy hardcoded timeouts.
     ergokeeb_tb_runtime_post_init();
+}
+
+bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
+    if (!ergokeeb_tb_runtime_process_record(keycode, record)) {
+        return false;
+    }
+    return process_record_user(keycode, record);
 }
 
 #    if defined(SPLIT_POINTING_ENABLE) && defined(POINTING_DEVICE_COMBINED)

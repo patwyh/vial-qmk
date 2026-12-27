@@ -530,6 +530,103 @@ static void test_auto_mouse_layer_does_not_shadow_layer1_scroll(void) {
     assert(ergokeeb_resolve_active_layer(0UL, 1UL, 4, false) == 0);
 }
 
+static void test_am_two_key_toggle_state_machine(void) {
+    ergokeeb_am_combo_state_t st = {0};
+    uint8_t k1 = ERGOKEEB_PACK_KEYPOS(4, 6);
+    uint8_t k2 = ERGOKEEB_PACK_KEYPOS(4, 4);
+
+    assert(ERGOKEEB_KEYPOS_ROW(k1) == 4 && ERGOKEEB_KEYPOS_COL(k1) == 6);
+    assert(ERGOKEEB_KEYPOS_ROW(k2) == 4 && ERGOKEEB_KEYPOS_COL(k2) == 4);
+
+    // Disabled -> always passthrough
+    assert(ergokeeb_am_combo_process(&st, false, k1, k2, 4, 6, true) == ERGOKEEB_AM_COMBO_PASSTHROUGH);
+    assert(ergokeeb_am_combo_process(&st, false, k1, k2, 4, 4, true) == ERGOKEEB_AM_COMBO_PASSTHROUGH);
+
+    // Identical keys guard -> always passthrough
+    assert(ergokeeb_am_combo_process(&st, true, k1, k1, 4, 6, true) == ERGOKEEB_AM_COMBO_PASSTHROUGH);
+
+    // Order 1: press (4,6) then (4,4) -> triggers toggle, suppresses (4,4) release, re-arms on release
+    assert(ergokeeb_am_combo_process(&st, true, k1, k2, 4, 6, true) == ERGOKEEB_AM_COMBO_PASSTHROUGH);
+    assert(ergokeeb_am_combo_process(&st, true, k1, k2, 4, 4, true) == ERGOKEEB_AM_COMBO_TOGGLED);
+    // Repeated press while held -> does NOT double toggle
+    assert(ergokeeb_am_combo_process(&st, true, k1, k2, 4, 4, true) == ERGOKEEB_AM_COMBO_PASSTHROUGH);
+    // Releasing (4,4) is swallowed
+    assert(ergokeeb_am_combo_process(&st, true, k1, k2, 4, 4, false) == ERGOKEEB_AM_COMBO_SWALLOW);
+    // Releasing (4,6) passes through normally
+    assert(ergokeeb_am_combo_process(&st, true, k1, k2, 4, 6, false) == ERGOKEEB_AM_COMBO_PASSTHROUGH);
+
+    // Order 2: press (4,4) then (4,6) -> re-armed, triggers again, suppresses (4,6) release
+    assert(ergokeeb_am_combo_process(&st, true, k1, k2, 4, 4, true) == ERGOKEEB_AM_COMBO_PASSTHROUGH);
+    assert(ergokeeb_am_combo_process(&st, true, k1, k2, 4, 6, true) == ERGOKEEB_AM_COMBO_TOGGLED);
+    assert(ergokeeb_am_combo_process(&st, true, k1, k2, 4, 6, false) == ERGOKEEB_AM_COMBO_SWALLOW);
+    assert(ergokeeb_am_combo_process(&st, true, k1, k2, 4, 4, false) == ERGOKEEB_AM_COMBO_PASSTHROUGH);
+
+    // Unrelated key -> always passthrough
+    assert(ergokeeb_am_combo_process(&st, true, k1, k2, 1, 2, true) == ERGOKEEB_AM_COMBO_PASSTHROUGH);
+}
+
+static void test_webhid_am_two_key_toggle_roundtrip(void) {
+    ergokeeb_side_scroll_config_t   lcfg = default_cfg();
+    ergokeeb_side_scroll_config_t   rcfg = default_cfg();
+    ergokeeb_dual_trackball_state_t st   = default_state();
+    bool     am_en = true, sc_am = false, am_tc_en = false;
+    uint8_t  am_layer = 4, am_thresh = 10;
+    uint8_t  am_k1 = ERGOKEEB_PACK_KEYPOS(4, 6), am_k2 = ERGOKEEB_PACK_KEYPOS(4, 4);
+    uint16_t am_time = 650;
+
+    ergokeeb_webhid_ctx_t ctx = {
+        .left_cfg = &lcfg, .right_cfg = &rcfg, .tb_state = &st,
+        .am_enabled = &am_en, .am_layer = &am_layer, .am_timeout_ms = &am_time,
+        .am_threshold = &am_thresh, .scroll_triggers_am = &sc_am,
+        .am_toggle_combo_enabled = &am_tc_en, .am_toggle_key1 = &am_k1, .am_toggle_key2 = &am_k2,
+        .layer_count = 6, .capabilities = ERGOKEEB_CAP_AM_TOGGLE_COMBO, .model_name = "EKCorne TB",
+        .get_active_layer = mock_get_layer, .apply_hardware = mock_apply_hw,
+        .save_eeprom = mock_save_ee, .load_defaults = mock_load_defaults,
+    };
+
+    uint8_t set_pkt[32] = {0};
+    set_pkt[0] = ERGOKEEB_HID_CMD_ID;
+    set_pkt[1] = EK_HID_SET_CORE_CONFIG;
+    set_pkt[7] = 800 & 0xFF; set_pkt[8] = 800 >> 8;
+    set_pkt[9] = 1000 & 0xFF; set_pkt[10] = 1000 >> 8;
+    set_pkt[11] = 400 & 0xFF; set_pkt[12] = 400 >> 8;
+    set_pkt[13] = 200 & 0xFF; set_pkt[14] = 200 >> 8;
+    set_pkt[15] = 24; set_pkt[16] = 24; set_pkt[18] = 24; set_pkt[19] = 24;
+    set_pkt[21] = ERGOKEEB_AMFLAG_ENABLED | ERGOKEEB_AMFLAG_TOGGLE_COMBO;
+    set_pkt[22] = 4;
+    ergokeeb_write_u16_le(&set_pkt[23], 650);
+    set_pkt[25] = 10;
+    set_pkt[26] = 1; // save EEPROM
+    set_pkt[27] = ERGOKEEB_PACK_KEYPOS(4, 6);
+    set_pkt[28] = ERGOKEEB_PACK_KEYPOS(4, 4);
+
+    assert(ergokeeb_webhid_handle_packet(set_pkt, 32, &ctx) == true);
+    assert(set_pkt[2] == EK_HID_OK);
+    assert(am_tc_en == true);
+    assert(am_k1 == ERGOKEEB_PACK_KEYPOS(4, 6));
+    assert(am_k2 == ERGOKEEB_PACK_KEYPOS(4, 4));
+    assert(sizeof(ergokeeb_eeprom_config_t) <= 64);
+
+    uint8_t get_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_GET_CORE_CONFIG};
+    assert(ergokeeb_webhid_handle_packet(get_pkt, 32, &ctx) == true);
+    assert((get_pkt[21] & ERGOKEEB_AMFLAG_TOGGLE_COMBO) != 0);
+    assert(get_pkt[27] == ERGOKEEB_PACK_KEYPOS(4, 6));
+    assert(get_pkt[28] == ERGOKEEB_PACK_KEYPOS(4, 4));
+
+    // Legacy client packet with trailing zero bytes must NOT clobber saved key1/key2
+    uint8_t legacy_pkt[32] = {0};
+    legacy_pkt[0] = ERGOKEEB_HID_CMD_ID;
+    legacy_pkt[1] = EK_HID_SET_CORE_CONFIG;
+    legacy_pkt[21] = ERGOKEEB_AMFLAG_ENABLED;
+    legacy_pkt[22] = 4;
+    ergokeeb_write_u16_le(&legacy_pkt[23], 650);
+    legacy_pkt[25] = 10;
+    assert(ergokeeb_webhid_handle_packet(legacy_pkt, 32, &ctx) == true);
+    assert(am_tc_en == false);
+    assert(am_k1 == ERGOKEEB_PACK_KEYPOS(4, 6));
+    assert(am_k2 == ERGOKEEB_PACK_KEYPOS(4, 4));
+}
+
 int main(void) {
     printf("Running ErgoKeeb rev4_1_trackball_dual 4-mode & WebHID unit tests...\n");
     RUN_TEST(test_left_scroll_zeros_cursor_and_preserves_right);
@@ -550,6 +647,8 @@ int main(void) {
     RUN_TEST(test_webhid_set_and_get_layer_modes_both_sides);
     RUN_TEST(test_webhid_reset_and_coexistence_with_vial);
     RUN_TEST(test_auto_mouse_layer_does_not_shadow_layer1_scroll);
+    RUN_TEST(test_am_two_key_toggle_state_machine);
+    RUN_TEST(test_webhid_am_two_key_toggle_roundtrip);
     printf("All %d tests passed!\n", tests_passed);
     return 0;
 }

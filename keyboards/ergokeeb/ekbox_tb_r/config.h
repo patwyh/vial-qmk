@@ -103,6 +103,14 @@
 #define POINTING_DEVICE_INVERT_Y
 /* End ErgoKeeb Studio Trackball Orientation */
 
+/* ErgoKeeb Studio Auto-Mouse Toggle */
+#define ERGOKEEB_AM_TOGGLE_COMBO_ENABLE 1
+#define ERGOKEEB_AM_TOGGLE_KEY1_ROW 4
+#define ERGOKEEB_AM_TOGGLE_KEY1_COL 6
+#define ERGOKEEB_AM_TOGGLE_KEY2_ROW 4
+#define ERGOKEEB_AM_TOGGLE_KEY2_COL 4
+/* End ErgoKeeb Studio Auto-Mouse Toggle */
+
 #define EECONFIG_USER_DATA_SIZE 64
 #define ERGOKEEB_TB_CUSTOM_KB_HOOKS
 #define ERGOKEEB_MODEL_NAME "EKBOX TB-R"

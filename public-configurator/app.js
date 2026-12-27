@@ -39,6 +39,11 @@
     autoMouseTimeoutMs: 650,
     autoMouseThreshold: 10,
     scrollTriggersAutoMouse: false,
+    amToggleComboEnabled: false,
+    amToggleKey1Row: 4,
+    amToggleKey1Col: 6,
+    amToggleKey2Row: 4,
+    amToggleKey2Col: 4,
   };
 
   const PRESETS = {
@@ -306,6 +311,14 @@
     $('amTimeout').value = c.autoMouseTimeoutMs;
     $('amThreshold').value = c.autoMouseThreshold;
     $('amScrollTriggers').checked = Boolean(c.scrollTriggersAutoMouse);
+    if ($('amToggleComboEnabled')) $('amToggleComboEnabled').checked = Boolean(c.amToggleComboEnabled);
+    if ($('amToggleKey1Row')) $('amToggleKey1Row').value = c.amToggleKey1Row ?? 4;
+    if ($('amToggleKey1Col')) $('amToggleKey1Col').value = c.amToggleKey1Col ?? 6;
+    if ($('amToggleKey2Row')) $('amToggleKey2Row').value = c.amToggleKey2Row ?? 4;
+    if ($('amToggleKey2Col')) $('amToggleKey2Col').value = c.amToggleKey2Col ?? 4;
+    if ($('amToggleComboFields')) {
+      $('amToggleComboFields').style.opacity = c.amToggleComboEnabled ? '1' : '0.45';
+    }
 
     updateConnectionUi();
   }
@@ -438,6 +451,11 @@
     bind('amTimeout', (el) => (state.config.autoMouseTimeoutMs = Number(el.value)));
     bind('amThreshold', (el) => (state.config.autoMouseThreshold = Number(el.value)));
     bind('amScrollTriggers', (el) => (state.config.scrollTriggersAutoMouse = el.checked));
+    bind('amToggleComboEnabled', (el) => (state.config.amToggleComboEnabled = el.checked));
+    bind('amToggleKey1Row', (el) => (state.config.amToggleKey1Row = Math.max(0, Math.min(15, Number(el.value) || 0))));
+    bind('amToggleKey1Col', (el) => (state.config.amToggleKey1Col = Math.max(0, Math.min(15, Number(el.value) || 0))));
+    bind('amToggleKey2Row', (el) => (state.config.amToggleKey2Row = Math.max(0, Math.min(15, Number(el.value) || 0))));
+    bind('amToggleKey2Col', (el) => (state.config.amToggleKey2Col = Math.max(0, Math.min(15, Number(el.value) || 0))));
 
     // Presets
     document.querySelectorAll('.preset-btn').forEach((btn) => {

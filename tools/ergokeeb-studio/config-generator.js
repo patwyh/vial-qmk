@@ -169,6 +169,11 @@ function generateConfigHeader(settings, pointingMode = 'combined') {
     lines.push(`#define AUTO_MOUSE_TIME ${clampInt(am.timeoutMs, 100, 5000, 650)}`);
     lines.push(`#define AUTO_MOUSE_THRESHOLD ${clampInt(am.threshold, 1, 100, 10)}`);
     lines.push(`#define ERGOKEEB_SCROLL_TRIGGERS_AUTO_MOUSE ${am.scrollTriggersAutoMouse ? 1 : 0}`);
+    lines.push(`#define ERGOKEEB_AM_TOGGLE_COMBO_ENABLE ${am.toggleComboEnabled ? 1 : 0}`);
+    lines.push(`#define ERGOKEEB_AM_TOGGLE_KEY1_ROW ${clampInt(am.toggleKey1Row, 0, 15, 4)}`);
+    lines.push(`#define ERGOKEEB_AM_TOGGLE_KEY1_COL ${clampInt(am.toggleKey1Col, 0, 15, 6)}`);
+    lines.push(`#define ERGOKEEB_AM_TOGGLE_KEY2_ROW ${clampInt(am.toggleKey2Row, 0, 15, 4)}`);
+    lines.push(`#define ERGOKEEB_AM_TOGGLE_KEY2_COL ${clampInt(am.toggleKey2Col, 0, 15, 4)}`);
 
     if (md.handednessMode === 'master_left') {
         lines.push('', '/* Split Handedness Override */', '#define MASTER_LEFT');
@@ -426,6 +431,69 @@ function syncTrackballOrientationInConfigH(configHPath, settings) {
     }
 }
 
+function syncAutoMouseToggleInConfigH(configHPath, settings) {
+    if (!fs.existsSync(configHPath)) return;
+    const raw = fs.readFileSync(configHPath, 'utf8');
+    if (detectPointingMode(raw) === 'none') return;
+
+    const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+    const startMarker = '/* ErgoKeeb Studio Auto-Mouse Toggle */';
+    const endMarker = '/* End ErgoKeeb Studio Auto-Mouse Toggle */';
+
+    const rawLines = raw.split(/\r?\n/);
+    const strippedLines = [];
+    let inManagedBlock = false;
+    for (const line of rawLines) {
+        if (line.trim() === startMarker) {
+            inManagedBlock = true;
+            if (strippedLines.length && strippedLines[strippedLines.length - 1].trim() === '') {
+                strippedLines.pop();
+            }
+            continue;
+        }
+        if (inManagedBlock) {
+            if (line.trim() === endMarker) inManagedBlock = false;
+            continue;
+        }
+        strippedLines.push(line);
+    }
+
+    const activeRegex = /^(\s*)#define\s+(ERGOKEEB_AM_TOGGLE_(?:COMBO_ENABLE|KEY[12]_(?:ROW|COL)))\b(.*)$/;
+    const cleanedLines = strippedLines.map((line) => {
+        const m = line.match(activeRegex);
+        if (!m) return line;
+        return `${m[1]}//#define ${m[2]}${m[3]}`;
+    });
+
+    const am = settings?.autoMouse || {};
+    const blockLines = [
+        startMarker,
+        `#define ERGOKEEB_AM_TOGGLE_COMBO_ENABLE ${am.toggleComboEnabled ? 1 : 0}`,
+        `#define ERGOKEEB_AM_TOGGLE_KEY1_ROW ${clampInt(am.toggleKey1Row, 0, 15, 4)}`,
+        `#define ERGOKEEB_AM_TOGGLE_KEY1_COL ${clampInt(am.toggleKey1Col, 0, 15, 6)}`,
+        `#define ERGOKEEB_AM_TOGGLE_KEY2_ROW ${clampInt(am.toggleKey2Row, 0, 15, 4)}`,
+        `#define ERGOKEEB_AM_TOGGLE_KEY2_COL ${clampInt(am.toggleKey2Col, 0, 15, 4)}`,
+        endMarker,
+    ];
+
+    const eeIdx = cleanedLines.findIndex((l) => /^\s*#define\s+EECONFIG_USER_DATA_SIZE\b/.test(l));
+    if (eeIdx >= 0) {
+        const needsLeadingBlank = eeIdx > 0 && cleanedLines[eeIdx - 1].trim() !== '';
+        const toInsert = needsLeadingBlank ? ['', ...blockLines, ''] : [...blockLines, ''];
+        cleanedLines.splice(eeIdx, 0, ...toInsert);
+    } else {
+        if (cleanedLines.length && cleanedLines[cleanedLines.length - 1].trim() !== '') {
+            cleanedLines.push('');
+        }
+        cleanedLines.push(...blockLines);
+    }
+
+    const next = cleanedLines.join(eol);
+    if (next !== raw) {
+        fs.writeFileSync(configHPath, next, 'utf8');
+    }
+}
+
 function applySettingsToKeyboard(repoRoot, keyboard, keymap, settings) {
     const paths = resolveKeyboardPaths(repoRoot, keyboard, keymap);
     const targetDir = paths.settingsDir;
@@ -524,6 +592,9 @@ function applySettingsToKeyboard(repoRoot, keyboard, keymap, settings) {
     if (!hasManagedInclude && settings.trackball) {
         syncTrackballOrientationInConfigH(paths.configHPath, settings);
     }
+    if (!hasManagedInclude && settings.autoMouse) {
+        syncAutoMouseToggleInConfigH(paths.configHPath, settings);
+    }
 
     // 4. Sync keymap vial.json (name, VID, PID, lighting) when local to keyboard
     if (fs.existsSync(paths.vialJsonPath) && paths.keymapDir.startsWith(paths.leafDir)) {
@@ -574,5 +645,6 @@ module.exports = {
     detectPointingMode,
     syncHandednessInConfigH,
     syncTrackballOrientationInConfigH,
+    syncAutoMouseToggleInConfigH,
     applySettingsToKeyboard,
 };

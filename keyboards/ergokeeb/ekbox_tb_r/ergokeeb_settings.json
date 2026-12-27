@@ -66,7 +66,8 @@
     "defaultLayer": 4,
     "timeoutMs": 650,
     "threshold": 10,
-    "scrollTriggersAutoMouse": false
+    "scrollTriggersAutoMouse": false,
+    "toggleComboEnabled": true
   },
   "features": {
     "vial": true,

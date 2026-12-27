@@ -463,6 +463,11 @@ function loadOrSynthesizeSettings(repoRoot, keyboard, keymap) {
                 timeoutMs: parseNum('AUTO_MOUSE_TIME', 650),
                 threshold: parseNum('AUTO_MOUSE_THRESHOLD', 10),
                 scrollTriggersAutoMouse: parseNum('ERGOKEEB_SCROLL_TRIGGERS_AUTO_MOUSE', 0) !== 0,
+                toggleComboEnabled: parseNum('ERGOKEEB_AM_TOGGLE_COMBO_ENABLE', 0) !== 0,
+                toggleKey1Row: parseNum('ERGOKEEB_AM_TOGGLE_KEY1_ROW', 4),
+                toggleKey1Col: parseNum('ERGOKEEB_AM_TOGGLE_KEY1_COL', 6),
+                toggleKey2Row: parseNum('ERGOKEEB_AM_TOGGLE_KEY2_ROW', 4),
+                toggleKey2Col: parseNum('ERGOKEEB_AM_TOGGLE_KEY2_COL', 4),
             },
             features: {
                 vial: parseRuleYesNo(rulesText, 'VIAL_ENABLE', true),
