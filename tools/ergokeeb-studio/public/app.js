@@ -86,6 +86,7 @@ window.setDirty = setDirty;
 
 async function api(url, options = {}) {
   const res = await fetch(url, {
+    cache: 'no-store',
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
     ...options,
   });
@@ -419,6 +420,7 @@ function renderAll() {
   $('mdVid').value = md.vid || '0x4653';
   $('mdPid').value = md.pid || '0x0004';
   $('mdDeviceVersion').value = md.deviceVersion || '4.1.0';
+  if ($('mdVialUid')) $('mdVialUid').value = Studio.activeBoardInfo?.vialUid || 'Not set';
   $('mdLayerCount').value = md.layerCount ?? 6;
   $('mdRgbMaxBrightness').value = md.rgbMaxBrightness ?? 50;
   $('valRgbBrightness').textContent = md.rgbMaxBrightness ?? 50;
@@ -988,30 +990,57 @@ function renderArtifacts() {
   }
 }
 
-async function scanDrives() {
+async function scanDrives(manual = false) {
+  if (Studio.scanningDrives && !manual) return;
+  Studio.scanningDrives = true;
+  const btn = $('btnRefreshDrives');
+  if (manual && btn) {
+    btn.disabled = true;
+    btn.textContent = 'Scanning...';
+  }
   try {
-    const res = await api('/api/drives');
+    const res = await api(`/api/drives?t=${Date.now()}`);
     Studio.drives = res.drives || [];
+    Studio.lastDriveScanAt = res.checkedAt || new Date().toISOString();
     $('driveNavBadge').textContent = String(Studio.drives.length);
     if (!Studio.selectedDrive || !Studio.drives.some((d) => d.root === Studio.selectedDrive)) {
       Studio.selectedDrive = Studio.drives[0]?.root || null;
     }
     renderDrives();
-  } catch { /* ignore */ }
+    if (manual) {
+      if (Studio.drives.length > 0) {
+        const listStr = Studio.drives.map((d) => `${d.root} (${d.volumeName || 'RPI-RP2'})`).join(', ');
+        showToast(`Detected ${Studio.drives.length} RP2040 drive: ${listStr}`, 'success');
+      } else {
+        showToast('Scanned drives: no RPI-RP2 bootloader drive detected.', 'info');
+      }
+    }
+  } catch (err) {
+    if (manual) showToast(`Drive scan failed: ${err.message}`, 'error');
+  } finally {
+    Studio.scanningDrives = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Scan Now';
+    }
+  }
 }
 
 function renderDrives() {
   const list = $('drivesList');
   list.innerHTML = '';
+  const tsNote = Studio.lastDriveScanAt
+    ? `<div class="mono-dim" style="margin-top:6px; font-size:11px;">Last scanned: ${new Date(Studio.lastDriveScanAt).toLocaleTimeString()}</div>`
+    : '';
   if (!Studio.drives.length) {
-    list.innerHTML = '<div class="empty-muted">No RP2040 bootloader drive (<code>RPI-RP2</code>) detected right now.<br/>Put a keyboard half into bootloader mode to flash.</div>';
+    list.innerHTML = `<div class="empty-muted">No RP2040 bootloader drive (<code>RPI-RP2</code>) detected right now.<br/>Put a keyboard half into bootloader mode to flash.${tsNote}</div>`;
   } else {
     for (const d of Studio.drives) {
       const card = document.createElement('div');
       card.className = `drive-card ${d.root === Studio.selectedDrive ? 'selected' : ''}`;
       card.innerHTML = `
         <div><div style="font-weight:700;" class="mono">${escapeHtml(d.root)} (${escapeHtml(d.volumeName || 'RPI-RP2')})</div>
-        <div class="mono-dim">${escapeHtml((d.infoUf2 || '').split(/\r?\n/)[0] || 'RP2040 Bootloader')}</div></div>
+        <div class="mono-dim">${escapeHtml((d.infoUf2 || '').split(/\r?\n/)[0] || d.model || 'RP2040 Bootloader')}</div></div>
         <span class="pill pill-emerald">${d.hasInfoUf2 ? 'UF2 READY' : 'UNVERIFIED'}</span>
       `;
       card.addEventListener('click', () => { Studio.selectedDrive = d.root; renderDrives(); });
@@ -1041,7 +1070,41 @@ async function flashSelectedSide(side) {
   }
 }
 
+function applyStudioTheme(theme) {
+  const t = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('ergokeeb_studio_theme', t); } catch {}
+  const btn = $('btnThemeToggle');
+  if (btn) btn.textContent = t === 'light' ? '🌙 Dark' : '☀️ Light';
+}
+
+function initTheme() {
+  let saved = 'dark';
+  try { saved = localStorage.getItem('ergokeeb_studio_theme') || 'dark'; } catch {}
+  applyStudioTheme(saved);
+  $('btnThemeToggle')?.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    applyStudioTheme(next);
+  });
+}
+
+async function autoAssignAllUniqueIds() {
+  const btn = $('btnAutoAssignIds');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api('/api/boards/assign-unique-ids', { method: 'POST' });
+    Studio.boards = res.boards || Studio.boards;
+    await selectBoardAndKeymap(Studio.keyboard, Studio.keymap);
+    showToast(`Unique IDs verified! Updated ${res.boardsChanged} board PIDs and ${res.keymapsChanged} Vial UIDs.`, 'success');
+  } catch (err) {
+    showToast(`Auto-assign failed: ${err.message}`, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 async function initApp() {
+  initTheme();
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
@@ -1052,6 +1115,7 @@ async function initApp() {
   $('btnCloseCloneModal').addEventListener('click', closeCloneModal);
   $('btnCancelCloneModal').addEventListener('click', closeCloneModal);
   $('btnConfirmClone').addEventListener('click', confirmCloneKeyboard);
+  $('btnAutoAssignIds')?.addEventListener('click', autoAssignAllUniqueIds);
 
   $('btnSave').addEventListener('click', () => saveSettings());
   $('btnQuickBackup').addEventListener('click', () => switchTab('backup'));
@@ -1081,7 +1145,7 @@ async function initApp() {
     await saveSettings(`Saved preset "${name}".`);
   });
 
-  $('btnRefreshDrives').addEventListener('click', scanDrives);
+  $('btnRefreshDrives').addEventListener('click', () => scanDrives(true));
   $('btnRefreshArtifacts').addEventListener('click', loadArtifacts);
   document.querySelectorAll('.flash-side-btn').forEach((btn) => {
     btn.addEventListener('click', () => flashSelectedSide(btn.dataset.side));

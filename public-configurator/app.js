@@ -573,7 +573,26 @@
     draw();
   }
 
+  function applyTheme(theme) {
+    const t = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = t;
+    try { localStorage.setItem('ergokeeb_config_theme', t); } catch {}
+    const btn = $('btnThemeToggle');
+    if (btn) btn.textContent = t === 'light' ? '🌙 Dark' : '☀️ Light';
+  }
+
+  function initTheme() {
+    let saved = 'dark';
+    try { saved = localStorage.getItem('ergokeeb_config_theme') || 'dark'; } catch {}
+    applyTheme(saved);
+    $('btnThemeToggle')?.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+      applyTheme(next);
+    });
+  }
+
   window.addEventListener('DOMContentLoaded', () => {
+    initTheme();
     if (!window.ErgoKeebWebHID.isSupported()) {
       $('browserWarnBanner').classList.remove('hidden');
       $('btnConnect').disabled = true;

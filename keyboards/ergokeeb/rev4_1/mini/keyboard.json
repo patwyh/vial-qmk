@@ -1,7 +1,7 @@
 {
     "keyboard_name": "Corne v4 mini",
     "usb": {
-        "pid": "0x0104"
+        "pid": "0x0011"
     },
     "rgb_matrix": {
         "split_count": [20, 20],

@@ -5,7 +5,7 @@
     "url": "https://github.com/foostan/crkbd",
     "usb": {
         "vid": "0x4653",
-        "pid": "0x0004",
+        "pid": "0x000C",
         "device_version": "4.1.0",
         "suspend_wakeup_delay": 200
     },

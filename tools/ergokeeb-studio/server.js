@@ -13,6 +13,7 @@ const {
     DEFAULT_KEYMAP,
     discoverAllKeyboards,
     loadOrSynthesizeSettings,
+    autoAssignUniqueIds,
     cloneKeyboard,
     resolveKeyboardPaths,
 } = require('./keyboard-manager');
@@ -157,45 +158,39 @@ function detectRp2040Drives() {
     return new Promise((resolve) => {
         if (process.platform !== 'win32') return resolve([]);
 
-        const psScript = `
-$drives = Get-CimInstance Win32_LogicalDisk | Where-Object { $_.DriveType -eq 2 -or $_.VolumeName -eq 'RPI-RP2' }
-$results = @()
-foreach ($d in $drives) {
-    $root = "$($d.DeviceID)\\"
-    $infoPath = Join-Path $root 'INFO_UF2.TXT'
-    $hasUf2Info = Test-Path $infoPath
-    $infoText = ''
-    if ($hasUf2Info) {
-        $infoText = (Get-Content $infoPath -Raw -ErrorAction SilentlyContinue)
-    }
-    if ($hasUf2Info -or $d.VolumeName -eq 'RPI-RP2') {
-        $results += [PSCustomObject]@{
-            deviceId = $d.DeviceID
-            root = $root
-            volumeName = $d.VolumeName
-            sizeBytes = [int64]$d.Size
-            freeBytes = [int64]$d.FreeSpace
-            hasInfoUf2 = $hasUf2Info
-            infoUf2 = $infoText
-        }
-    }
-}
-$results | ConvertTo-Json -Compress
-`;
-        execFile(
-            'powershell.exe',
-            ['-NoProfile', '-NonInteractive', '-Command', psScript],
-            { timeout: 6000 },
-            (err, stdout) => {
-                if (err || !stdout || !stdout.trim()) return resolve([]);
-                try {
-                    const parsed = JSON.parse(stdout.trim());
-                    resolve(Array.isArray(parsed) ? parsed : [parsed]);
-                } catch {
-                    resolve([]);
+        // Fast native Windows scan (<5ms): check A:\ through Z:\ directly for INFO_UF2.TXT
+        // Avoids slow PowerShell/WMI process spawning and detects hot-plugged RPI-RP2 drives immediately.
+        const results = [];
+        for (let code = 65; code <= 90; code++) {
+            const letter = String.fromCharCode(code);
+            // Skip A/B floppy letters to avoid legacy Windows delays
+            if (letter === 'A' || letter === 'B') continue;
+            const root = `${letter}:\\`;
+            const infoPath = path.join(root, 'INFO_UF2.TXT');
+            try {
+                if (fs.existsSync(infoPath)) {
+                    let infoText = '';
+                    try {
+                        infoText = fs.readFileSync(infoPath, 'utf8');
+                    } catch {
+                        // ignore read error
+                    }
+                    const boardMatch = infoText.match(/Board-ID:\s*([^\r\n]+)/i);
+                    const modelMatch = infoText.match(/Model:\s*([^\r\n]+)/i);
+                    results.push({
+                        deviceId: `${letter}:`,
+                        root,
+                        volumeName: boardMatch ? boardMatch[1].trim() : 'RPI-RP2',
+                        model: modelMatch ? modelMatch[1].trim() : 'RP2040 Bootloader',
+                        hasInfoUf2: true,
+                        infoUf2: infoText.trim(),
+                    });
                 }
+            } catch {
+                // Drive letter not mounted or unreadable
             }
-        );
+        }
+        resolve(results);
     });
 }
 
@@ -396,6 +391,20 @@ async function handleApi(req, res, urlObj) {
     // GET /api/boards
     if (req.method === 'GET' && pathname === '/api/boards') {
         return sendJson(res, 200, { boards: discoverAllKeyboards(REPO_ROOT) });
+    }
+
+    // POST /api/boards/assign-unique-ids
+    if (req.method === 'POST' && pathname === '/api/boards/assign-unique-ids') {
+        try {
+            const result = autoAssignUniqueIds(REPO_ROOT);
+            return sendJson(res, 200, {
+                ok: true,
+                ...result,
+                boards: discoverAllKeyboards(REPO_ROOT),
+            });
+        } catch (err) {
+            return sendJson(res, 500, { error: err.message });
+        }
     }
 
     // POST /api/boards/clone

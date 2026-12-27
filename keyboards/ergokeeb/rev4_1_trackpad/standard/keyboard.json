@@ -5,7 +5,7 @@
     "url": "https://github.com/ergokeeb/corne",
     "usb": {
         "vid": "0x4653",
-        "pid": "0x0004",
+        "pid": "0x0010",
         "device_version": "4.1.0",
         "suspend_wakeup_delay": 200
     },

@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ErgoKeeb Firmware Studio — Multi-Board QMK Vial Suite</title>
+  <link rel="icon" type="image/png" href="/logo.png" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -11,7 +12,7 @@
     <!-- Sidebar -->
     <aside class="sidebar">
       <div class="brand">
-        <div class="brand-mark">EK</div>
+        <img src="/logo.png" alt="ErgoKeeb Logo" class="brand-logo" />
         <div class="brand-text">
           <div class="brand-name">ErgoKeeb</div>
           <div class="brand-sub">Firmware Studio v2</div>
@@ -101,6 +102,7 @@
         </div>
         <div class="topbar-actions">
           <select id="presetQuickSelect" class="select-compact" title="Quick-load preset"></select>
+          <button id="btnThemeToggle" class="btn btn-ghost" title="Switch Light / Dark theme">☀️ Light</button>
           <button id="btnQuickBackup" class="btn btn-ghost" title="Open GitHub Backup">GitHub Backup</button>
           <button id="btnSave" class="btn btn-secondary">Save &amp; Apply</button>
           <button id="btnQuickBuild" class="btn btn-primary">Save &amp; Build UF2</button>
@@ -715,7 +717,10 @@
             <div class="card">
               <div class="card-header">
                 <h2>Keyboard Identity &amp; Hardware</h2>
-                <span class="pill pill-amber">USB / Vial</span>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <button type="button" id="btnAutoAssignIds" class="btn btn-xs btn-secondary">Auto-Assign Unique IDs (All Boards)</button>
+                  <span class="pill pill-amber">USB / Vial</span>
+                </div>
               </div>
 
               <div class="form-row-2">
@@ -742,6 +747,11 @@
                   <label for="mdDeviceVersion">Firmware Version</label>
                   <input type="text" id="mdDeviceVersion" class="mono" placeholder="4.1.0" />
                 </div>
+              </div>
+
+              <div class="form-group">
+                <label for="mdVialUid">Unique Vial Keyboard UID (8-byte)</label>
+                <input type="text" id="mdVialUid" class="mono" readonly placeholder="{0x00, ...}" />
               </div>
 
               <div class="form-row-2">

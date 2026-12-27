@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ErgoKeeb — Live WebHID &amp; Vial Configurator</title>
+  <link rel="icon" type="image/png" href="./logo.png" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -11,7 +12,7 @@
     <!-- Hero Header -->
     <header class="hero-header">
       <div class="brand-row">
-        <div class="brand-badge">EK</div>
+        <img src="./logo.png" alt="ErgoKeeb Logo" class="brand-logo" />
         <div>
           <div class="brand-title">ErgoKeeb Live Configurator</div>
           <div class="brand-sub">All-in-one WebHID studio for Keymap, Combos, Tap Dance, Macros, Overrides, RGB, QMK Settings &amp; Dual Trackballs.</div>
@@ -19,6 +20,8 @@
       </div>
 
       <div class="connect-actions">
+        <a href="./manual.html" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" id="btnUserManual">User Manual</a>
+        <button type="button" id="btnThemeToggle" class="btn btn-ghost btn-sm" title="Switch White / Dark theme">☀️ Light</button>
         <span class="pill pill-amber" id="connPill">DEMO MODE · NOT CONNECTED</span>
         <span class="pill pill-rose hidden" id="unlockPill">VIAL LOCKED</span>
         <button id="btnUnlockToggle" class="btn btn-secondary btn-sm hidden">Unlock Keyboard</button>
@@ -584,7 +587,7 @@
     </section>
 
     <footer class="site-footer">
-      ErgoKeeb WebHID &amp; Vial Studio · 100% browser-based, zero install, zero server · Works with ErgoKeeb Dual-Trackball &amp; Vial-compatible keyboards
+      ErgoKeeb WebHID &amp; Vial Studio · <a href="./manual.html" target="_blank" rel="noopener">User Manual</a> · 100% browser-based, zero install, zero server · Works with ErgoKeeb Dual-Trackball &amp; Vial-compatible keyboards
     </footer>
   </div>
 

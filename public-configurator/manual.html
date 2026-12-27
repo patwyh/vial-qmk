@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ErgoKeeb Live Configurator — User Manual</title>
+  <link rel="icon" type="image/png" href="./logo.png" />
+  <link rel="stylesheet" href="./styles.css" />
+  <style>
+    .manual-layout {
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    .manual-toc {
+      position: sticky;
+      top: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .manual-toc a {
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      transition: all 0.14s ease;
+    }
+    .manual-toc a:hover {
+      color: var(--text);
+      background: rgba(6, 182, 212, 0.1);
+      border-color: rgba(34, 211, 238, 0.3);
+    }
+    [data-theme="light"] .manual-toc a:hover {
+      color: #004aad;
+      background: #dbeafe;
+      border-color: #93c5fd;
+    }
+    .manual-body {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .manual-section h2 {
+      font-size: 18px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .manual-section h3 {
+      font-size: 14.5px;
+      margin: 14px 0 6px;
+      color: var(--cyan);
+    }
+    [data-theme="light"] .manual-section h3 { color: #004aad; }
+    .manual-section p { color: var(--text); margin-bottom: 10px; line-height: 1.65; }
+    .manual-section ul, .manual-section ol {
+      padding-left: 20px;
+      margin-bottom: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      line-height: 1.6;
+    }
+    .manual-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 12px;
+      font-size: 13px;
+    }
+    .manual-table th, .manual-table td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .manual-table th {
+      background: rgba(6, 182, 212, 0.1);
+      font-weight: 700;
+    }
+    [data-theme="light"] .manual-table th {
+      background: #eff6ff;
+      color: #004aad;
+    }
+    .callout {
+      border-radius: 9px;
+      padding: 11px 14px;
+      margin: 10px 0;
+      font-size: 13px;
+      line-height: 1.55;
+      border-left: 4px solid var(--cyan);
+      background: rgba(34, 211, 238, 0.08);
+    }
+    .callout-warn {
+      border-left-color: var(--amber);
+      background: rgba(245, 158, 11, 0.1);
+    }
+    .callout-ok {
+      border-left-color: var(--emerald);
+      background: rgba(16, 185, 129, 0.1);
+    }
+    [data-theme="light"] .callout { background: #eff6ff; border-left-color: #004aad; }
+    [data-theme="light"] .callout-warn { background: #fef3c7; border-left-color: #d97706; }
+    [data-theme="light"] .callout-ok { background: #dcfce7; border-left-color: #059669; }
+    @media (max-width: 900px) {
+      .manual-layout { grid-template-columns: 1fr; }
+      .manual-toc { position: static; }
+    }
+    @media print {
+      body { background: #ffffff !important; color: #0f172a !important; }
+      .manual-toc, .no-print { display: none !important; }
+      .manual-layout { grid-template-columns: 1fr !important; }
+      .card, .hero-header { box-shadow: none !important; border: 1px solid #cbd5e1 !important; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-wrap">
+    <header class="hero-header">
+      <div class="brand-row">
+        <img src="./logo.png" alt="ErgoKeeb Logo" class="brand-logo" />
+        <div>
+          <div class="brand-title">ErgoKeeb Live Configurator — User Manual</div>
+          <div class="brand-sub">Complete guide for <strong>config.ergokeeb.com</strong> · No installation required · Works with all ErgoKeeb &amp; Vial keyboards</div>
+        </div>
+      </div>
+      <div class="connect-actions no-print">
+        <button type="button" id="btnThemeToggle" class="btn btn-ghost btn-sm">☀️ Light</button>
+        <button type="button" onclick="window.print()" class="btn btn-secondary btn-sm">Print / Save PDF</button>
+        <a href="./" class="btn btn-primary btn-sm">← Open Configurator</a>
+      </div>
+    </header>
+
+    <div class="manual-layout">
+      <!-- Table of Contents -->
+      <nav class="card manual-toc" aria-label="Manual Table of Contents">
+        <div class="half-meta" style="margin-bottom:4px;font-weight:700;">CONTENTS</div>
+        <a href="#quickstart">1. Quick Start &amp; Requirements</a>
+        <a href="#connect">2. Connecting Your Keyboard</a>
+        <a href="#keymap">3. Keymap Editor</a>
+        <a href="#trackball">4. Trackball &amp; Scroll</a>
+        <a href="#combos">5. Combos</a>
+        <a href="#tapdance">6. Tap Dance</a>
+        <a href="#macros">7. Macros</a>
+        <a href="#overrides">8. Key Overrides</a>
+        <a href="#lighting">9. Lighting (VialRGB)</a>
+        <a href="#qmksettings">10. QMK Settings</a>
+        <a href="#unlock">11. Vial Security Unlock / Lock</a>
+        <a href="#tester">12. Matrix &amp; Trackball Tester</a>
+        <a href="#troubleshooting">13. Troubleshooting &amp; FAQ</a>
+      </nav>
+
+      <!-- Manual Body -->
+      <main class="manual-body">
+        <section id="quickstart" class="card manual-section">
+          <h2>1. Quick Start &amp; Browser Requirements</h2>
+          <p>The ErgoKeeb Live Configurator lets you customize every feature of your keyboard directly inside your web browser via <strong>WebHID</strong> — no downloads, drivers, or firmware flashing required.</p>
+          <ul>
+            <li><strong>Supported Browsers:</strong> Google Chrome, Microsoft Edge, Brave, or Opera (desktop). <em>Safari and Firefox do not currently support WebHID.</em></li>
+            <li><strong>Connection:</strong> Plug your keyboard directly into your computer with a <strong>USB-C data cable</strong> (avoid charge-only cables).</li>
+            <li><strong>Theme Option:</strong> Click <strong>☀️ Light / 🌙 Dark</strong> in the top-right header anytime to switch between the white and dark interface themes.</li>
+            <li><strong>URL:</strong> Always visit <code>https://config.ergokeeb.com/</code> over HTTPS (WebHID requires HTTPS).</li>
+          </ul>
+          <div class="callout callout-ok">
+            <strong>Auto-Save vs EEPROM Save:</strong> Standard Vial changes (Keymap, Combos, Tap Dance, Key Overrides, QMK Settings) save to your keyboard immediately. <strong>Trackball &amp; Scroll</strong> and <strong>Lighting (VialRGB)</strong> preview live — remember to click <strong>Save to Keyboard (EEPROM)</strong> so they remain after unplugging!
+          </div>
+        </section>
+
+        <section id="connect" class="card manual-section">
+          <h2>2. Connecting Your Keyboard</h2>
+          <ol>
+            <li>Open <code>https://config.ergokeeb.com/</code> in Chrome, Edge, Brave, or Opera.</li>
+            <li>Plug in your ErgoKeeb keyboard (for split keyboards, connect the primary half with USB-C and make sure both halves are linked with the TRRS/TRS cable).</li>
+            <li>Click <strong>Connect Keyboard (WebHID)</strong> in the top-right corner.</li>
+            <li>Select your keyboard from the browser popup list and click <strong>Connect</strong>.</li>
+            <li>The status pill turns green (<code>CONNECTED · ...</code>), and the configurator automatically reads your keyboard's exact embedded layout, matrix size, layers, custom keycodes, rotary encoders, combos, tap dance, macros, RGB settings, and QMK settings.</li>
+          </ol>
+          <p><strong>No keyboard plugged in yet?</strong> You stay in <strong>Demo Mode</strong> and can switch between sample boards (<code>EKCorne TB</code>, <code>Corne v4 Right Trackball · 44-Key</code>, <code>EKBOX 3×5+3</code>) to explore every tab safely.</p>
+        </section>
+
+        <section id="keymap" class="card manual-section">
+          <h2>3. Keymap Editor</h2>
+          <p>Remap any key or rotary encoder on any layer in real time.</p>
+          <ul>
+            <li><strong>Select a Layer:</strong> Use the layer pills at the top (<code>L0 · BASE</code>, <code>L1 · NAV</code>, <code>L2 · NUM</code>, <code>L3 · SYM</code>, <code>L4 · MOUSE</code>, <code>L5 · EXTRA</code>, or more if your firmware defines additional layers).</li>
+            <li><strong>Switch View:</strong> Toggle between <strong>Split Visual</strong> (renders your keyboard's exact physical shape, thumb clusters, and encoders) and <strong>Matrix Grid</strong> (shows raw row/column cells).</li>
+            <li><strong>Remap a Key:</strong> Click any key on the keyboard canvas, then click a keycode in the <strong>Keycode Picker</strong> underneath (tabs: <em>Basic</em>, <em>Symbols &amp; Nav</em>, <em>Mods &amp; Layers</em>, <em>Mouse &amp; Trackball</em>, <em>Macros &amp; TD</em>, <em>Media &amp; RGB</em>, and <em>Board Custom</em> when available).</li>
+            <li><strong>Dual-Role Quick Builders:</strong>
+              <ul>
+                <li><strong>Layer-Tap <code>LT(L, K)</code>:</strong> Tap for key <code>K</code> (e.g. <code>KC_SPC</code>), hold to temporarily activate layer <code>L</code>.</li>
+                <li><strong>Mod-Tap <code>MT(M, K)</code>:</strong> Tap for key <code>K</code> (e.g. <code>KC_F</code>), hold for modifier <code>M</code> (e.g. <code>LSft</code>).</li>
+              </ul>
+            </li>
+            <li><strong>Raw QMK / Hex Entry:</strong> Type any QMK keycode or hex value (e.g. <code>KC_ESC</code>, <code>LT(1,KC_SPC)</code>, <code>0x7E00</code>) and click <strong>Apply</strong>.</li>
+            <li><strong>Backup &amp; Restore:</strong> Use <strong>Export Layout JSON</strong> to save a full backup of your keymap, encoders, combos, tap dance, key overrides, macros, RGB, and QMK settings. Click <strong>Import Layout JSON</strong> later to restore it.</li>
+            <li><strong>Load <code>vial.json</code>:</strong> Optional button if you want to preview or load a custom external Vial layout definition file.</li>
+          </ul>
+        </section>
+
+        <section id="trackball" class="card manual-section">
+          <h2>4. Trackball &amp; Scroll (Dual-Trackball ErgoKeeb Firmware)</h2>
+          <p>Available on ErgoKeeb firmware with live <code>0xE0</code> trackball HID support (such as <code>rev4_1_trackball_dual</code>). Changes preview immediately when <strong>Instant Live Apply</strong> is enabled.</p>
+
+          <h3>4-Mode Per-Side Engine</h3>
+          <table class="manual-table">
+            <thead>
+              <tr><th>Mode</th><th>Behavior</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Cursor Only</strong></td><td>Moves the mouse pointer (standard pointing device).</td></tr>
+              <tr><td><strong>Scroll Only</strong></td><td>Vertical &amp; horizontal scrolling without moving the cursor.</td></tr>
+              <tr><td><strong>Both (C+S)</strong></td><td>Moves cursor AND scrolls simultaneously.</td></tr>
+              <tr><td><strong>Disabled</strong></td><td>Ignores movement on that trackball.</td></tr>
+            </tbody>
+          </table>
+
+          <h3>Per-Layer Overrides</h3>
+          <p>Enable <strong>Per-Layer Overrides</strong> on the Left and/or Right trackball to change behavior automatically on specific layers — for example, keeping Right as Cursor on <code>L0 BASE</code> and switching it to Scroll on <code>L1 NAV</code>. Use the <strong>Preview Layer</strong> pills in the center bar to visualize each layer's effective mode.</p>
+
+          <h3>Sensitivity, Scroll Feel &amp; Auto-Mouse</h3>
+          <ul>
+            <li><strong>Sensor CPI:</strong> Adjust Left CPI, Right CPI, <strong>Snipe Precision CPI</strong> (while holding <code>SNIPE</code>), and <strong>CPI Up/Down Step</strong>.</li>
+            <li><strong>Scroll Divisors:</strong> Lower = faster scrolling; higher = finer, slower scrolling.</li>
+            <li><strong>Scroll Flags:</strong> Independently toggle Invert Vertical (Standard vs Natural macOS scroll), Invert Horizontal, Horizontal Scroll Enable, and Axis Lock (prevents accidental diagonal drift).</li>
+            <li><strong>Auto-Mouse Layer:</strong> Automatically switches to your Mouse layer (default <code>L4</code>) when moving the trackball, then returns after the configured timeout (ms).</li>
+            <li><strong>Quick Presets &amp; Share Links:</strong> Click presets like <em>macOS Natural</em>, <em>Right Scroll (L1)</em>, or <em>Left-Handed</em>. Click <strong>Copy Share Link</strong> to generate a URL containing your exact trackball settings.</li>
+          </ul>
+          <div class="callout callout-warn">
+            <strong>Important:</strong> After tuning your trackballs, click <strong>Save to Keyboard (EEPROM)</strong> to keep your settings permanently across unplug/replug. Click <strong>Factory Reset</strong> to revert to defaults.
+          </div>
+          <p><em>Note:</em> Standard Vial builds without ErgoKeeb's <code>0xE0</code> live trackball extension still work across every other tab (Keymap, Combos, Tap Dance, Macros, Key Overrides, RGB, QMK Settings, Unlock, and Tester). A banner on the Trackball tab will clearly notify you if <code>0xE0</code> is not present.</p>
+        </section>
+
+        <section id="combos" class="card manual-section">
+          <h2>5. Combos</h2>
+          <p>Combos let you press 2 to 4 keys simultaneously to trigger a single output keycode (for example, pressing <code>Q + W</code> together to emit <code>Esc</code>).</p>
+          <ol>
+            <li>Select a combo slot on the left list.</li>
+            <li>Click <strong>Trigger Key 1–4</strong> to pick keys using the Keycode Picker modal.</li>
+            <li>Click <strong>Output Keycode</strong> to choose the resulting key.</li>
+            <li>Click <strong>Save Combo</strong> (or <strong>Clear Slot</strong> to disable it).</li>
+          </ol>
+          <p>Tip: Adjust the combo timing window under <strong>QMK Settings → Combos → Combo Term (ms)</strong>.</p>
+        </section>
+
+        <section id="tapdance" class="card manual-section">
+          <h2>6. Tap Dance</h2>
+          <p>Tap Dance lets one key perform up to four different actions depending on how you press it:</p>
+          <ul>
+            <li><strong>On Tap:</strong> Single quick tap.</li>
+            <li><strong>On Hold:</strong> Press and hold longer than the tapping term.</li>
+            <li><strong>On Double Tap:</strong> Two quick taps.</li>
+            <li><strong>On Tap + Hold:</strong> Tap once, then press and hold.</li>
+            <li><strong>Tapping Term (ms):</strong> Per-slot timing window (default <code>200 ms</code>).</li>
+          </ul>
+          <p>After saving <code>TD(0)</code>, <code>TD(1)</code>, etc., assign that keycode to a key in the <strong>Keymap</strong> tab under <strong>Macros &amp; TD</strong>.</p>
+        </section>
+
+        <section id="macros" class="card manual-section">
+          <h2>7. Macros</h2>
+          <p>Macros automate sequences of text, key taps, modifier holds, and delays — great for email addresses, code snippets, or complex shortcuts.</p>
+          <ul>
+            <li>Choose a slot (<code>M0</code>–<code>M15</code>) and add actions: <strong>+ Type Text</strong>, <strong>+ Tap Key</strong>, <strong>+ Key Down</strong>, <strong>+ Key Up</strong>, or <strong>+ Delay (ms)</strong>.</li>
+            <li>Use <strong>↑ / ↓</strong> to reorder actions and <strong>×</strong> to delete one.</li>
+            <li>Watch the <strong>Macro Memory Budget</strong> bar at the top — all macros share the keyboard's EEPROM buffer.</li>
+            <li>Click <strong>Save All Macros</strong> (you will be prompted to <strong>Unlock</strong> your keyboard first if it is locked).</li>
+            <li>Assign <code>M0</code>, <code>M1</code>, etc. in the <strong>Keymap</strong> tab under <strong>Macros &amp; TD</strong>.</li>
+          </ul>
+        </section>
+
+        <section id="overrides" class="card manual-section">
+          <h2>8. Key Overrides</h2>
+          <p>Key Overrides change what a key sends when specific modifiers are held — for example, making <code>Shift + Backspace</code> send <code>Delete</code>.</p>
+          <ul>
+            <li>Pick the <strong>Trigger Key</strong> and <strong>Replacement Key</strong>.</li>
+            <li>Check which <strong>Active Layers</strong> (<code>L0–L5+</code>) the override applies to.</li>
+            <li>Configure <strong>Trigger Modifiers</strong> (must be held), <strong>Negative Modifiers</strong> (must NOT be held), and <strong>Suppressed Modifiers</strong> (stripped from the output).</li>
+            <li>Make sure <strong>Enabled</strong> is checked under Options, then click <strong>Save Override</strong>.</li>
+          </ul>
+        </section>
+
+        <section id="lighting" class="card manual-section">
+          <h2>9. Lighting (VialRGB)</h2>
+          <p>On keyboards with RGB Matrix and VialRGB enabled, pick any supported animation effect, adjust <strong>Brightness</strong>, <strong>Animation Speed</strong>, <strong>Hue</strong>, and <strong>Saturation</strong> with live preview on your keyboard and color swatch.</p>
+          <div class="callout callout-warn">
+            Click <strong>Save Lighting to EEPROM</strong> to keep your RGB effect and color after unplugging.
+          </div>
+        </section>
+
+        <section id="qmksettings" class="card manual-section">
+          <h2>10. QMK Settings</h2>
+          <p>Fine-tune how dual-role keys, combos, and typing behavior feel without recompiling firmware:</p>
+          <ul>
+            <li><strong>Tap-Hold:</strong> Tapping Term (ms), Permissive Hold, Hold On Other Key Press, Retro Tapping, Quick Tap Term (ms), Chordal Hold, Flow Tap Term (ms).</li>
+            <li><strong>Combos:</strong> Combo Term (ms).</li>
+            <li><strong>One-Shot:</strong> One-Shot Timeout (ms), One-Shot Tap Toggle.</li>
+            <li><strong>General &amp; Auto-Shift:</strong> Tap Code Delay (ms), Tapping Toggle (TT), Auto-Shift Timeout (ms).</li>
+          </ul>
+          <p>Click <strong>Reset QMK Settings</strong> anytime to restore firmware defaults.</p>
+        </section>
+
+        <section id="unlock" class="card manual-section">
+          <h2>11. Vial Security Unlock / Lock</h2>
+          <p>For security against unauthorized macro injection or accidental bootloader resets, Vial locks sensitive operations until you physically confirm you own the keyboard:</p>
+          <ul>
+            <li><strong>Requires Unlock:</strong> Saving Macros, assigning <code>QK_BOOT</code>, and starting the live hardware Switch Matrix Tester.</li>
+            <li><strong>How to Unlock:</strong> Click <strong>Unlock Keyboard</strong> in the header (or it opens automatically when needed). Hold the highlighted unlock keys shown in the popup together until the progress bar fills to 100%.</li>
+            <li><strong>Locking Again:</strong> Click <strong>Lock Keyboard</strong> anytime (it also re-locks automatically when unplugged).</li>
+          </ul>
+        </section>
+
+        <section id="tester" class="card manual-section">
+          <h2>12. Switch Matrix &amp; Trackball Tester</h2>
+          <ul>
+            <li><strong>Switch Matrix Tester:</strong> Click <strong>Start Live Matrix Poll (WebHID)</strong> (requires unlocked) and press every physical switch to verify it lights up green. (In Demo Mode, pressing keys on your current keyboard highlights matching keys locally.)</li>
+            <li><strong>Live Trackball &amp; Scroll Feel Tester:</strong> Move the cursor, scroll vertically/horizontally, and click mouse buttons (<code>L</code>, <code>R</code>, <code>M</code>, <code>B4</code>, <code>B5</code>) inside the pad to verify CPI, scroll direction, and button responsiveness.</li>
+          </ul>
+        </section>
+
+        <section id="troubleshooting" class="card manual-section">
+          <h2>13. Troubleshooting &amp; FAQ</h2>
+          <ul>
+            <li><strong>"WebHID unavailable in this browser":</strong> Switch to Chrome, Edge, Brave, or Opera on desktop and ensure the URL starts with <code>https://</code>.</li>
+            <li><strong>Keyboard does not appear in the browser picker:</strong>
+              <ul>
+                <li>Confirm you are using a USB-C <strong>data</strong> cable (not charge-only).</li>
+                <li>Close other apps holding the HID device (such as the Vial desktop app or VIA tab).</li>
+                <li>On Linux, ensure QMK/Vial <code>udev</code> rules are installed for <code>hidraw</code> permissions.</li>
+              </ul>
+            </li>
+            <li><strong>Trackball or RGB settings reset after unplugging:</strong> You must click <strong>Save to Keyboard (EEPROM)</strong> on the Trackball or Lighting tab before disconnecting.</li>
+            <li><strong>Macros will not save:</strong> Click <strong>Unlock Keyboard</strong> in the header and hold the highlighted unlock keys, then click <strong>Save All Macros</strong> again.</li>
+            <li><strong>Right half of split keyboard doesn't respond:</strong> Unplug USB-C, reseat the TRRS/TRS cable firmly on both halves, then reconnect USB-C.</li>
+            <li><strong>Wrong keymap layout displayed:</strong> Click <strong>Reload</strong> in the Keymap toolbar or reconnect so the configurator re-reads your board's embedded <code>vial.json</code>.</li>
+          </ul>
+        </section>
+      </main>
+    </div>
+
+    <footer class="site-footer">
+      ErgoKeeb User Manual · <a href="./">Return to Live Configurator</a> · Need help? Contact <strong>support@ergokeeb.com</strong>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const btn = document.getElementById('btnThemeToggle');
+      function apply(t) {
+        const theme = t === 'light' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = theme;
+        try { localStorage.setItem('ergokeeb_config_theme', theme); } catch {}
+        if (btn) btn.textContent = theme === 'light' ? '🌙 Dark' : '☀️ Light';
+      }
+      let saved = 'dark';
+      try { saved = localStorage.getItem('ergokeeb_config_theme') || 'dark'; } catch {}
+      apply(saved);
+      if (btn) {
+        btn.addEventListener('click', () => {
+          apply(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

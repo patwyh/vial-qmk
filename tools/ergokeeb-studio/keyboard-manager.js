@@ -262,6 +262,9 @@ function discoverAllKeyboards(repoRoot) {
             const displayType = detectDisplayType(paths, rulesText);
             const pointingType = detectPointingType(configText, rulesText);
 
+            const cfgKmText = fs.existsSync(paths.keymapConfigHPath) ? fs.readFileSync(paths.keymapConfigHPath, 'utf8') : '';
+            const uidMatch = cfgKmText.match(/#define\s+VIAL_KEYBOARD_UID\s+(\{[^}]+\})/);
+
             results.push({
                 keyboard: relKeyboard,
                 slug: relKeyboard.replace(/^ergokeeb\//, ''),
@@ -275,6 +278,9 @@ function discoverAllKeyboards(repoRoot) {
                 displayType,
                 pointingType,
                 processor: j.processor || 'RP2040',
+                vid: j.usb?.vid || '0x4653',
+                pid: j.usb?.pid || '0x0004',
+                vialUid: uidMatch ? uidMatch[1] : null,
             });
         } catch {
             // Skip malformed directories
@@ -557,16 +563,208 @@ function generateRandomVialUid() {
     return `{${hex.join(', ')}}`;
 }
 
+function normalizeUidKey(uidStr) {
+    return String(uidStr || '').replace(/\s+/g, '').toUpperCase();
+}
+
+function collectExistingUidsAndPids(repoRoot) {
+    const ergokeebDir = path.join(repoRoot, 'keyboards', 'ergokeeb');
+    const usedUids = new Set();
+    const usedPids = new Set();
+
+    function walk(dir) {
+        if (!fs.existsSync(dir)) return;
+        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, e.name);
+            if (e.isDirectory()) {
+                walk(full);
+            } else if (e.name === 'config.h') {
+                const txt = fs.readFileSync(full, 'utf8');
+                const m = txt.match(/#define\s+VIAL_KEYBOARD_UID\s+(\{[^}]+\})/);
+                if (m) usedUids.add(normalizeUidKey(m[1]));
+            } else if (e.name === 'keyboard.json' || e.name === 'info.json') {
+                try {
+                    const j = readJsonc(full);
+                    if (j?.usb?.pid) usedPids.add(`${String(j.usb.vid || '0x4653').toUpperCase()}:${String(j.usb.pid).toUpperCase()}`);
+                } catch {
+                    // ignore malformed json
+                }
+            }
+        }
+    }
+    walk(ergokeebDir);
+    return { usedUids, usedPids };
+}
+
+function generateUniqueVialUid(usedUids) {
+    for (let guard = 0; guard < 100; guard++) {
+        const uid = generateRandomVialUid();
+        const key = normalizeUidKey(uid);
+        if (!usedUids.has(key)) {
+            usedUids.add(key);
+            return uid;
+        }
+    }
+    return generateRandomVialUid();
+}
+
+function pickNextUniquePid(usedPids, vid = '0x4653') {
+    const vKey = String(vid || '0x4653').toUpperCase();
+    for (let num = 0x0004; num <= 0x0FFF; num++) {
+        const pid = `0x${num.toString(16).toUpperCase().padStart(4, '0')}`;
+        const key = `${vKey}:${pid.toUpperCase()}`;
+        if (!usedPids.has(key)) {
+            usedPids.add(key);
+            return pid;
+        }
+    }
+    return '0x00FF';
+}
+
+/**
+ * Audit every keyboard and keymap under keyboards/ergokeeb/ and auto-assign
+ * guaranteed-unique USB PIDs (per VID) and 8-byte VIAL_KEYBOARD_UIDs.
+ */
+function autoAssignUniqueIds(repoRoot) {
+    const ergokeebDir = path.join(repoRoot, 'keyboards', 'ergokeeb');
+    const boards = discoverAllKeyboards(repoRoot);
+    const seenPids = new Set();
+    const updatedBoards = [];
+
+    // 1. Ensure every discovered keyboard has a unique (VID, PID) pair
+    for (const b of boards) {
+        const paths = resolveKeyboardPaths(repoRoot, b.keyboard, b.defaultKeymap);
+        const vid = String(paths.mergedJson?.usb?.vid || '0x4653').toUpperCase();
+        const rawPid = String(paths.mergedJson?.usb?.pid || '0x0004').toUpperCase();
+        const pairKey = `${vid}:${rawPid}`;
+
+        let finalPid = rawPid;
+        let changed = false;
+        if (seenPids.has(pairKey)) {
+            finalPid = pickNextUniquePid(seenPids, vid);
+            changed = true;
+            // Update leaf keyboard.json / info.json (preserves comments if only replacing "pid" value)
+            const targetJsonPath = paths.editableKeyboardJsonPath;
+            if (targetJsonPath && fs.existsSync(targetJsonPath)) {
+                let rawText = fs.readFileSync(targetJsonPath, 'utf8');
+                if (/"pid"\s*:\s*"0x[0-9a-fA-F]{4}"/.test(rawText)) {
+                    rawText = rawText.replace(/"pid"\s*:\s*"0x[0-9a-fA-F]{4}"/, `"pid": "${finalPid}"`);
+                    fs.writeFileSync(targetJsonPath, rawText, 'utf8');
+                } else {
+                    try {
+                        const obj = readJsonc(targetJsonPath) || {};
+                        obj.usb = { ...(obj.usb || { vid }), pid: finalPid };
+                        fs.writeFileSync(targetJsonPath, JSON.stringify(obj, null, 4) + '\n', 'utf8');
+                    } catch {
+                        // ignore
+                    }
+                }
+            }
+            if (fs.existsSync(paths.settingsPath)) {
+                try {
+                    const sObj = JSON.parse(fs.readFileSync(paths.settingsPath, 'utf8'));
+                    if (sObj.metadata) {
+                        sObj.metadata.pid = finalPid;
+                        fs.writeFileSync(paths.settingsPath, JSON.stringify(sObj, null, 2) + '\n', 'utf8');
+                    }
+                } catch {
+                    // ignore
+                }
+            }
+            // Update local board keymap vial.json productId if local
+            const localKmDir = path.join(paths.leafDir, 'keymaps');
+            if (fs.existsSync(localKmDir)) {
+                for (const kmE of fs.readdirSync(localKmDir, { withFileTypes: true })) {
+                    if (!kmE.isDirectory()) continue;
+                    const vjPath = path.join(localKmDir, kmE.name, 'vial.json');
+                    if (fs.existsSync(vjPath)) {
+                        let vjText = fs.readFileSync(vjPath, 'utf8');
+                        if (/"productId"\s*:\s*"0x[0-9a-fA-F]{4}"/.test(vjText)) {
+                            vjText = vjText.replace(/"productId"\s*:\s*"0x[0-9a-fA-F]{4}"/, `"productId": "${finalPid}"`);
+                            fs.writeFileSync(vjPath, vjText, 'utf8');
+                        }
+                    }
+                }
+            }
+        } else {
+            seenPids.add(pairKey);
+        }
+        updatedBoards.push({ keyboard: b.keyboard, vid, oldPid: rawPid, pid: finalPid, changed });
+    }
+
+    // 2. Ensure every keymap config.h under keyboards/ergokeeb/ has a unique 8-byte VIAL_KEYBOARD_UID
+    const kmConfigs = [];
+    function findKmConfigs(dir) {
+        if (!fs.existsSync(dir)) return;
+        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, e.name);
+            if (e.isDirectory()) {
+                findKmConfigs(full);
+            } else if (e.name === 'config.h' && full.includes(`${path.sep}keymaps${path.sep}`)) {
+                kmConfigs.push(full);
+            }
+        }
+    }
+    findKmConfigs(ergokeebDir);
+    // Keep rev4_1_trackball_dual/keymaps/default first so its existing UID stays unchanged
+    kmConfigs.sort((a, b) => {
+        const aDual = a.includes('rev4_1_trackball_dual') ? 0 : 1;
+        const bDual = b.includes('rev4_1_trackball_dual') ? 0 : 1;
+        return aDual - bDual || a.localeCompare(b);
+    });
+
+    const seenUids = new Set();
+    const updatedKeymaps = [];
+    for (const cfgPath of kmConfigs) {
+        let text = fs.readFileSync(cfgPath, 'utf8');
+        const m = text.match(/#define\s+VIAL_KEYBOARD_UID\s+(\{[^}]+\})/);
+        const oldUid = m ? m[1] : null;
+        let newUid = oldUid;
+        let changed = false;
+
+        if (!oldUid || seenUids.has(normalizeUidKey(oldUid))) {
+            newUid = generateUniqueVialUid(seenUids);
+            changed = true;
+            if (oldUid) {
+                text = text.replace(/#define\s+VIAL_KEYBOARD_UID\s+\{[^}]+\}/, `#define VIAL_KEYBOARD_UID ${newUid}`);
+            } else {
+                text += `\n#define VIAL_KEYBOARD_UID ${newUid}\n`;
+            }
+            fs.writeFileSync(cfgPath, text, 'utf8');
+        } else {
+            seenUids.add(normalizeUidKey(oldUid));
+        }
+
+        updatedKeymaps.push({
+            file: path.relative(repoRoot, cfgPath).replace(/\\/g, '/'),
+            oldUid,
+            vialUid: newUid,
+            changed,
+        });
+    }
+
+    return {
+        updatedBoards,
+        updatedKeymaps,
+        boardsChanged: updatedBoards.filter((b) => b.changed).length,
+        keymapsChanged: updatedKeymaps.filter((k) => k.changed).length,
+    };
+}
+
 /**
  * Clone an existing keyboard under keyboards/ergokeeb/ into a new standalone keyboard folder.
  */
 function cloneKeyboard(repoRoot, options) {
+    const { usedUids, usedPids } = collectExistingUidsAndPids(repoRoot);
     const sourceKeyboard = String(options.sourceKeyboard || DEFAULT_KEYBOARD).trim();
     const rawSlug = String(options.newSlug || '').trim().toLowerCase();
     const keyboardName = String(options.keyboardName || rawSlug).trim();
     const manufacturer = String(options.manufacturer || 'ergokeeb').trim();
     const vid = /^0x[0-9a-fA-F]{4}$/.test(String(options.vid || '').trim()) ? String(options.vid).trim() : '0x4653';
-    const pid = /^0x[0-9a-fA-F]{4}$/.test(String(options.pid || '').trim()) ? String(options.pid).trim() : '0x0005';
+    const requestedPid = /^0x[0-9a-fA-F]{4}$/.test(String(options.pid || '').trim()) ? String(options.pid).trim() : null;
+    const pid = requestedPid && !usedPids.has(`${vid.toUpperCase()}:${requestedPid.toUpperCase()}`)
+        ? `0x${requestedPid.slice(2).toUpperCase()}`
+        : pickNextUniquePid(usedPids, vid);
     const newUid = options.generateNewUid !== false;
 
     if (!/^[a-z0-9][a-z0-9_-]{1,40}$/.test(rawSlug)) {
@@ -644,7 +842,7 @@ function cloneKeyboard(repoRoot, options) {
             }
             const cfgPath = path.join(kmDir, 'config.h');
             if (newUid && fs.existsSync(cfgPath)) {
-                generatedUidStr = generateRandomVialUid();
+                generatedUidStr = generateUniqueVialUid(usedUids);
                 let cfg = fs.readFileSync(cfgPath, 'utf8');
                 if (/#define\s+VIAL_KEYBOARD_UID\s+\{[^}]+\}/.test(cfg)) {
                     cfg = cfg.replace(
@@ -704,5 +902,6 @@ module.exports = {
     discoverAllKeyboards,
     defaultDisplaySettings,
     loadOrSynthesizeSettings,
+    autoAssignUniqueIds,
     cloneKeyboard,
 };

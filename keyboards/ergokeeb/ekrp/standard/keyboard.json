@@ -5,7 +5,7 @@
     "url": "https://github.com/ergokeeb/ekpr",
     "usb": {
         "vid": "0x4653",
-        "pid": "0x0004",
+        "pid": "0x0009",
         "device_version": "1.1.0",
         "suspend_wakeup_delay": 200
     },

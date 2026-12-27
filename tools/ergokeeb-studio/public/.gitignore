@@ -1,2 +1,3 @@
-# Override QMK root .gitignore rule that ignores index.html globally
+# Override QMK root .gitignore rules that ignore index.html and *.png globally
 !index.html
+!logo.png
