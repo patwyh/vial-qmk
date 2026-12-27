@@ -87,16 +87,21 @@
       this.device = dev;
       this.device.addEventListener('inputreport', this._onInputReport);
 
-      // Verify keyboard speaks ErgoKeeb WebHID protocol (0xE0)
+      // Probe ErgoKeeb WebHID (0xE0) cleanly; even if a board doesn't have 0xE0,
+      // keep the connection open so full Vial features still work!
+      let info = null;
+      let hasTrackballHid = false;
       try {
-        const info = await this.getInfo();
-        return { deviceName: dev.productName || info.modelName || 'ErgoKeeb', info };
-      } catch (err) {
-        await this.disconnect();
-        throw new Error(
-          `Connected to "${dev.productName || 'HID Device'}", but it did not reply to ErgoKeeb WebHID v1. Please flash the latest ErgoKeeb WebHID firmware first.`
-        );
+        info = await this.getInfo();
+        hasTrackballHid = true;
+      } catch {
+        hasTrackballHid = false;
       }
+      return {
+        deviceName: dev.productName || info?.modelName || 'ErgoKeeb',
+        hasTrackballHid,
+        info,
+      };
     }
 
     async disconnect() {
@@ -119,36 +124,47 @@
 
     _handleInputReport(event) {
       const bytes = new Uint8Array(event.data.buffer, event.data.byteOffset, event.data.byteLength);
-      if (this.pending && bytes.length >= 3 && bytes[0] === CMD_ID && bytes[1] === this.pending.subcmd) {
-        const { resolve, timer } = this.pending;
-        clearTimeout(timer);
-        this.pending = null;
-        resolve(bytes);
+      if (!this.pending) return;
+      if (this.pending.expectCmd !== null) {
+        if (bytes.length < 3 || bytes[0] !== this.pending.expectCmd || bytes[1] !== this.pending.subcmd) {
+          return;
+        }
       }
+      const { resolve, timer } = this.pending;
+      clearTimeout(timer);
+      this.pending = null;
+      resolve(bytes);
     }
 
-    _sendPacket(subcmd, payloadSetter, timeoutMs = 1500) {
-      // Serialize all HID transactions cleanly so rapid slider drags never race
-      const task = this.queue.then(() => this._sendPacketNow(subcmd, payloadSetter, timeoutMs));
+    sendRawPacket(rawBytes, timeoutMs = 1500) {
+      const task = this.queue.then(() => this._sendRawNow(rawBytes, null, null, timeoutMs));
       this.queue = task.catch(() => {});
       return task;
     }
 
-    _sendPacketNow(subcmd, payloadSetter, timeoutMs) {
+    _sendPacket(subcmd, payloadSetter, timeoutMs = 1500) {
+      const pkt = new Uint8Array(32);
+      pkt[0] = CMD_ID;
+      pkt[1] = subcmd;
+      if (payloadSetter) payloadSetter(pkt);
+      const task = this.queue.then(() => this._sendRawNow(pkt, CMD_ID, subcmd, timeoutMs));
+      this.queue = task.catch(() => {});
+      return task;
+    }
+
+    _sendRawNow(rawBytes, expectCmd, subcmd, timeoutMs) {
       return new Promise(async (resolve, reject) => {
         if (!this.connected) return reject(new Error('Keyboard is not connected.'));
 
         const pkt = new Uint8Array(32);
-        pkt[0] = CMD_ID;
-        pkt[1] = subcmd;
-        if (payloadSetter) payloadSetter(pkt);
+        pkt.set(rawBytes.slice(0, 32));
 
         const timer = setTimeout(() => {
           this.pending = null;
-          reject(new Error(`Timed out waiting for keyboard response (subcmd 0x${subcmd.toString(16)}).`));
+          reject(new Error(`Timed out waiting for keyboard response (cmd 0x${pkt[0].toString(16)}).`));
         }, timeoutMs);
 
-        this.pending = { subcmd, resolve, reject, timer };
+        this.pending = { expectCmd, subcmd, resolve, reject, timer };
         try {
           await this.device.sendReport(0, pkt);
         } catch (err) {

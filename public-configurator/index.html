@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ErgoKeeb — Live Trackball Configurator (WebHID)</title>
+  <title>ErgoKeeb — Live WebHID &amp; Vial Configurator</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -13,159 +13,204 @@
       <div class="brand-row">
         <div class="brand-badge">EK</div>
         <div>
-          <div class="brand-title">ErgoKeeb Live Trackball Configurator</div>
-          <div class="brand-sub">Tune dual trackballs, 4-mode per-layer rules, CPI &amp; Auto-Mouse live in your browser — no flashing needed.</div>
+          <div class="brand-title">ErgoKeeb Live Configurator</div>
+          <div class="brand-sub">All-in-one WebHID studio for Keymap, Combos, Tap Dance, Macros, Overrides, RGB, QMK Settings &amp; Dual Trackballs.</div>
         </div>
       </div>
 
       <div class="connect-actions">
         <span class="pill pill-amber" id="connPill">DEMO MODE · NOT CONNECTED</span>
+        <span class="pill pill-rose hidden" id="unlockPill">VIAL LOCKED</span>
+        <button id="btnUnlockToggle" class="btn btn-secondary btn-sm hidden">Unlock Keyboard</button>
         <button id="btnConnect" class="btn btn-primary">Connect ErgoKeeb (WebHID)</button>
-        <button id="btnConnectAny" class="btn btn-secondary btn-sm" title="Use if your board has a custom USB VID">Any QMK Device</button>
+        <button id="btnConnectAny" class="btn btn-secondary btn-sm" title="Connect any QMK / Vial keyboard">Any Vial Device</button>
         <button id="btnDisconnect" class="btn btn-ghost btn-sm hidden">Disconnect</button>
       </div>
     </header>
 
     <!-- Browser / Connection Status Banner -->
     <div id="browserWarnBanner" class="banner banner-warn hidden">
-      <span><strong>WebHID unavailable in this browser.</strong> Open this page in <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong>, <strong>Brave</strong>, or <strong>Opera</strong> over HTTPS to connect your keyboard. You can still preview settings and copy share links here.</span>
+      <span><strong>WebHID unavailable in this browser.</strong> Open this page in <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong>, <strong>Brave</strong>, or <strong>Opera</strong> over HTTPS to connect your keyboard. You can still explore Demo Mode here.</span>
     </div>
 
     <div id="statusBanner" class="banner banner-info">
-      <span id="statusBannerText">Plug in your ErgoKeeb keyboard via USB-C and click <strong>Connect ErgoKeeb</strong> to load live settings from keyboard memory.</span>
+      <span id="statusBannerText">Plug in your ErgoKeeb (or any Vial keyboard) via USB-C and click <strong>Connect ErgoKeeb</strong> to configure everything live in your browser.</span>
       <label class="toggle-chip">
         <input type="checkbox" id="chkLiveSync" checked />
         <span>Instant Live Apply</span>
       </label>
     </div>
 
-    <!-- Presets & Persistence Toolbar -->
-    <section class="toolbar-card">
-      <div class="preset-strip">
-        <span class="half-meta">Quick Presets:</span>
-        <button class="btn btn-xs btn-secondary preset-btn" data-preset="default">ErgoKeeb Default</button>
-        <button class="btn btn-xs btn-secondary preset-btn" data-preset="macos">macOS Natural</button>
-        <button class="btn btn-xs btn-secondary preset-btn" data-preset="right_drag">Right Scroll (L1)</button>
-        <button class="btn btn-xs btn-secondary preset-btn" data-preset="left_handed">Left-Handed</button>
-        <button class="btn btn-xs btn-secondary preset-btn" data-preset="high_cpi">4K Precision</button>
-      </div>
-      <div class="toolbar-right">
-        <button id="btnCopyShareLink" class="btn btn-sm btn-ghost">Copy Share Link</button>
-        <button id="btnExportJson" class="btn btn-sm btn-ghost">Export JSON</button>
-        <button id="btnImportJson" class="btn btn-sm btn-ghost">Import JSON</button>
-        <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
-        <button id="btnResetDefaults" class="btn btn-sm btn-danger" disabled>Factory Reset</button>
-        <button id="btnSaveEeprom" class="btn btn-sm btn-emerald" disabled>Save to Keyboard (EEPROM)</button>
-      </div>
-    </section>
+    <!-- Top Navigation Tab Bar -->
+    <nav class="main-tabs" id="mainTabBar" role="tablist">
+      <button type="button" class="main-tab active" data-tab="keymap">Keymap</button>
+      <button type="button" class="main-tab" data-tab="trackball">Trackball &amp; Scroll</button>
+      <button type="button" class="main-tab" data-tab="combos">Combos</button>
+      <button type="button" class="main-tab" data-tab="tapdance">Tap Dance</button>
+      <button type="button" class="main-tab" data-tab="macros">Macros</button>
+      <button type="button" class="main-tab" data-tab="keyoverrides">Key Overrides</button>
+      <button type="button" class="main-tab" data-tab="lighting">Lighting (RGB)</button>
+      <button type="button" class="main-tab" data-tab="qmksettings">QMK Settings</button>
+      <button type="button" class="main-tab" data-tab="tester">Matrix &amp; Trackball Tester</button>
+    </nav>
 
-    <!-- Live Split Status Bar -->
-    <section class="card">
-      <div class="split-bar">
-        <div class="half-box">
-          <div>
-            <div class="half-meta" style="margin-bottom:4px;">LEFT TRACKBALL</div>
-            <span class="pill pill-cyan" id="visLeftRole">LEFT · SCROLL (L0)</span>
+    <!-- ==================== TAB: KEYMAP ==================== -->
+    <section id="tab-keymap" class="tab-panel">
+      <div class="toolbar-card">
+        <div class="layer-tab-strip" id="kmLayerTabs"></div>
+        <div class="toolbar-right">
+          <div class="seg-group">
+            <button type="button" id="btnKmViewVisual" class="seg-btn active">Split Visual</button>
+            <button type="button" id="btnKmViewMatrix" class="seg-btn">Matrix Grid</button>
           </div>
-          <div style="text-align:right;">
-            <div class="mono" style="font-weight:700;" id="visLeftCpi">800 CPI</div>
-            <div class="half-meta" id="visLeftDiv">Div V:24 / H:24</div>
-          </div>
-        </div>
-
-        <div class="layer-preview-box">
-          <span class="layer-preview-label">PREVIEW LAYER</span>
-          <div class="sim-layer-pills" id="previewLayerPills"></div>
-        </div>
-
-        <div class="half-box">
-          <div>
-            <div class="half-meta" style="margin-bottom:4px;">RIGHT TRACKBALL</div>
-            <span class="pill pill-emerald" id="visRightRole">RIGHT · CURSOR (L0)</span>
-          </div>
-          <div style="text-align:right;">
-            <div class="mono" style="font-weight:700;" id="visRightCpi">1000 CPI</div>
-            <div class="half-meta" id="visRightMeta">Snipe 400 · AM L4</div>
-          </div>
+          <button type="button" id="btnKmExportBackup" class="btn btn-sm btn-ghost">Export Layout JSON</button>
+          <button type="button" id="btnKmImportBackup" class="btn btn-sm btn-ghost">Import Layout JSON</button>
+          <input type="file" id="kmImportInput" accept=".json,application/json" class="hidden" />
+          <button type="button" id="btnKmReload" class="btn btn-sm btn-secondary">Reload</button>
         </div>
       </div>
-    </section>
 
-    <!-- Left & Right Trackball Cards -->
-    <section class="grid-2">
-      <!-- LEFT TRACKBALL -->
       <div class="card">
         <div class="card-header">
           <div>
-            <h2>Left Trackball</h2>
-            <p class="card-desc" style="margin-bottom:0;">Default mode, per-layer overrides, CPI, and scroll feel.</p>
+            <h2>Visual Keymap</h2>
+            <p class="card-desc" style="margin-bottom:0;">Click any key below, then pick a replacement keycode underneath to write it immediately to the keyboard.</p>
           </div>
-          <span class="pill pill-cyan" id="leftModeBadge">SCROLL ONLY</span>
-        </div>
-
-        <div class="mode-selector" id="leftDefaultModeSelector">
-          <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
-          <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
-          <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
-          <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
-        </div>
-
-        <div class="layer-box">
-          <div class="layer-head">
-            <label class="toggle-chip">
-              <input type="checkbox" id="tbLeftLayerOverridesEnable" />
-              <span>Enable Per-Layer Overrides (Left)</span>
-            </label>
-            <button type="button" id="btnResetLeftLayers" class="btn btn-xs btn-ghost">Reset All</button>
-          </div>
-          <div class="layer-grid" id="leftLayerGrid"></div>
-        </div>
-
-        <div class="form-group">
-          <div class="label-row">
-            <label for="tbLeftCpi">Left Sensor CPI</label>
-            <span class="value-chip" id="valLeftCpi">800</span>
-          </div>
-          <input type="range" id="tbLeftCpi" min="100" max="4000" step="50" />
-        </div>
-
-        <div class="form-row-2">
-          <div class="form-group">
-            <div class="label-row">
-              <label for="tbScrollDivisorV">Vertical Scroll Divisor</label>
-              <span class="value-chip" id="valScrollDivisorV">24</span>
-            </div>
-            <input type="range" id="tbScrollDivisorV" min="4" max="64" step="1" />
-          </div>
-          <div class="form-group">
-            <div class="label-row">
-              <label for="tbScrollDivisorH">Horizontal Scroll Divisor</label>
-              <span class="value-chip" id="valScrollDivisorH">24</span>
-            </div>
-            <input type="range" id="tbScrollDivisorH" min="4" max="64" step="1" />
+          <div class="km-sel-info">
+            <span class="pill pill-cyan" id="kmSelectedPos">L0 · Row 0, Col 1</span>
+            <span class="pill pill-emerald" id="kmSelectedCode">KC_Q (0x0014)</span>
           </div>
         </div>
-
-        <div class="toggle-grid">
-          <label class="toggle-row"><span>Invert Vertical Scroll (Standard Wheel)</span><input type="checkbox" id="tbScrollInvertV" /></label>
-          <label class="toggle-row"><span>Invert Horizontal Scroll</span><input type="checkbox" id="tbScrollInvertH" /></label>
-          <label class="toggle-row"><span>Enable Horizontal Scroll</span><input type="checkbox" id="tbScrollHorizontalEnable" /></label>
-          <label class="toggle-row"><span>Axis Lock (Prevent Diagonal Drift)</span><input type="checkbox" id="tbScrollAxisLock" /></label>
+        <div class="kb-canvas-scroll">
+          <div id="kmKeyboardCanvas"></div>
         </div>
       </div>
 
-      <!-- RIGHT TRACKBALL + AUTO-MOUSE -->
-      <div class="stack-col">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Keycode Picker</h2>
+            <p class="card-desc" style="margin-bottom:0;">Assign basic keys, symbols, layers, Tap Dance, Macros, ErgoKeeb trackball controls, or build custom Layer-Tap / Mod-Tap keys.</p>
+          </div>
+          <div class="km-quick-tools">
+            <button type="button" id="btnKmSetTrns" class="btn btn-xs btn-secondary">▽ Transparent</button>
+            <button type="button" id="btnKmClearNo" class="btn btn-xs btn-danger">Clear (KC_NO)</button>
+            <input type="text" id="kmRawInput" class="raw-kc-input" placeholder="e.g. KC_A, LT(1,KC_SPC), 0x7E00" />
+            <button type="button" id="btnKmApplyRaw" class="btn btn-xs btn-primary">Apply</button>
+          </div>
+        </div>
+
+        <!-- Quick Dual-Role Builders -->
+        <div class="builder-strip">
+          <div class="builder-box">
+            <span class="builder-lbl">Layer-Tap <code>LT(L, K)</code>:</span>
+            <select id="kmLtLayer">
+              <option value="0">L0</option>
+              <option value="1" selected>L1</option>
+              <option value="2">L2</option>
+              <option value="3">L3</option>
+              <option value="4">L4</option>
+              <option value="5">L5</option>
+            </select>
+            <input type="text" id="kmLtKey" value="KC_SPC" class="builder-kc-input" placeholder="KC_SPC" />
+            <button type="button" id="btnApplyLT" class="btn btn-xs btn-secondary">Set LT</button>
+          </div>
+          <div class="builder-box">
+            <span class="builder-lbl">Mod-Tap <code>MT(M, K)</code>:</span>
+            <select id="kmMtMod">
+              <option value="1">LCtl</option>
+              <option value="2" selected>LSft</option>
+              <option value="4">LAlt</option>
+              <option value="8">LGui</option>
+              <option value="17">RCtl</option>
+              <option value="18">RSft</option>
+              <option value="20">RAlt</option>
+              <option value="24">RGui</option>
+            </select>
+            <input type="text" id="kmMtKey" value="KC_F" class="builder-kc-input" placeholder="KC_F" />
+            <button type="button" id="btnApplyMT" class="btn btn-xs btn-secondary">Set MT</button>
+          </div>
+          <div class="builder-box" style="flex:1;min-width:180px;">
+            <input type="text" id="kmPickerSearch" class="picker-search" placeholder="Search keycodes (e.g. Copy, Snipe, Esc, F12)…" />
+          </div>
+        </div>
+
+        <div class="kc-tabs" id="kmPickerTabs"></div>
+        <div class="kc-grid" id="kmPickerGrid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB: TRACKBALL & SCROLL ==================== -->
+    <section id="tab-trackball" class="tab-panel hidden">
+      <div id="trackballUnsupportedBanner" class="banner banner-warn hidden">
+        <span><strong>ErgoKeeb Live Trackball HID (0xE0) not detected on this keyboard.</strong> Standard Vial tabs (Keymap, Combos, Tap Dance, Macros, RGB, QMK Settings) work live; flash the ErgoKeeb Dual-Trackball firmware to tune trackballs here.</span>
+      </div>
+
+      <!-- Presets & Persistence Toolbar -->
+      <section class="toolbar-card">
+        <div class="preset-strip">
+          <span class="half-meta">Quick Presets:</span>
+          <button class="btn btn-xs btn-secondary preset-btn" data-preset="default">ErgoKeeb Default</button>
+          <button class="btn btn-xs btn-secondary preset-btn" data-preset="macos">macOS Natural</button>
+          <button class="btn btn-xs btn-secondary preset-btn" data-preset="right_drag">Right Scroll (L1)</button>
+          <button class="btn btn-xs btn-secondary preset-btn" data-preset="left_handed">Left-Handed</button>
+          <button class="btn btn-xs btn-secondary preset-btn" data-preset="high_cpi">4K Precision</button>
+        </div>
+        <div class="toolbar-right">
+          <button id="btnCopyShareLink" class="btn btn-sm btn-ghost">Copy Share Link</button>
+          <button id="btnExportJson" class="btn btn-sm btn-ghost">Export JSON</button>
+          <button id="btnImportJson" class="btn btn-sm btn-ghost">Import JSON</button>
+          <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
+          <button id="btnResetDefaults" class="btn btn-sm btn-danger" disabled>Factory Reset</button>
+          <button id="btnSaveEeprom" class="btn btn-sm btn-emerald" disabled>Save to Keyboard (EEPROM)</button>
+        </div>
+      </section>
+
+      <!-- Live Split Status Bar -->
+      <section class="card">
+        <div class="split-bar">
+          <div class="half-box">
+            <div>
+              <div class="half-meta" style="margin-bottom:4px;">LEFT TRACKBALL</div>
+              <span class="pill pill-cyan" id="visLeftRole">LEFT · SCROLL (L0)</span>
+            </div>
+            <div style="text-align:right;">
+              <div class="mono" style="font-weight:700;" id="visLeftCpi">800 CPI</div>
+              <div class="half-meta" id="visLeftDiv">Div V:24 / H:24</div>
+            </div>
+          </div>
+
+          <div class="layer-preview-box">
+            <span class="layer-preview-label">PREVIEW LAYER</span>
+            <div class="sim-layer-pills" id="previewLayerPills"></div>
+          </div>
+
+          <div class="half-box">
+            <div>
+              <div class="half-meta" style="margin-bottom:4px;">RIGHT TRACKBALL</div>
+              <span class="pill pill-emerald" id="visRightRole">RIGHT · CURSOR (L0)</span>
+            </div>
+            <div style="text-align:right;">
+              <div class="mono" style="font-weight:700;" id="visRightCpi">1000 CPI</div>
+              <div class="half-meta" id="visRightMeta">Snipe 400 · AM L4</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Left & Right Trackball Cards -->
+      <section class="grid-2">
+        <!-- LEFT TRACKBALL -->
         <div class="card">
           <div class="card-header">
             <div>
-              <h2>Right Trackball</h2>
-              <p class="card-desc" style="margin-bottom:0;">Default mode, per-layer overrides, CPI, Snipe mode, and scroll tuning.</p>
+              <h2>Left Trackball</h2>
+              <p class="card-desc" style="margin-bottom:0;">Default mode, per-layer overrides, CPI, and scroll feel.</p>
             </div>
-            <span class="pill pill-emerald" id="rightModeBadge">CURSOR ONLY</span>
+            <span class="pill pill-cyan" id="leftModeBadge">SCROLL ONLY</span>
           </div>
 
-          <div class="mode-selector" id="rightDefaultModeSelector">
+          <div class="mode-selector" id="leftDefaultModeSelector">
             <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
             <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
             <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
@@ -175,131 +220,352 @@
           <div class="layer-box">
             <div class="layer-head">
               <label class="toggle-chip">
-                <input type="checkbox" id="tbRightLayerOverridesEnable" />
-                <span>Enable Per-Layer Overrides (Right)</span>
+                <input type="checkbox" id="tbLeftLayerOverridesEnable" />
+                <span>Enable Per-Layer Overrides (Left)</span>
               </label>
-              <button type="button" id="btnResetRightLayers" class="btn btn-xs btn-ghost">Reset All</button>
+              <button type="button" id="btnResetLeftLayers" class="btn btn-xs btn-ghost">Reset All</button>
             </div>
-            <div class="layer-grid" id="rightLayerGrid"></div>
+            <div class="layer-grid" id="leftLayerGrid"></div>
           </div>
 
           <div class="form-group">
             <div class="label-row">
-              <label for="tbRightCpi">Right Sensor CPI</label>
-              <span class="value-chip" id="valRightCpi">1000</span>
+              <label for="tbLeftCpi">Left Sensor CPI</label>
+              <span class="value-chip" id="valLeftCpi">800</span>
             </div>
-            <input type="range" id="tbRightCpi" min="100" max="4000" step="50" />
+            <input type="range" id="tbLeftCpi" min="100" max="4000" step="50" />
           </div>
 
           <div class="form-row-2">
             <div class="form-group">
               <div class="label-row">
-                <label for="tbSnipeCpi">Snipe Precision CPI</label>
-                <span class="value-chip" id="valSnipeCpi">400</span>
+                <label for="tbScrollDivisorV">Vertical Scroll Divisor</label>
+                <span class="value-chip" id="valScrollDivisorV">24</span>
               </div>
-              <input type="range" id="tbSnipeCpi" min="100" max="1200" step="50" />
+              <input type="range" id="tbScrollDivisorV" min="4" max="64" step="1" />
             </div>
             <div class="form-group">
               <div class="label-row">
-                <label for="tbCpiStep">CPI Up/Down Step</label>
-                <span class="value-chip" id="valCpiStep">200</span>
+                <label for="tbScrollDivisorH">Horizontal Scroll Divisor</label>
+                <span class="value-chip" id="valScrollDivisorH">24</span>
               </div>
-              <input type="range" id="tbCpiStep" min="50" max="500" step="50" />
-            </div>
-          </div>
-
-          <div class="divider"></div>
-          <div class="form-row-2">
-            <div class="form-group">
-              <div class="label-row">
-                <label for="tbRightScrollDivisorV">Right Vertical Scroll Divisor</label>
-                <span class="value-chip" id="valRightScrollDivisorV">24</span>
-              </div>
-              <input type="range" id="tbRightScrollDivisorV" min="4" max="64" step="1" />
-            </div>
-            <div class="form-group">
-              <div class="label-row">
-                <label for="tbRightScrollDivisorH">Right Horizontal Scroll Divisor</label>
-                <span class="value-chip" id="valRightScrollDivisorH">24</span>
-              </div>
-              <input type="range" id="tbRightScrollDivisorH" min="4" max="64" step="1" />
+              <input type="range" id="tbScrollDivisorH" min="4" max="64" step="1" />
             </div>
           </div>
 
           <div class="toggle-grid">
-            <label class="toggle-row"><span>Right Invert Vertical Scroll</span><input type="checkbox" id="tbRightScrollInvertV" /></label>
-            <label class="toggle-row"><span>Right Invert Horizontal Scroll</span><input type="checkbox" id="tbRightScrollInvertH" /></label>
-            <label class="toggle-row"><span>Right Enable Horizontal Scroll</span><input type="checkbox" id="tbRightScrollHorizontalEnable" /></label>
-            <label class="toggle-row"><span>Right Axis Lock</span><input type="checkbox" id="tbRightScrollAxisLock" /></label>
+            <label class="toggle-row"><span>Invert Vertical Scroll (Standard Wheel)</span><input type="checkbox" id="tbScrollInvertV" /></label>
+            <label class="toggle-row"><span>Invert Horizontal Scroll</span><input type="checkbox" id="tbScrollInvertH" /></label>
+            <label class="toggle-row"><span>Enable Horizontal Scroll</span><input type="checkbox" id="tbScrollHorizontalEnable" /></label>
+            <label class="toggle-row"><span>Axis Lock (Prevent Diagonal Drift)</span><input type="checkbox" id="tbScrollAxisLock" /></label>
           </div>
         </div>
 
-        <!-- Auto-Mouse Layer -->
-        <div class="card">
-          <div class="card-header">
-            <h2>Auto-Mouse Layer</h2>
-            <label class="toggle-chip">
-              <input type="checkbox" id="amEnabled" />
-              <span>Enabled</span>
+        <!-- RIGHT TRACKBALL + AUTO-MOUSE -->
+        <div class="stack-col">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Right Trackball</h2>
+                <p class="card-desc" style="margin-bottom:0;">Default mode, per-layer overrides, CPI, Snipe mode, and scroll tuning.</p>
+              </div>
+              <span class="pill pill-emerald" id="rightModeBadge">CURSOR ONLY</span>
+            </div>
+
+            <div class="mode-selector" id="rightDefaultModeSelector">
+              <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
+              <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
+              <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
+              <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
+            </div>
+
+            <div class="layer-box">
+              <div class="layer-head">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="tbRightLayerOverridesEnable" />
+                  <span>Enable Per-Layer Overrides (Right)</span>
+                </label>
+                <button type="button" id="btnResetRightLayers" class="btn btn-xs btn-ghost">Reset All</button>
+              </div>
+              <div class="layer-grid" id="rightLayerGrid"></div>
+            </div>
+
+            <div class="form-group">
+              <div class="label-row">
+                <label for="tbRightCpi">Right Sensor CPI</label>
+                <span class="value-chip" id="valRightCpi">1000</span>
+              </div>
+              <input type="range" id="tbRightCpi" min="100" max="4000" step="50" />
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="tbSnipeCpi">Snipe Precision CPI</label>
+                  <span class="value-chip" id="valSnipeCpi">400</span>
+                </div>
+                <input type="range" id="tbSnipeCpi" min="100" max="1200" step="50" />
+              </div>
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="tbCpiStep">CPI Up/Down Step</label>
+                  <span class="value-chip" id="valCpiStep">200</span>
+                </div>
+                <input type="range" id="tbCpiStep" min="50" max="500" step="50" />
+              </div>
+            </div>
+
+            <div class="divider"></div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="tbRightScrollDivisorV">Right Vertical Scroll Divisor</label>
+                  <span class="value-chip" id="valRightScrollDivisorV">24</span>
+                </div>
+                <input type="range" id="tbRightScrollDivisorV" min="4" max="64" step="1" />
+              </div>
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="tbRightScrollDivisorH">Right Horizontal Scroll Divisor</label>
+                  <span class="value-chip" id="valRightScrollDivisorH">24</span>
+                </div>
+                <input type="range" id="tbRightScrollDivisorH" min="4" max="64" step="1" />
+              </div>
+            </div>
+
+            <div class="toggle-grid">
+              <label class="toggle-row"><span>Right Invert Vertical Scroll</span><input type="checkbox" id="tbRightScrollInvertV" /></label>
+              <label class="toggle-row"><span>Right Invert Horizontal Scroll</span><input type="checkbox" id="tbRightScrollInvertH" /></label>
+              <label class="toggle-row"><span>Right Enable Horizontal Scroll</span><input type="checkbox" id="tbRightScrollHorizontalEnable" /></label>
+              <label class="toggle-row"><span>Right Axis Lock</span><input type="checkbox" id="tbRightScrollAxisLock" /></label>
+            </div>
+          </div>
+
+          <!-- Auto-Mouse Layer -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Auto-Mouse Layer</h2>
+              <label class="toggle-chip">
+                <input type="checkbox" id="amEnabled" />
+                <span>Enabled</span>
+              </label>
+            </div>
+            <div class="form-row-3">
+              <div class="form-group">
+                <label for="amLayer">Target Layer</label>
+                <input type="number" id="amLayer" min="0" max="15" />
+              </div>
+              <div class="form-group">
+                <label for="amTimeout">Timeout (ms)</label>
+                <input type="number" id="amTimeout" min="100" max="5000" step="50" />
+              </div>
+              <div class="form-group">
+                <label for="amThreshold">Threshold</label>
+                <input type="number" id="amThreshold" min="1" max="100" />
+              </div>
+            </div>
+            <label class="toggle-row">
+              <span>Allow Scroll Movement to Trigger Auto-Mouse Layer</span>
+              <input type="checkbox" id="amScrollTriggers" />
             </label>
           </div>
-          <div class="form-row-3">
+        </div>
+      </section>
+    </section>
+
+    <!-- ==================== TAB: COMBOS ==================== -->
+    <section id="tab-combos" class="tab-panel hidden">
+      <div class="vial-split">
+        <div class="card">
+          <div class="card-header">
+            <h2>Combos</h2>
+            <span class="pill pill-cyan" id="comboCountBadge">0 / 16 ACTIVE</span>
+          </div>
+          <div id="comboSlotList" class="slot-list"></div>
+        </div>
+        <div class="card" id="comboEditorBody"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB: TAP DANCE ==================== -->
+    <section id="tab-tapdance" class="tab-panel hidden">
+      <div class="vial-split">
+        <div class="card">
+          <div class="card-header">
+            <h2>Tap Dance</h2>
+            <span class="pill pill-violet" id="tdCountBadge">0 / 16 ACTIVE</span>
+          </div>
+          <div id="tdSlotList" class="slot-list"></div>
+        </div>
+        <div class="card" id="tdEditorBody"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB: MACROS ==================== -->
+    <section id="tab-macros" class="tab-panel hidden">
+      <div class="card">
+        <div class="card-header" style="margin-bottom:8px;">
+          <div>
+            <h2>Macro Memory Budget</h2>
+            <p class="card-desc" style="margin-bottom:0;">All macros share the keyboard's EEPROM macro buffer.</p>
+          </div>
+          <span class="mono" id="macroMemoryText">0 / 512 bytes (0%)</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="macroMemoryBar" style="width:0%;"></div>
+        </div>
+      </div>
+
+      <div class="vial-split">
+        <div class="card">
+          <div class="card-header">
+            <h2>Macro Slots</h2>
+          </div>
+          <div id="macroSlotList" class="slot-list"></div>
+        </div>
+        <div class="card" id="macroEditorBody"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB: KEY OVERRIDES ==================== -->
+    <section id="tab-keyoverrides" class="tab-panel hidden">
+      <div class="vial-split">
+        <div class="card">
+          <div class="card-header">
+            <h2>Key Overrides</h2>
+            <span class="pill pill-emerald" id="koCountBadge">0 / 16 ENABLED</span>
+          </div>
+          <div id="koSlotList" class="slot-list"></div>
+        </div>
+        <div class="card" id="koEditorBody"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB: LIGHTING (VIALRGB) ==================== -->
+    <section id="tab-lighting" class="tab-panel hidden">
+      <div id="rgbUnsupportedNote" class="banner banner-warn hidden">
+        <span><strong>VialRGB is not enabled on this keyboard.</strong></span>
+      </div>
+
+      <div id="rgbControlsWrap" class="card">
+        <div class="card-header">
+          <div>
+            <h2>VialRGB Lighting</h2>
+            <p class="card-desc" style="margin-bottom:0;">Preview RGB Matrix animations, brightness, speed, and color live on your keyboard.</p>
+          </div>
+          <button type="button" id="btnRgbSave" class="btn btn-sm btn-emerald" disabled>Save Lighting to EEPROM</button>
+        </div>
+
+        <div class="rgb-grid">
+          <div>
             <div class="form-group">
-              <label for="amLayer">Target Layer</label>
-              <input type="number" id="amLayer" min="0" max="15" />
+              <label for="rgbEffectSelect">Animation Effect</label>
+              <select id="rgbEffectSelect"></select>
             </div>
             <div class="form-group">
-              <label for="amTimeout">Timeout (ms)</label>
-              <input type="number" id="amTimeout" min="100" max="5000" step="50" />
+              <div class="label-row">
+                <label for="rgbBrightness">Brightness</label>
+                <span class="value-chip" id="valRgbBrightness">140 / 180</span>
+              </div>
+              <input type="range" id="rgbBrightness" min="0" max="255" step="1" />
             </div>
             <div class="form-group">
-              <label for="amThreshold">Threshold</label>
-              <input type="number" id="amThreshold" min="1" max="100" />
+              <div class="label-row">
+                <label for="rgbSpeed">Animation Speed</label>
+                <span class="value-chip" id="valRgbSpeed">128</span>
+              </div>
+              <input type="range" id="rgbSpeed" min="0" max="255" step="1" />
+            </div>
+            <div class="form-group">
+              <div class="label-row">
+                <label for="rgbHue">Hue</label>
+                <span class="value-chip" id="valRgbHue">132</span>
+              </div>
+              <input type="range" id="rgbHue" class="hue-slider" min="0" max="255" step="1" />
+            </div>
+            <div class="form-group">
+              <div class="label-row">
+                <label for="rgbSat">Saturation</label>
+                <span class="value-chip" id="valRgbSat">230</span>
+              </div>
+              <input type="range" id="rgbSat" min="0" max="255" step="1" />
             </div>
           </div>
-          <label class="toggle-row">
-            <span>Allow Scroll Movement to Trigger Auto-Mouse Layer</span>
-            <input type="checkbox" id="amScrollTriggers" />
-          </label>
+
+          <div class="rgb-preview-panel">
+            <div class="rgb-swatch" id="rgbColorSwatch"></div>
+            <div class="half-meta">Live HSV Color Preview</div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Live Trackball Hardware Test Zone -->
-    <section class="card">
-      <div class="card-header">
+    <!-- ==================== TAB: QMK SETTINGS ==================== -->
+    <section id="tab-qmksettings" class="tab-panel hidden">
+      <div class="toolbar-card">
         <div>
-          <h2>Live Trackball &amp; Scroll Feel Tester</h2>
-          <p class="card-desc" style="margin-bottom:0;">Roll your Left and Right trackballs inside the pad below to test your settings immediately.</p>
+          <strong>QMK Firmware Settings</strong>
+          <div class="card-desc" style="margin-bottom:0;">Tune Tapping Term, Permissive Hold, Chordal Hold, Flow Tap, Combo Term, and One-Shot behavior in real time.</div>
         </div>
-        <button id="btnResetTestPad" class="btn btn-xs btn-secondary">Reset Counters</button>
+        <button type="button" id="btnQmkReset" class="btn btn-sm btn-danger" disabled>Reset QMK Settings</button>
       </div>
-      <div class="test-grid">
-        <div class="hw-canvas-wrap" id="hwTestZone">
-          <canvas id="hwTestCanvas" width="600" height="185"></canvas>
-          <div class="hw-hint">Move cursor or scroll inside this pad</div>
+      <div id="qmkSettingsContainer" class="grid-2"></div>
+    </section>
+
+    <!-- ==================== TAB: MATRIX & TRACKBALL TESTER ==================== -->
+    <section id="tab-tester" class="tab-panel hidden">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Switch Matrix Tester</h2>
+            <p class="card-desc" style="margin-bottom:0;">Test every physical switch directly over WebHID (requires keyboard unlocked) or type locally in Demo Mode.</p>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="pill pill-emerald" id="matrixTestedCount">0 / 42 keys verified</span>
+            <button type="button" id="btnMatrixToggle" class="btn btn-sm btn-primary">Start Live Matrix Poll (WebHID)</button>
+            <button type="button" id="btnMatrixReset" class="btn btn-xs btn-secondary">Reset Tested Keys</button>
+          </div>
         </div>
-        <div class="hw-metrics">
-          <div class="stat-box">
-            <div class="stat-lbl">Vertical Scroll</div>
-            <div class="stat-val text-cyan" id="testScrollV">0 (idle)</div>
+        <div class="kb-canvas-scroll">
+          <div id="matrixTesterCanvas"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Live Trackball &amp; Scroll Feel Tester</h2>
+            <p class="card-desc" style="margin-bottom:0;">Roll your Left and Right trackballs inside the pad below to test your CPI, scroll direction, and mouse buttons.</p>
           </div>
-          <div class="stat-box">
-            <div class="stat-lbl">Horizontal Scroll</div>
-            <div class="stat-val text-cyan" id="testScrollH">0 (idle)</div>
+          <button id="btnResetTestPad" class="btn btn-xs btn-secondary">Reset Counters</button>
+        </div>
+        <div class="test-grid">
+          <div class="hw-canvas-wrap" id="hwTestZone">
+            <canvas id="hwTestCanvas" width="600" height="185"></canvas>
+            <div class="hw-hint">Move cursor or scroll inside this pad</div>
           </div>
-          <div class="stat-box">
-            <div class="stat-lbl">Cursor Movement</div>
-            <div class="stat-val" id="testCursorDelta">dx:0 dy:0</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-lbl">Mouse Buttons</div>
-            <div class="mbtn-row">
-              <span class="mbtn" data-btn="0">L</span>
-              <span class="mbtn" data-btn="2">R</span>
-              <span class="mbtn" data-btn="1">M</span>
-              <span class="mbtn" data-btn="3">B4</span>
-              <span class="mbtn" data-btn="4">B5</span>
+          <div class="hw-metrics">
+            <div class="stat-box">
+              <div class="stat-lbl">Vertical Scroll</div>
+              <div class="stat-val text-cyan" id="testScrollV">0 (idle)</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-lbl">Horizontal Scroll</div>
+              <div class="stat-val text-cyan" id="testScrollH">0 (idle)</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-lbl">Cursor Movement</div>
+              <div class="stat-val" id="testCursorDelta">dx:0 dy:0</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-lbl">Mouse Buttons</div>
+              <div class="mbtn-row">
+                <span class="mbtn" data-btn="0">L</span>
+                <span class="mbtn" data-btn="2">R</span>
+                <span class="mbtn" data-btn="1">M</span>
+                <span class="mbtn" data-btn="3">B4</span>
+                <span class="mbtn" data-btn="4">B5</span>
+              </div>
             </div>
           </div>
         </div>
@@ -307,13 +573,51 @@
     </section>
 
     <footer class="site-footer">
-      ErgoKeeb WebHID Trackball Configurator · Works alongside <a href="https://vial.rocks" target="_blank" rel="noopener">Vial</a> (keymap/RGB/macros) · Zero server required
+      ErgoKeeb WebHID &amp; Vial Studio · 100% browser-based, zero install, zero server · Works with ErgoKeeb Dual-Trackball &amp; Vial-compatible keyboards
     </footer>
+  </div>
+
+  <!-- Keycode Picker Modal (used by Combos, Tap Dance, Macros, Key Overrides) -->
+  <div id="kcPickerModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-wide">
+      <div class="card-header">
+        <h2 id="kcModalTitle">Pick Keycode</h2>
+        <button type="button" id="btnCloseKcModal" class="btn btn-xs btn-ghost">Close ×</button>
+      </div>
+      <div class="modal-toolbar">
+        <input type="text" id="kcModalSearch" class="picker-search" placeholder="Search keycodes…" />
+        <input type="text" id="kcModalRaw" class="raw-kc-input" placeholder="Raw QMK or hex (e.g. KC_ESC)" />
+        <button type="button" id="btnKcModalApplyRaw" class="btn btn-xs btn-primary">Apply Raw</button>
+      </div>
+      <div class="kc-tabs" id="kcModalTabs"></div>
+      <div class="kc-grid modal-kc-grid" id="kcModalGrid"></div>
+    </div>
+  </div>
+
+  <!-- Vial Security Unlock Modal -->
+  <div id="unlockModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="card-header">
+        <h2>Unlock Keyboard (Vial Security)</h2>
+        <button type="button" id="btnCloseUnlockModal" class="btn btn-xs btn-ghost">Cancel</button>
+      </div>
+      <p class="card-desc" id="unlockKeysHint">Hold the highlighted keys together until the progress bar completes.</p>
+      <div class="kb-canvas-scroll" style="margin-bottom:14px;">
+        <div id="unlockMiniKeyboard" data-mini="1"></div>
+      </div>
+      <div class="progress-track" style="margin-bottom:8px;">
+        <div class="progress-fill" id="unlockProgressBar" style="width:0%;"></div>
+      </div>
+      <div class="half-meta" id="unlockCounterText">Waiting for unlock combo…</div>
+    </div>
   </div>
 
   <div id="toastContainer" class="toast-container"></div>
 
+  <script src="./keycodes.js"></script>
   <script src="./webhid.js"></script>
+  <script src="./vial-protocol.js"></script>
+  <script src="./vial-ui.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

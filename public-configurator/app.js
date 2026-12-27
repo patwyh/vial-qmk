@@ -1,4 +1,4 @@
-// ErgoKeeb Public Live Trackball Configurator (Static WebHID App)
+// ErgoKeeb Public Live WebHID & Vial Configurator (Main Coordinator + Trackball Module)
 (function () {
   const $ = (id) => document.getElementById(id);
 
@@ -42,9 +42,7 @@
   };
 
   const PRESETS = {
-    default: {
-      ...DEFAULT_CONFIG,
-    },
+    default: { ...DEFAULT_CONFIG },
     macos: {
       ...DEFAULT_CONFIG,
       scrollInvertV: false,
@@ -80,10 +78,12 @@
 
   const hid = new window.ErgoKeebWebHID();
   const state = {
+    activeTab: 'keymap',
     config: structuredClone(DEFAULT_CONFIG),
     layerCount: 6,
     previewLayer: 0,
     deviceName: '',
+    hasTrackballHid: false,
     dirtyEeprom: false,
     syncTimer: null,
     testV: 0,
@@ -101,7 +101,17 @@
       el.style.opacity = '0';
       el.style.transition = 'opacity 0.25s ease';
       setTimeout(() => el.remove(), 260);
-    }, 3200);
+    }, 3400);
+  }
+
+  function switchTab(tabName) {
+    state.activeTab = tabName;
+    document.querySelectorAll('#mainTabBar .main-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
+    document.querySelectorAll('.tab-panel').forEach((panel) => {
+      panel.classList.toggle('hidden', panel.id !== `tab-${tabName}`);
+    });
   }
 
   function effectiveMode(side, layerIdx) {
@@ -168,11 +178,14 @@
 
   function updateConnectionUi() {
     const connected = hid.connected;
+    const tbConnected = connected && state.hasTrackballHid;
+
     $('btnConnect').classList.toggle('hidden', connected);
     $('btnConnectAny').classList.toggle('hidden', connected);
     $('btnDisconnect').classList.toggle('hidden', !connected);
-    $('btnSaveEeprom').disabled = !connected;
-    $('btnResetDefaults').disabled = !connected;
+    $('btnSaveEeprom').disabled = !tbConnected;
+    $('btnResetDefaults').disabled = !tbConnected;
+    $('trackballUnsupportedBanner').classList.toggle('hidden', !connected || state.hasTrackballHid);
 
     const pill = $('connPill');
     const banner = $('statusBanner');
@@ -182,14 +195,14 @@
       pill.textContent = `CONNECTED · ${state.deviceName.toUpperCase()}`;
       pill.className = 'pill pill-emerald';
       banner.className = 'banner banner-ok';
-      bannerTxt.innerHTML = state.dirtyEeprom
-        ? `Live changes applied to <strong>${state.deviceName}</strong> — click <strong>Save to Keyboard (EEPROM)</strong> to keep them after unplugging.`
-        : `Connected to <strong>${state.deviceName}</strong> via WebHID. Settings are synced with keyboard memory.`;
+      bannerTxt.innerHTML = state.dirtyEeprom && state.hasTrackballHid
+        ? `Live changes applied to <strong>${state.deviceName}</strong> — click <strong>Save to Keyboard (EEPROM)</strong> on the Trackball tab to keep trackball edits after unplugging. Keymap/Vial edits save automatically.`
+        : `Connected to <strong>${state.deviceName}</strong> via WebHID. Keymap, Combos, Tap Dance, Macros, RGB, QMK Settings${state.hasTrackballHid ? ' & Dual Trackballs' : ''} are live.`;
     } else {
       pill.textContent = 'DEMO MODE · NOT CONNECTED';
       pill.className = 'pill pill-amber';
       banner.className = 'banner banner-info';
-      bannerTxt.innerHTML = 'Plug in your ErgoKeeb keyboard via USB-C and click <strong>Connect ErgoKeeb</strong> to tune it live.';
+      bannerTxt.innerHTML = 'Plug in your ErgoKeeb (or any Vial keyboard) via USB-C and click <strong>Connect ErgoKeeb</strong> to configure everything live.';
     }
   }
 
@@ -274,13 +287,13 @@
   }
 
   function scheduleLiveSync() {
-    if (!hid.connected || !$('chkLiveSync').checked) return;
+    if (!hid.connected || !state.hasTrackballHid || !$('chkLiveSync').checked) return;
     clearTimeout(state.syncTimer);
     state.syncTimer = setTimeout(async () => {
       try {
         await hid.writeFullConfig(state.config, false);
       } catch (err) {
-        showToast(`Live sync failed: ${err.message}`, 'error');
+        showToast(`Live trackball sync failed: ${err.message}`, 'error');
       }
     }, 90);
   }
@@ -293,24 +306,32 @@
 
   async function connectKeyboard(anyQmk = false) {
     try {
-      const { deviceName, info } = await hid.connect(anyQmk);
+      const { deviceName, hasTrackballHid, info } = await hid.connect(anyQmk);
       state.deviceName = deviceName;
-      state.layerCount = info.layerCount || 6;
-      state.previewLayer = info.activeLayer || 0;
+      state.hasTrackballHid = Boolean(hasTrackballHid);
 
-      // If user opened a share link (?cfg=...), ask whether to push it or load from keyboard
-      const hasUrlCfg = new URLSearchParams(window.location.search).has('cfg');
-      if (hasUrlCfg && confirm(`Connected to ${deviceName}!\n\nApply the shared link configuration to your keyboard now? (Cancel to load the keyboard's existing settings instead.)`)) {
-        await hid.writeFullConfig(state.config, false);
-        state.dirtyEeprom = true;
-        showToast('Shared config applied live! Click Save to Keyboard to keep permanently.', 'success');
-      } else {
-        const full = await hid.readFullConfig();
-        state.config = { ...DEFAULT_CONFIG, ...full.config };
-        state.dirtyEeprom = false;
-        showToast(`Connected to ${deviceName} and loaded saved settings!`, 'success');
+      if (hasTrackballHid && info) {
+        state.layerCount = info.layerCount || 6;
+        state.previewLayer = info.activeLayer || 0;
+
+        const hasUrlCfg = new URLSearchParams(window.location.search).has('cfg');
+        if (hasUrlCfg && confirm(`Connected to ${deviceName}!\n\nApply the shared trackball link configuration to your keyboard now? (Cancel to load the keyboard's existing settings instead.)`)) {
+          await hid.writeFullConfig(state.config, false);
+          state.dirtyEeprom = true;
+          showToast('Shared trackball config applied live! Click Save to Keyboard to keep permanently.', 'success');
+        } else {
+          const full = await hid.readFullConfig();
+          state.config = { ...DEFAULT_CONFIG, ...full.config };
+          state.dirtyEeprom = false;
+        }
       }
+
       render();
+
+      // Load full Vial state (Keymap, Combos, Tap Dance, Macros, Key Overrides, RGB, QMK Settings)
+      if (window.ErgoKeebVialUI) {
+        await window.ErgoKeebVialUI.onConnect({ deviceName, hasTrackballHid, info });
+      }
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -318,7 +339,7 @@
 
   function loadShareLinkFromUrl() {
     const raw = new URLSearchParams(window.location.search).get('cfg');
-    if (!raw) return;
+    if (!raw) return false;
     try {
       const json = atob(raw.replace(/-/g, '+').replace(/_/g, '/'));
       const parsed = JSON.parse(json);
@@ -328,13 +349,19 @@
         leftLayerModes: parsed.leftLayerModes || {},
         rightLayerModes: parsed.rightLayerModes || {},
       };
-      showToast('Loaded shared ErgoKeeb preset from URL!', 'info');
+      showToast('Loaded shared ErgoKeeb trackball preset from URL!', 'info');
+      return true;
     } catch {
-      // ignore invalid URL cfg
+      return false;
     }
   }
 
   function bindControls() {
+    // Main navigation tabs
+    document.querySelectorAll('#mainTabBar .main-tab').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
     const bind = (id, fn) => {
       const el = $(id);
       if (!el) return;
@@ -404,29 +431,34 @@
       await hid.disconnect();
       showToast('Disconnected keyboard.', 'info');
     });
-    hid.onDisconnectCallback = () => updateConnectionUi();
+    hid.onDisconnectCallback = () => {
+      state.hasTrackballHid = false;
+      state.dirtyEeprom = false;
+      updateConnectionUi();
+      if (window.ErgoKeebVialUI) window.ErgoKeebVialUI.onDisconnect();
+    };
 
     $('btnSaveEeprom').addEventListener('click', async () => {
-      if (!hid.connected) return;
+      if (!hid.connected || !state.hasTrackballHid) return;
       try {
         await hid.writeFullConfig(state.config, true);
         state.dirtyEeprom = false;
         updateConnectionUi();
-        showToast('Saved permanently to keyboard EEPROM!', 'success');
+        showToast('Saved trackball settings permanently to keyboard EEPROM!', 'success');
       } catch (err) {
         showToast(`EEPROM save failed: ${err.message}`, 'error');
       }
     });
 
     $('btnResetDefaults').addEventListener('click', async () => {
-      if (!hid.connected) return;
+      if (!hid.connected || !state.hasTrackballHid) return;
       if (!confirm('Reset all trackball & auto-mouse settings on your keyboard back to factory defaults?')) return;
       try {
         const full = await hid.resetDefaults();
         state.config = { ...DEFAULT_CONFIG, ...full.config };
         state.dirtyEeprom = false;
         render();
-        showToast('Keyboard reset to factory defaults!', 'success');
+        showToast('Trackball settings reset to factory defaults!', 'success');
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -438,7 +470,7 @@
       const url = `${window.location.origin}${window.location.pathname}?cfg=${b64}`;
       try {
         await navigator.clipboard.writeText(url);
-        showToast('Shareable configuration link copied to clipboard!', 'success');
+        showToast('Shareable trackball config link copied to clipboard!', 'success');
       } catch {
         prompt('Copy your shareable ErgoKeeb configuration link:', url);
       }
@@ -549,9 +581,13 @@
       $('btnConnect').disabled = true;
       $('btnConnectAny').disabled = true;
     }
-    loadShareLinkFromUrl();
+    const openedShareCfg = loadShareLinkFromUrl();
     bindControls();
     initTestPad();
+    if (window.ErgoKeebVialUI) {
+      window.ErgoKeebVialUI.init({ hid, showToast });
+    }
     render();
+    switchTab(openedShareCfg ? 'trackball' : 'keymap');
   });
 })();
