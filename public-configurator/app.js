@@ -372,6 +372,7 @@
     if ($('tpLeftSideSection')) $('tpLeftSideSection').classList.toggle('hidden', !showLeft);
     if ($('tpVisRightBox')) $('tpVisRightBox').classList.toggle('hidden', !showRight);
     if ($('tpRightSideSection')) $('tpRightSideSection').classList.toggle('hidden', !showRight);
+    if ($('tpSideGrid')) $('tpSideGrid').classList.toggle('single-side', isSingleSide);
     if ($('tpSplitBar')) $('tpSplitBar').classList.toggle('single-side', isSingleSide);
 
     const capPill = $('tbCapabilityPill');
@@ -548,14 +549,14 @@
       $('tpVisLeftRole').textContent = `LEFT · ${MODE_META[lEff].short} (L${state.previewLayer})`;
       $('tpVisLeftRole').className = `pill ${MODE_META[lEff].pill}`;
     }
-    if ($('tpVisLeftCpi')) $('tpVisLeftCpi').textContent = `${c.leftCpi} CPI`;
+    if ($('tpVisLeftCpi')) $('tpVisLeftCpi').textContent = `${effectiveCpi('left', state.previewLayer).cpi} CPI${effectiveCpi('left', state.previewLayer).isOverride ? ' ★' : ''}`;
     if ($('tpVisLeftDiv')) $('tpVisLeftDiv').textContent = `Div V:${c.scrollDivisorV} / H:${c.scrollDivisorH}`;
     if ($('tpVisRightRole')) {
       $('tpVisRightRole').textContent = `RIGHT · ${MODE_META[rEff].short} (L${state.previewLayer})`;
       $('tpVisRightRole').className = `pill ${MODE_META[rEff].pill}`;
     }
-    if ($('tpVisRightCpi')) $('tpVisRightCpi').textContent = `${c.rightCpi} CPI`;
-    if ($('tpVisRightMeta')) $('tpVisRightMeta').textContent = `AM ${c.autoMouseEnabled ? 'L' + c.autoMouseLayer : 'OFF'}`;
+    if ($('tpVisRightCpi')) $('tpVisRightCpi').textContent = `${effectiveCpi('right', state.previewLayer).cpi} CPI${effectiveCpi('right', state.previewLayer).isOverride ? ' ★' : ''}`;
+    if ($('tpVisRightMeta')) $('tpVisRightMeta').textContent = `Snipe ${c.snipeCpi} · AM ${c.autoMouseEnabled ? 'L' + c.autoMouseLayer : 'OFF'}`;
 
     if ($('tpLeftDefaultModeSelector')) renderModeSelector('tpLeftDefaultModeSelector', c.leftDefaultMode);
     if ($('tpLeftModeBadge')) {
@@ -570,7 +571,11 @@
     renderLayerCpiGrid('tpLeftLayerCpiGrid', 'left');
     if ($('tpScrollDivisorV')) $('tpScrollDivisorV').value = c.scrollDivisorV;
     if ($('valTpScrollDivisorV')) $('valTpScrollDivisorV').textContent = c.scrollDivisorV;
+    if ($('tpScrollDivisorH')) $('tpScrollDivisorH').value = c.scrollDivisorH;
+    if ($('valTpScrollDivisorH')) $('valTpScrollDivisorH').textContent = c.scrollDivisorH;
     if ($('tpScrollInvertV')) $('tpScrollInvertV').checked = Boolean(c.scrollInvertV);
+    if ($('tpScrollInvertH')) $('tpScrollInvertH').checked = Boolean(c.scrollInvertH);
+    if ($('tpScrollHorizontalEnable')) $('tpScrollHorizontalEnable').checked = Boolean(c.scrollHorizontalEnable);
     if ($('tpScrollAxisLock')) $('tpScrollAxisLock').checked = Boolean(c.scrollAxisLock);
 
     if ($('tpRightDefaultModeSelector')) renderModeSelector('tpRightDefaultModeSelector', c.rightDefaultMode);
@@ -586,13 +591,31 @@
     renderLayerCpiGrid('tpRightLayerCpiGrid', 'right');
     if ($('tpRightScrollDivisorV')) $('tpRightScrollDivisorV').value = c.rightScrollDivisorV;
     if ($('valTpRightScrollDivisorV')) $('valTpRightScrollDivisorV').textContent = c.rightScrollDivisorV;
+    if ($('tpRightScrollDivisorH')) $('tpRightScrollDivisorH').value = c.rightScrollDivisorH;
+    if ($('valTpRightScrollDivisorH')) $('valTpRightScrollDivisorH').textContent = c.rightScrollDivisorH;
     if ($('tpRightScrollInvertV')) $('tpRightScrollInvertV').checked = Boolean(c.rightScrollInvertV);
+    if ($('tpRightScrollInvertH')) $('tpRightScrollInvertH').checked = Boolean(c.rightScrollInvertH);
+    if ($('tpRightScrollHorizontalEnable')) $('tpRightScrollHorizontalEnable').checked = Boolean(c.rightScrollHorizontalEnable);
     if ($('tpRightScrollAxisLock')) $('tpRightScrollAxisLock').checked = Boolean(c.rightScrollAxisLock);
+
+    const tpCadProf = CAD_PROFILES[Number(c.cadProfile) || 0] || CAD_PROFILES[0];
+    if ($('tpCadProfileSelect')) $('tpCadProfileSelect').value = String(tpCadProf.id);
+    if ($('tpCadReleaseMs')) $('tpCadReleaseMs').value = String(c.cadReleaseMs ?? 140);
+    if ($('valTpCadReleaseMs')) $('valTpCadReleaseMs').textContent = String(c.cadReleaseMs ?? 140);
+    if ($('tpCadInvertOrbitX')) $('tpCadInvertOrbitX').checked = Boolean(c.cadInvertOrbitX);
+    if ($('tpCadInvertOrbitY')) $('tpCadInvertOrbitY').checked = Boolean(c.cadInvertOrbitY);
+    if ($('tpCadInvertPan')) $('tpCadInvertPan').checked = Boolean(c.cadInvertPan);
+    if ($('tpCadChordHint')) $('tpCadChordHint').innerHTML = `Orbit: <code>${tpCadProf.orbit}</code> · Pan: <code>${tpCadProf.pan}</code>`;
 
     if ($('tpAmEnabled')) $('tpAmEnabled').checked = Boolean(c.autoMouseEnabled);
     if ($('tpAmLayer')) $('tpAmLayer').value = c.autoMouseLayer;
     if ($('tpAmTimeout')) $('tpAmTimeout').value = c.autoMouseTimeoutMs;
     if ($('tpAmThreshold')) $('tpAmThreshold').value = c.autoMouseThreshold;
+    if ($('tpAmScrollTriggers')) $('tpAmScrollTriggers').checked = Boolean(c.scrollTriggersAutoMouse);
+    if ($('tpSnipeCpi')) $('tpSnipeCpi').value = c.snipeCpi;
+    if ($('valTpSnipeCpi')) $('valTpSnipeCpi').textContent = c.snipeCpi;
+    if ($('tpCpiStep')) $('tpCpiStep').value = c.cpiStep;
+    if ($('valTpCpiStep')) $('valTpCpiStep').textContent = c.cpiStep;
     if ($('tpAmToggleComboEnabled')) $('tpAmToggleComboEnabled').checked = Boolean(c.amToggleComboEnabled);
     if ($('tpAmToggleKey1Row')) $('tpAmToggleKey1Row').value = c.amToggleKey1Row ?? 4;
     if ($('tpAmToggleKey1Col')) $('tpAmToggleKey1Col').value = c.amToggleKey1Col ?? 6;
@@ -852,17 +875,31 @@
     bind('tpLeftLayerOverridesEnable', (el) => (state.config.leftLayerOverridesEnable = el.checked));
     bind('tpLeftCpi', (el) => (state.config.leftCpi = Number(el.value)));
     bind('tpScrollDivisorV', (el) => (state.config.scrollDivisorV = Number(el.value)));
+    bind('tpScrollDivisorH', (el) => (state.config.scrollDivisorH = Number(el.value)));
     bind('tpScrollInvertV', (el) => (state.config.scrollInvertV = el.checked));
+    bind('tpScrollInvertH', (el) => (state.config.scrollInvertH = el.checked));
+    bind('tpScrollHorizontalEnable', (el) => (state.config.scrollHorizontalEnable = el.checked));
     bind('tpScrollAxisLock', (el) => (state.config.scrollAxisLock = el.checked));
     bind('tpRightLayerOverridesEnable', (el) => (state.config.rightLayerOverridesEnable = el.checked));
     bind('tpRightCpi', (el) => (state.config.rightCpi = Number(el.value)));
     bind('tpRightScrollDivisorV', (el) => (state.config.rightScrollDivisorV = Number(el.value)));
+    bind('tpRightScrollDivisorH', (el) => (state.config.rightScrollDivisorH = Number(el.value)));
     bind('tpRightScrollInvertV', (el) => (state.config.rightScrollInvertV = el.checked));
+    bind('tpRightScrollInvertH', (el) => (state.config.rightScrollInvertH = el.checked));
+    bind('tpRightScrollHorizontalEnable', (el) => (state.config.rightScrollHorizontalEnable = el.checked));
     bind('tpRightScrollAxisLock', (el) => (state.config.rightScrollAxisLock = el.checked));
+    bind('tpCadProfileSelect', (el) => (state.config.cadProfile = Number(el.value) || 0));
+    bind('tpCadReleaseMs', (el) => (state.config.cadReleaseMs = Number(el.value) || 140));
+    bind('tpCadInvertOrbitX', (el) => (state.config.cadInvertOrbitX = el.checked));
+    bind('tpCadInvertOrbitY', (el) => (state.config.cadInvertOrbitY = el.checked));
+    bind('tpCadInvertPan', (el) => (state.config.cadInvertPan = el.checked));
     bind('tpAmEnabled', (el) => (state.config.autoMouseEnabled = el.checked));
     bind('tpAmLayer', (el) => (state.config.autoMouseLayer = Number(el.value)));
     bind('tpAmTimeout', (el) => (state.config.autoMouseTimeoutMs = Number(el.value)));
     bind('tpAmThreshold', (el) => (state.config.autoMouseThreshold = Number(el.value)));
+    bind('tpAmScrollTriggers', (el) => (state.config.scrollTriggersAutoMouse = el.checked));
+    bind('tpSnipeCpi', (el) => (state.config.snipeCpi = Number(el.value)));
+    bind('tpCpiStep', (el) => (state.config.cpiStep = Number(el.value)));
     bind('tpAmToggleComboEnabled', (el) => (state.config.amToggleComboEnabled = el.checked));
     bind('tpAmToggleKey1Row', (el) => (state.config.amToggleKey1Row = Math.max(0, Math.min(15, Number(el.value) || 0))));
     bind('tpAmToggleKey1Col', (el) => (state.config.amToggleKey1Col = Math.max(0, Math.min(15, Number(el.value) || 0))));
@@ -1101,8 +1138,90 @@
     },
   };
 
+  function initCollapsibleCards() {
+    const STORAGE_KEY = 'ergokeeb_collapsed_cards';
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; } catch {}
+
+    const saveState = () => {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch {}
+    };
+
+    const syncToggleAllBtn = (tabId, btnId) => {
+      const btn = $(btnId);
+      if (!btn) return;
+      const cards = Array.from(document.querySelectorAll(`#${tabId} .collapsible-card`));
+      const anyExpanded = cards.some((c) => !c.classList.contains('collapsed'));
+      btn.textContent = anyExpanded ? 'Collapse All' : 'Expand All';
+    };
+
+    const setCardCollapsed = (card, collapsed) => {
+      card.classList.toggle('collapsed', collapsed);
+      const btn = card.querySelector(':scope > .card-header .card-collapse-btn');
+      if (btn) btn.setAttribute('aria-expanded', String(!collapsed));
+      const key = card.dataset.collapseKey;
+      if (key) {
+        if (collapsed) saved[key] = true;
+        else delete saved[key];
+        saveState();
+      }
+      syncToggleAllBtn('tab-trackball', 'btnTbToggleCollapseAll');
+      syncToggleAllBtn('tab-trackpad', 'btnTpToggleCollapseAll');
+    };
+
+    document.querySelectorAll('.collapsible-card').forEach((card) => {
+      const header = card.querySelector(':scope > .card-header');
+      if (!header || header.querySelector('.card-collapse-btn')) return;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'card-collapse-btn';
+      btn.setAttribute('aria-label', 'Toggle section');
+      btn.textContent = '▾';
+
+      let rightWrap = header.querySelector(':scope > .header-right');
+      if (!rightWrap) {
+        rightWrap = document.createElement('div');
+        rightWrap.className = 'header-right';
+        if (header.children.length >= 2) {
+          rightWrap.appendChild(header.lastElementChild);
+        }
+        header.appendChild(rightWrap);
+      }
+      rightWrap.appendChild(btn);
+
+      const initialCollapsed = Boolean(card.dataset.collapseKey && saved[card.dataset.collapseKey]);
+      card.classList.toggle('collapsed', initialCollapsed);
+      btn.setAttribute('aria-expanded', String(!initialCollapsed));
+
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setCardCollapsed(card, !card.classList.contains('collapsed'));
+      });
+      header.addEventListener('click', (e) => {
+        if (e.target.closest('button, input, select, label, a, textarea')) return;
+        setCardCollapsed(card, !card.classList.contains('collapsed'));
+      });
+    });
+
+    const wireToggleAll = (tabId, btnId) => {
+      const btn = $(btnId);
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        const cards = Array.from(document.querySelectorAll(`#${tabId} .collapsible-card`));
+        const anyExpanded = cards.some((c) => !c.classList.contains('collapsed'));
+        cards.forEach((c) => setCardCollapsed(c, anyExpanded));
+      });
+      syncToggleAllBtn(tabId, btnId);
+    };
+
+    wireToggleAll('tab-trackball', 'btnTbToggleCollapseAll');
+    wireToggleAll('tab-trackpad', 'btnTpToggleCollapseAll');
+  }
+
   window.addEventListener('DOMContentLoaded', () => {
     initTheme();
+    initCollapsibleCards();
     if (!window.ErgoKeebWebHID.isSupported()) {
       $('browserWarnBanner').classList.remove('hidden');
       $('btnConnect').disabled = true;

@@ -227,6 +227,7 @@
           <button class="btn btn-xs btn-secondary preset-btn" data-preset="high_cpi">4K Precision</button>
         </div>
         <div class="toolbar-right">
+          <button type="button" id="btnTbToggleCollapseAll" class="btn btn-sm btn-ghost">Collapse All</button>
           <button id="btnCopyShareLink" class="btn btn-sm btn-ghost">Copy Share Link</button>
           <button id="btnExportJson" class="btn btn-sm btn-ghost">Export JSON</button>
           <button id="btnImportJson" class="btn btn-sm btn-ghost">Import JSON</button>
@@ -237,45 +238,47 @@
       </section>
 
       <!-- Live Split Status Bar -->
-      <section class="card">
+      <section class="card collapsible-card" data-collapse-key="tb-status">
         <div class="card-header" style="margin-bottom:10px;">
           <span class="half-meta">ACTIVE TRACKBALL HARDWARE</span>
           <span class="pill pill-cyan" id="tbCapabilityPill">DUAL TRACKBALL</span>
         </div>
-        <div class="split-bar" id="tbSplitBar">
-          <div class="half-box" id="visLeftBox">
-            <div>
-              <div class="half-meta" style="margin-bottom:4px;">LEFT TRACKBALL</div>
-              <span class="pill pill-cyan" id="visLeftRole">LEFT · SCROLL (L0)</span>
+        <div class="card-body">
+          <div class="split-bar" id="tbSplitBar">
+            <div class="half-box" id="visLeftBox">
+              <div>
+                <div class="half-meta" style="margin-bottom:4px;">LEFT TRACKBALL</div>
+                <span class="pill pill-cyan" id="visLeftRole">LEFT · SCROLL (L0)</span>
+              </div>
+              <div style="text-align:right;">
+                <div class="mono" style="font-weight:700;" id="visLeftCpi">800 CPI</div>
+                <div class="half-meta" id="visLeftDiv">Div V:24 / H:24</div>
+              </div>
             </div>
-            <div style="text-align:right;">
-              <div class="mono" style="font-weight:700;" id="visLeftCpi">800 CPI</div>
-              <div class="half-meta" id="visLeftDiv">Div V:24 / H:24</div>
-            </div>
-          </div>
 
-          <div class="layer-preview-box">
-            <span class="layer-preview-label">PREVIEW LAYER</span>
-            <div class="sim-layer-pills" id="previewLayerPills"></div>
-          </div>
-
-          <div class="half-box" id="visRightBox">
-            <div>
-              <div class="half-meta" style="margin-bottom:4px;">RIGHT TRACKBALL</div>
-              <span class="pill pill-emerald" id="visRightRole">RIGHT · CURSOR (L0)</span>
+            <div class="layer-preview-box">
+              <span class="layer-preview-label">PREVIEW LAYER</span>
+              <div class="sim-layer-pills" id="previewLayerPills"></div>
             </div>
-            <div style="text-align:right;">
-              <div class="mono" style="font-weight:700;" id="visRightCpi">1000 CPI</div>
-              <div class="half-meta" id="visRightMeta">Snipe 400 · AM L4</div>
+
+            <div class="half-box" id="visRightBox">
+              <div>
+                <div class="half-meta" style="margin-bottom:4px;">RIGHT TRACKBALL</div>
+                <span class="pill pill-emerald" id="visRightRole">RIGHT · CURSOR (L0)</span>
+              </div>
+              <div style="text-align:right;">
+                <div class="mono" style="font-weight:700;" id="visRightCpi">1000 CPI</div>
+                <div class="half-meta" id="visRightMeta">Snipe 400 · AM L4</div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Left & Right Trackball Cards -->
+      <!-- Left & Right Trackball Cards (Symmetric) -->
       <section class="grid-2" id="tbGrid">
         <!-- LEFT TRACKBALL -->
-        <div class="card" id="leftTrackballCard">
+        <div class="card collapsible-card" id="leftTrackballCard" data-collapse-key="tb-left">
           <div class="card-header">
             <div>
               <h2>Left Trackball</h2>
@@ -283,83 +286,83 @@
             </div>
             <span class="pill pill-cyan" id="leftModeBadge">SCROLL ONLY</span>
           </div>
-
-          <div class="mode-selector" id="leftDefaultModeSelector">
-            <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
-            <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
-            <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
-            <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
-            <button type="button" class="mode-btn" data-mode="cad_orbit">CAD Orbit+Zoom</button>
-            <button type="button" class="mode-btn" data-mode="cad_pan">CAD Pan</button>
-            <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
-          </div>
-
-          <div class="layer-box">
-            <div class="layer-head">
-              <label class="toggle-chip">
-                <input type="checkbox" id="tbLeftLayerOverridesEnable" />
-                <span>Enable Per-Layer Overrides (Left)</span>
-              </label>
-              <button type="button" id="btnResetLeftLayers" class="btn btn-xs btn-ghost">Reset All</button>
+          <div class="card-body">
+            <div class="mode-selector" id="leftDefaultModeSelector">
+              <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
+              <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
+              <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
+              <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
+              <button type="button" class="mode-btn" data-mode="cad_orbit">CAD Orbit+Zoom</button>
+              <button type="button" class="mode-btn" data-mode="cad_pan">CAD Pan</button>
+              <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
             </div>
-            <div class="layer-grid" id="leftLayerGrid"></div>
-          </div>
 
-          <div class="form-group">
-            <div class="label-row">
-              <label for="tbLeftCpi">Left Sensor CPI</label>
-              <span class="value-chip" id="valLeftCpi">800</span>
+            <div class="layer-box">
+              <div class="layer-head">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="tbLeftLayerOverridesEnable" />
+                  <span>Enable Per-Layer Overrides (Left)</span>
+                </label>
+                <button type="button" id="btnResetLeftLayers" class="btn btn-xs btn-ghost">Reset All</button>
+              </div>
+              <div class="layer-grid" id="leftLayerGrid"></div>
             </div>
-            <input type="range" id="tbLeftCpi" min="100" max="4000" step="50" />
-          </div>
 
-          <div class="layer-box">
-            <div class="layer-head">
-              <label class="toggle-chip">
-                <input type="checkbox" id="tbLeftLayerCpiEnable" />
-                <span>Enable Per-Layer CPI (Left)</span>
-              </label>
-              <button type="button" id="btnResetLeftLayerCpis" class="btn btn-xs btn-ghost">Reset All</button>
-            </div>
-            <div class="layer-grid" id="leftLayerCpiGrid"></div>
-          </div>
-
-          <div class="form-row-2">
             <div class="form-group">
               <div class="label-row">
-                <label for="tbScrollDivisorV">Vertical Scroll Divisor</label>
-                <span class="value-chip" id="valScrollDivisorV">24</span>
+                <label for="tbLeftCpi">Left Sensor CPI</label>
+                <span class="value-chip" id="valLeftCpi">800</span>
               </div>
-              <input type="range" id="tbScrollDivisorV" min="4" max="64" step="1" />
+              <input type="range" id="tbLeftCpi" min="100" max="4000" step="50" />
             </div>
-            <div class="form-group">
-              <div class="label-row">
-                <label for="tbScrollDivisorH">Horizontal Scroll Divisor</label>
-                <span class="value-chip" id="valScrollDivisorH">24</span>
-              </div>
-              <input type="range" id="tbScrollDivisorH" min="4" max="64" step="1" />
-            </div>
-          </div>
 
-          <div class="toggle-grid">
-            <label class="toggle-row"><span>Invert Vertical Scroll (Standard Wheel)</span><input type="checkbox" id="tbScrollInvertV" /></label>
-            <label class="toggle-row"><span>Invert Horizontal Scroll</span><input type="checkbox" id="tbScrollInvertH" /></label>
-            <label class="toggle-row"><span>Enable Horizontal Scroll</span><input type="checkbox" id="tbScrollHorizontalEnable" /></label>
-            <label class="toggle-row"><span>Axis Lock (Prevent Diagonal Drift)</span><input type="checkbox" id="tbScrollAxisLock" /></label>
+            <div class="layer-box">
+              <div class="layer-head">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="tbLeftLayerCpiEnable" />
+                  <span>Enable Per-Layer CPI (Left)</span>
+                </label>
+                <button type="button" id="btnResetLeftLayerCpis" class="btn btn-xs btn-ghost">Reset All</button>
+              </div>
+              <div class="layer-grid" id="leftLayerCpiGrid"></div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="tbScrollDivisorV">Vertical Scroll Divisor</label>
+                  <span class="value-chip" id="valScrollDivisorV">24</span>
+                </div>
+                <input type="range" id="tbScrollDivisorV" min="4" max="64" step="1" />
+              </div>
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="tbScrollDivisorH">Horizontal Scroll Divisor</label>
+                  <span class="value-chip" id="valScrollDivisorH">24</span>
+                </div>
+                <input type="range" id="tbScrollDivisorH" min="4" max="64" step="1" />
+              </div>
+            </div>
+
+            <div class="toggle-grid">
+              <label class="toggle-row"><span>Invert Vertical Scroll (Standard Wheel)</span><input type="checkbox" id="tbScrollInvertV" /></label>
+              <label class="toggle-row"><span>Invert Horizontal Scroll</span><input type="checkbox" id="tbScrollInvertH" /></label>
+              <label class="toggle-row"><span>Enable Horizontal Scroll</span><input type="checkbox" id="tbScrollHorizontalEnable" /></label>
+              <label class="toggle-row"><span>Axis Lock (Prevent Diagonal Drift)</span><input type="checkbox" id="tbScrollAxisLock" /></label>
+            </div>
           </div>
         </div>
 
-        <!-- RIGHT TRACKBALL + AUTO-MOUSE -->
-        <div class="stack-col">
-          <div class="card" id="rightTrackballCard">
-            <div class="card-header">
-              <div>
-                <h2>Right Trackball</h2>
-                <p class="card-desc" style="margin-bottom:0;">Default mode, per-layer overrides, CPI, Snipe mode, and scroll tuning.</p>
-              </div>
-              <span class="pill pill-emerald" id="rightModeBadge">CURSOR ONLY</span>
+        <!-- RIGHT TRACKBALL -->
+        <div class="card collapsible-card" id="rightTrackballCard" data-collapse-key="tb-right">
+          <div class="card-header">
+            <div>
+              <h2>Right Trackball</h2>
+              <p class="card-desc" style="margin-bottom:0;">Default mode, per-layer overrides, CPI, and scroll feel.</p>
             </div>
-
+            <span class="pill pill-emerald" id="rightModeBadge">CURSOR ONLY</span>
+          </div>
+          <div class="card-body">
             <div class="mode-selector" id="rightDefaultModeSelector">
               <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
               <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
@@ -403,32 +406,14 @@
             <div class="form-row-2">
               <div class="form-group">
                 <div class="label-row">
-                  <label for="tbSnipeCpi">Snipe Precision CPI</label>
-                  <span class="value-chip" id="valSnipeCpi">400</span>
-                </div>
-                <input type="range" id="tbSnipeCpi" min="100" max="1200" step="50" />
-              </div>
-              <div class="form-group">
-                <div class="label-row">
-                  <label for="tbCpiStep">CPI Up/Down Step</label>
-                  <span class="value-chip" id="valCpiStep">200</span>
-                </div>
-                <input type="range" id="tbCpiStep" min="50" max="500" step="50" />
-              </div>
-            </div>
-
-            <div class="divider"></div>
-            <div class="form-row-2">
-              <div class="form-group">
-                <div class="label-row">
-                  <label for="tbRightScrollDivisorV">Right Vertical Scroll Divisor</label>
+                  <label for="tbRightScrollDivisorV">Vertical Scroll Divisor</label>
                   <span class="value-chip" id="valRightScrollDivisorV">24</span>
                 </div>
                 <input type="range" id="tbRightScrollDivisorV" min="4" max="64" step="1" />
               </div>
               <div class="form-group">
                 <div class="label-row">
-                  <label for="tbRightScrollDivisorH">Right Horizontal Scroll Divisor</label>
+                  <label for="tbRightScrollDivisorH">Horizontal Scroll Divisor</label>
                   <span class="value-chip" id="valRightScrollDivisorH">24</span>
                 </div>
                 <input type="range" id="tbRightScrollDivisorH" min="4" max="64" step="1" />
@@ -436,22 +421,65 @@
             </div>
 
             <div class="toggle-grid">
-              <label class="toggle-row"><span>Right Invert Vertical Scroll</span><input type="checkbox" id="tbRightScrollInvertV" /></label>
-              <label class="toggle-row"><span>Right Invert Horizontal Scroll</span><input type="checkbox" id="tbRightScrollInvertH" /></label>
-              <label class="toggle-row"><span>Right Enable Horizontal Scroll</span><input type="checkbox" id="tbRightScrollHorizontalEnable" /></label>
-              <label class="toggle-row"><span>Right Axis Lock</span><input type="checkbox" id="tbRightScrollAxisLock" /></label>
+              <label class="toggle-row"><span>Invert Vertical Scroll (Standard Wheel)</span><input type="checkbox" id="tbRightScrollInvertV" /></label>
+              <label class="toggle-row"><span>Invert Horizontal Scroll</span><input type="checkbox" id="tbRightScrollInvertH" /></label>
+              <label class="toggle-row"><span>Enable Horizontal Scroll</span><input type="checkbox" id="tbRightScrollHorizontalEnable" /></label>
+              <label class="toggle-row"><span>Axis Lock (Prevent Diagonal Drift)</span><input type="checkbox" id="tbRightScrollAxisLock" /></label>
             </div>
           </div>
+        </div>
+      </section>
 
-          <!-- Auto-Mouse Layer -->
-          <div class="card">
-            <div class="card-header">
-              <h2>Auto-Mouse Layer</h2>
-              <label class="toggle-chip">
-                <input type="checkbox" id="amEnabled" />
-                <span>Enabled</span>
-              </label>
+      <!-- Centered Shared Settings (Applies to Both Sides) -->
+      <div class="centered-stack">
+        <!-- CAD 3D Navigation (Auto-Hold Orbit+Zoom & Pan) -->
+        <div class="card collapsible-card" data-collapse-key="tb-cad">
+          <div class="card-header">
+            <h2>CAD 3D Navigation (Orbit+Zoom &amp; Pan)</h2>
+            <span class="pill pill-cyan">APPLIES TO BOTH SIDES</span>
+          </div>
+          <div class="card-body">
+            <p class="card-desc">Applies to both Left &amp; Right sides. In <strong>CAD Orbit+Zoom</strong> mode: roll <strong>Left/Right</strong> to auto-hold Orbit, <strong>Up/Down</strong> to Zoom In/Out, and <strong>stop</strong> to auto-reset. Use <strong>CAD Pan</strong> for auto-hold panning.</p>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="cadProfileSelect">CAD App Profile</label>
+                <select id="cadProfileSelect">
+                  <option value="0">Fusion 360 / AutoCAD</option>
+                  <option value="1">Blender</option>
+                  <option value="2">SolidWorks</option>
+                  <option value="3">Onshape / Tinkercad</option>
+                  <option value="4">FreeCAD (CAD Style)</option>
+                  <option value="5">Rhino / KiCad 3D</option>
+                  <option value="6">Maya / Alias</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="cadReleaseMs">Auto-Release (ms)</label>
+                  <span class="value-chip" id="valCadReleaseMs">140</span>
+                </div>
+                <input type="range" id="cadReleaseMs" min="50" max="600" step="10" />
+              </div>
             </div>
+            <div class="half-meta" id="cadChordHint" style="margin-bottom:10px;">Orbit: <code>Shift + MMB</code> · Pan: <code>MMB</code></div>
+            <div class="toggle-grid">
+              <label class="toggle-row"><span>Invert Orbit X</span><input type="checkbox" id="cadInvertOrbitX" /></label>
+              <label class="toggle-row"><span>Invert Orbit Y</span><input type="checkbox" id="cadInvertOrbitY" /></label>
+              <label class="toggle-row"><span>Invert Pan</span><input type="checkbox" id="cadInvertPan" /></label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Auto-Mouse Layer & Shared Tuning -->
+        <div class="card collapsible-card" data-collapse-key="tb-automouse">
+          <div class="card-header">
+            <h2>Auto-Mouse Layer &amp; Shared Tuning</h2>
+            <label class="toggle-chip">
+              <input type="checkbox" id="amEnabled" />
+              <span>Enabled</span>
+            </label>
+          </div>
+          <div class="card-body">
             <div class="form-row-3">
               <div class="form-group">
                 <label for="amLayer">Target Layer</label>
@@ -492,45 +520,26 @@
               </div>
             </div>
             <p class="card-desc" style="margin-top:6px; font-size:11.5px;">Example: <code>(4, 6)</code> + <code>(4, 4)</code> on right side. Hover any key in the <strong>Keymap</strong> tab to see its <code>(Row, Col)</code> coordinate.</p>
-          </div>
-
-          <!-- CAD 3D Navigation (Auto-Hold Orbit & Pan) -->
-          <div class="card">
-            <div class="card-header">
-              <h2>CAD 3D Navigation (Orbit+Zoom &amp; Pan)</h2>
-              <span class="pill pill-cyan">PURE QMK · NO DRIVER</span>
-            </div>
-            <p class="card-desc">In <strong>CAD Orbit+Zoom</strong> mode: roll <strong>Left/Right</strong> to auto-hold Orbit, <strong>Up/Down</strong> to Zoom In/Out, and <strong>stop</strong> to auto-reset. Use <strong>CAD Pan</strong> for auto-hold panning — zero finger strain.</p>
+            <div class="divider"></div>
             <div class="form-row-2">
               <div class="form-group">
-                <label for="cadProfileSelect">CAD App Profile</label>
-                <select id="cadProfileSelect">
-                  <option value="0">Fusion 360 / AutoCAD</option>
-                  <option value="1">Blender</option>
-                  <option value="2">SolidWorks</option>
-                  <option value="3">Onshape / Tinkercad</option>
-                  <option value="4">FreeCAD (CAD Style)</option>
-                  <option value="5">Rhino / KiCad 3D</option>
-                  <option value="6">Maya / Alias</option>
-                </select>
+                <div class="label-row">
+                  <label for="tbSnipeCpi">Snipe Precision CPI</label>
+                  <span class="value-chip" id="valSnipeCpi">400</span>
+                </div>
+                <input type="range" id="tbSnipeCpi" min="100" max="1200" step="50" />
               </div>
               <div class="form-group">
                 <div class="label-row">
-                  <label for="cadReleaseMs">Auto-Release (ms)</label>
-                  <span class="value-chip" id="valCadReleaseMs">140</span>
+                  <label for="tbCpiStep">CPI Up/Down Step</label>
+                  <span class="value-chip" id="valCpiStep">200</span>
                 </div>
-                <input type="range" id="cadReleaseMs" min="50" max="600" step="10" />
+                <input type="range" id="tbCpiStep" min="50" max="500" step="50" />
               </div>
-            </div>
-            <div class="half-meta" id="cadChordHint" style="margin-bottom:10px;">Orbit: <code>Shift + MMB</code> · Pan: <code>MMB</code></div>
-            <div class="toggle-grid">
-              <label class="toggle-row"><span>Invert Orbit X</span><input type="checkbox" id="cadInvertOrbitX" /></label>
-              <label class="toggle-row"><span>Invert Orbit Y</span><input type="checkbox" id="cadInvertOrbitY" /></label>
-              <label class="toggle-row"><span>Invert Pan</span><input type="checkbox" id="cadInvertPan" /></label>
             </div>
           </div>
         </div>
-      </section>
+      </div>
     </section>
 
     <!-- ==================== TAB: TRACKPAD (CIRQUE PINNACLE) ==================== -->
@@ -544,6 +553,7 @@
           <span class="half-meta">Trackpad Config (Cirque Pinnacle)</span>
         </div>
         <div class="toolbar-right">
+          <button type="button" id="btnTpToggleCollapseAll" class="btn btn-sm btn-ghost">Collapse All</button>
           <button type="button" id="btnTpCopyShareLink" class="btn btn-sm btn-ghost">Copy Share Link</button>
           <button type="button" id="btnTpExportJson" class="btn btn-sm btn-ghost">Export JSON</button>
           <button type="button" id="btnTpImportJson" class="btn btn-sm btn-ghost">Import JSON</button>
@@ -552,48 +562,231 @@
         </div>
       </section>
 
-      <section class="card">
+      <section class="card collapsible-card" data-collapse-key="tp-status">
         <div class="card-header" style="margin-bottom:10px;">
           <span class="half-meta">ACTIVE TRACKPAD HARDWARE</span>
           <span class="pill pill-cyan" id="tpCapabilityPill">DUAL TRACKPAD (L + R)</span>
         </div>
-        <div class="split-bar" id="tpSplitBar">
-          <div class="half-box" id="tpVisLeftBox">
-            <div>
-              <div class="half-meta" style="margin-bottom:4px;">LEFT TRACKPAD</div>
-              <span class="pill pill-cyan" id="tpVisLeftRole">LEFT · SCROLL (L0)</span>
+        <div class="card-body">
+          <div class="split-bar" id="tpSplitBar">
+            <div class="half-box" id="tpVisLeftBox">
+              <div>
+                <div class="half-meta" style="margin-bottom:4px;">LEFT TRACKPAD</div>
+                <span class="pill pill-cyan" id="tpVisLeftRole">LEFT · SCROLL (L0)</span>
+              </div>
+              <div style="text-align:right;">
+                <div class="mono" style="font-weight:700;" id="tpVisLeftCpi">800 CPI</div>
+                <div class="half-meta" id="tpVisLeftDiv">Div V:24 / H:24</div>
+              </div>
             </div>
-            <div style="text-align:right;">
-              <div class="mono" style="font-weight:700;" id="tpVisLeftCpi">800 CPI</div>
-              <div class="half-meta" id="tpVisLeftDiv">Div V:24 / H:24</div>
-            </div>
-          </div>
 
-          <div class="layer-preview-box">
-            <span class="layer-preview-label">PREVIEW LAYER</span>
-            <div class="sim-layer-pills" id="tpPreviewLayerPills"></div>
-          </div>
-
-          <div class="half-box" id="tpVisRightBox">
-            <div>
-              <div class="half-meta" style="margin-bottom:4px;">RIGHT TRACKPAD</div>
-              <span class="pill pill-emerald" id="tpVisRightRole">RIGHT · CURSOR (L0)</span>
+            <div class="layer-preview-box">
+              <span class="layer-preview-label">PREVIEW LAYER</span>
+              <div class="sim-layer-pills" id="tpPreviewLayerPills"></div>
             </div>
-            <div style="text-align:right;">
-              <div class="mono" style="font-weight:700;" id="tpVisRightCpi">1000 CPI</div>
-              <div class="half-meta" id="tpVisRightMeta">AM L4</div>
+
+            <div class="half-box" id="tpVisRightBox">
+              <div>
+                <div class="half-meta" style="margin-bottom:4px;">RIGHT TRACKPAD</div>
+                <span class="pill pill-emerald" id="tpVisRightRole">RIGHT · CURSOR (L0)</span>
+              </div>
+              <div style="text-align:right;">
+                <div class="mono" style="font-weight:700;" id="tpVisRightCpi">1000 CPI</div>
+                <div class="half-meta" id="tpVisRightMeta">Snipe 400 · AM L4</div>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      <section class="grid-2">
-        <div class="stack-col">
-          <div class="card" id="trackpadGesturesCard">
-            <div class="card-header">
-              <h2>Cirque Trackpad Gestures</h2>
-              <span class="pill pill-cyan">LIVE WEBHID</span>
+      <!-- Left & Right Trackpad Cards (Symmetric) -->
+      <section class="grid-2" id="tpSideGrid">
+        <div class="card collapsible-card" id="tpLeftSideSection" data-collapse-key="tp-left">
+          <div class="card-header">
+            <div>
+              <h2>Left Trackpad</h2>
+              <p class="card-desc" style="margin-bottom:0;">Default mode, per-layer overrides, CPI, and scroll feel.</p>
             </div>
+            <span class="pill pill-cyan" id="tpLeftModeBadge">SCROLL ONLY</span>
+          </div>
+          <div class="card-body">
+            <div class="mode-selector" id="tpLeftDefaultModeSelector">
+              <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
+              <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
+              <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
+              <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
+              <button type="button" class="mode-btn" data-mode="cad_orbit">CAD Orbit+Zoom</button>
+              <button type="button" class="mode-btn" data-mode="cad_pan">CAD Pan</button>
+              <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
+            </div>
+            <div class="layer-box">
+              <div class="layer-head">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="tpLeftLayerOverridesEnable" />
+                  <span>Enable Per-Layer Overrides (Left)</span>
+                </label>
+                <button type="button" id="btnTpResetLeftLayers" class="btn btn-xs btn-ghost">Reset All</button>
+              </div>
+              <div class="layer-grid" id="tpLeftLayerGrid"></div>
+            </div>
+            <div class="form-group">
+              <div class="label-row">
+                <label for="tpLeftCpi">Left Sensitivity (CPI)</label>
+                <span class="value-chip" id="valTpLeftCpi">800</span>
+              </div>
+              <input type="range" id="tpLeftCpi" min="100" max="4000" step="50" />
+            </div>
+            <div class="layer-box">
+              <div class="layer-head">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="tpLeftLayerCpiEnable" />
+                  <span>Enable Per-Layer CPI (Left)</span>
+                </label>
+                <button type="button" id="btnTpResetLeftLayerCpis" class="btn btn-xs btn-ghost">Reset All</button>
+              </div>
+              <div class="layer-grid" id="tpLeftLayerCpiGrid"></div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="tpScrollDivisorV">Vertical Scroll Divisor</label>
+                  <span class="value-chip" id="valTpScrollDivisorV">24</span>
+                </div>
+                <input type="range" id="tpScrollDivisorV" min="4" max="64" step="1" />
+              </div>
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="tpScrollDivisorH">Horizontal Scroll Divisor</label>
+                  <span class="value-chip" id="valTpScrollDivisorH">24</span>
+                </div>
+                <input type="range" id="tpScrollDivisorH" min="4" max="64" step="1" />
+              </div>
+            </div>
+            <div class="toggle-grid">
+              <label class="toggle-row"><span>Invert Vertical Scroll (Standard Wheel)</span><input type="checkbox" id="tpScrollInvertV" /></label>
+              <label class="toggle-row"><span>Invert Horizontal Scroll</span><input type="checkbox" id="tpScrollInvertH" /></label>
+              <label class="toggle-row"><span>Enable Horizontal Scroll</span><input type="checkbox" id="tpScrollHorizontalEnable" /></label>
+              <label class="toggle-row"><span>Axis Lock (Prevent Diagonal Drift)</span><input type="checkbox" id="tpScrollAxisLock" /></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card collapsible-card" id="tpRightSideSection" data-collapse-key="tp-right">
+          <div class="card-header">
+            <div>
+              <h2>Right Trackpad</h2>
+              <p class="card-desc" style="margin-bottom:0;">Default mode, per-layer overrides, CPI, and scroll feel.</p>
+            </div>
+            <span class="pill pill-emerald" id="tpRightModeBadge">CURSOR ONLY</span>
+          </div>
+          <div class="card-body">
+            <div class="mode-selector" id="tpRightDefaultModeSelector">
+              <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
+              <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
+              <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
+              <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
+              <button type="button" class="mode-btn" data-mode="cad_orbit">CAD Orbit+Zoom</button>
+              <button type="button" class="mode-btn" data-mode="cad_pan">CAD Pan</button>
+              <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
+            </div>
+            <div class="layer-box">
+              <div class="layer-head">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="tpRightLayerOverridesEnable" />
+                  <span>Enable Per-Layer Overrides (Right)</span>
+                </label>
+                <button type="button" id="btnTpResetRightLayers" class="btn btn-xs btn-ghost">Reset All</button>
+              </div>
+              <div class="layer-grid" id="tpRightLayerGrid"></div>
+            </div>
+            <div class="form-group">
+              <div class="label-row">
+                <label for="tpRightCpi">Right Sensitivity (CPI)</label>
+                <span class="value-chip" id="valTpRightCpi">1000</span>
+              </div>
+              <input type="range" id="tpRightCpi" min="100" max="4000" step="50" />
+            </div>
+            <div class="layer-box">
+              <div class="layer-head">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="tpRightLayerCpiEnable" />
+                  <span>Enable Per-Layer CPI (Right)</span>
+                </label>
+                <button type="button" id="btnTpResetRightLayerCpis" class="btn btn-xs btn-ghost">Reset All</button>
+              </div>
+              <div class="layer-grid" id="tpRightLayerCpiGrid"></div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="tpRightScrollDivisorV">Vertical Scroll Divisor</label>
+                  <span class="value-chip" id="valTpRightScrollDivisorV">24</span>
+                </div>
+                <input type="range" id="tpRightScrollDivisorV" min="4" max="64" step="1" />
+              </div>
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="tpRightScrollDivisorH">Horizontal Scroll Divisor</label>
+                  <span class="value-chip" id="valTpRightScrollDivisorH">24</span>
+                </div>
+                <input type="range" id="tpRightScrollDivisorH" min="4" max="64" step="1" />
+              </div>
+            </div>
+            <div class="toggle-grid">
+              <label class="toggle-row"><span>Invert Vertical Scroll (Standard Wheel)</span><input type="checkbox" id="tpRightScrollInvertV" /></label>
+              <label class="toggle-row"><span>Invert Horizontal Scroll</span><input type="checkbox" id="tpRightScrollInvertH" /></label>
+              <label class="toggle-row"><span>Enable Horizontal Scroll</span><input type="checkbox" id="tpRightScrollHorizontalEnable" /></label>
+              <label class="toggle-row"><span>Axis Lock (Prevent Diagonal Drift)</span><input type="checkbox" id="tpRightScrollAxisLock" /></label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Centered Shared Settings (Applies to Both Sides) -->
+      <div class="centered-stack">
+        <div class="card collapsible-card" data-collapse-key="tp-cad">
+          <div class="card-header">
+            <h2>CAD 3D Navigation (Orbit+Zoom &amp; Pan)</h2>
+            <span class="pill pill-cyan">APPLIES TO BOTH SIDES</span>
+          </div>
+          <div class="card-body">
+            <p class="card-desc">Applies to both Left &amp; Right trackpads. In <strong>CAD Orbit+Zoom</strong> mode: slide <strong>Left/Right</strong> to auto-hold Orbit, <strong>Up/Down</strong> to Zoom In/Out, and <strong>stop</strong> to auto-reset. Use <strong>CAD Pan</strong> for auto-hold panning.</p>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="tpCadProfileSelect">CAD App Profile</label>
+                <select id="tpCadProfileSelect">
+                  <option value="0">Fusion 360 / AutoCAD</option>
+                  <option value="1">Blender</option>
+                  <option value="2">SolidWorks</option>
+                  <option value="3">Onshape / Tinkercad</option>
+                  <option value="4">FreeCAD (CAD Style)</option>
+                  <option value="5">Rhino / KiCad 3D</option>
+                  <option value="6">Maya / Alias</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="tpCadReleaseMs">Auto-Release (ms)</label>
+                  <span class="value-chip" id="valTpCadReleaseMs">140</span>
+                </div>
+                <input type="range" id="tpCadReleaseMs" min="50" max="600" step="10" />
+              </div>
+            </div>
+            <div class="half-meta" id="tpCadChordHint" style="margin-bottom:10px;">Orbit: <code>Shift + MMB</code> · Pan: <code>MMB</code></div>
+            <div class="toggle-grid">
+              <label class="toggle-row"><span>Invert Orbit X</span><input type="checkbox" id="tpCadInvertOrbitX" /></label>
+              <label class="toggle-row"><span>Invert Orbit Y</span><input type="checkbox" id="tpCadInvertOrbitY" /></label>
+              <label class="toggle-row"><span>Invert Pan</span><input type="checkbox" id="tpCadInvertPan" /></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card collapsible-card" id="trackpadGesturesCard" data-collapse-key="tp-gestures">
+          <div class="card-header">
+            <h2>Cirque Trackpad Gestures</h2>
+            <span class="pill pill-cyan">LIVE WEBHID</span>
+          </div>
+          <div class="card-body">
             <p class="card-desc">Toggle built-in Cirque Pinnacle trackpad gestures live. Click <strong>Save to Keyboard (EEPROM)</strong> to keep after reboot.</p>
             <div class="toggle-grid">
               <label class="toggle-row">
@@ -610,15 +803,17 @@
               </label>
             </div>
           </div>
+        </div>
 
-          <div class="card">
-            <div class="card-header">
-              <h2>Trackpad Auto-Mouse Layer</h2>
-              <label class="toggle-chip">
-                <input type="checkbox" id="tpAmEnabled" />
-                <span>Enabled</span>
-              </label>
-            </div>
+        <div class="card collapsible-card" data-collapse-key="tp-automouse">
+          <div class="card-header">
+            <h2>Trackpad Auto-Mouse Layer &amp; Shared Tuning</h2>
+            <label class="toggle-chip">
+              <input type="checkbox" id="tpAmEnabled" />
+              <span>Enabled</span>
+            </label>
+          </div>
+          <div class="card-body">
             <div class="form-row-3">
               <div class="form-group">
                 <label for="tpAmLayer">Target Layer</label>
@@ -633,6 +828,11 @@
                 <input type="number" id="tpAmThreshold" min="1" max="100" />
               </div>
             </div>
+            <label class="toggle-row">
+              <span>Allow Scroll Movement to Trigger Auto-Mouse Layer</span>
+              <input type="checkbox" id="tpAmScrollTriggers" />
+            </label>
+            <div class="divider"></div>
             <label class="toggle-row">
               <span>Toggle Auto-Mouse Layer by Pressing 2 Keys</span>
               <input type="checkbox" id="tpAmToggleComboEnabled" />
@@ -653,123 +853,26 @@
                 </div>
               </div>
             </div>
-          </div>
-        </div>
-
-        <div class="stack-col">
-          <div class="card" id="tpLeftSideSection">
-            <div class="card-header">
-              <h2>Left Trackpad Mode &amp; Speed</h2>
-              <span class="pill pill-cyan" id="tpLeftModeBadge">SCROLL ONLY</span>
-            </div>
-            <div class="mode-selector" id="tpLeftDefaultModeSelector">
-              <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
-              <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
-              <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
-              <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
-              <button type="button" class="mode-btn" data-mode="cad_orbit">CAD Orbit+Zoom</button>
-              <button type="button" class="mode-btn" data-mode="cad_pan">CAD Pan</button>
-              <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
-            </div>
-            <div class="layer-box">
-              <div class="layer-head">
-                <label class="toggle-chip">
-                  <input type="checkbox" id="tpLeftLayerOverridesEnable" />
-                  <span>Enable Per-Layer Overrides (Left)</span>
-                </label>
-                <button type="button" id="btnTpResetLeftLayers" class="btn btn-xs btn-ghost">Reset All</button>
-              </div>
-              <div class="layer-grid" id="tpLeftLayerGrid"></div>
-            </div>
+            <div class="divider"></div>
             <div class="form-row-2">
               <div class="form-group">
                 <div class="label-row">
-                  <label for="tpLeftCpi">Left Sensitivity (CPI)</label>
-                  <span class="value-chip" id="valTpLeftCpi">800</span>
+                  <label for="tpSnipeCpi">Snipe Precision CPI</label>
+                  <span class="value-chip" id="valTpSnipeCpi">400</span>
                 </div>
-                <input type="range" id="tpLeftCpi" min="100" max="4000" step="50" />
+                <input type="range" id="tpSnipeCpi" min="100" max="1200" step="50" />
               </div>
               <div class="form-group">
                 <div class="label-row">
-                  <label for="tpScrollDivisorV">Vertical Scroll Divisor</label>
-                  <span class="value-chip" id="valTpScrollDivisorV">24</span>
+                  <label for="tpCpiStep">CPI Up/Down Step</label>
+                  <span class="value-chip" id="valTpCpiStep">200</span>
                 </div>
-                <input type="range" id="tpScrollDivisorV" min="4" max="64" step="1" />
+                <input type="range" id="tpCpiStep" min="50" max="500" step="50" />
               </div>
-            </div>
-            <div class="toggle-grid">
-              <label class="toggle-row"><span>Invert Vertical Scroll</span><input type="checkbox" id="tpScrollInvertV" /></label>
-              <label class="toggle-row"><span>Axis Lock</span><input type="checkbox" id="tpScrollAxisLock" /></label>
-            </div>
-            <div class="layer-box" style="margin-top:10px;">
-              <div class="layer-head">
-                <label class="toggle-chip">
-                  <input type="checkbox" id="tpLeftLayerCpiEnable" />
-                  <span>Enable Per-Layer CPI (Left)</span>
-                </label>
-                <button type="button" id="btnTpResetLeftLayerCpis" class="btn btn-xs btn-ghost">Reset All</button>
-              </div>
-              <div class="layer-grid" id="tpLeftLayerCpiGrid"></div>
-            </div>
-          </div>
-
-          <div class="card" id="tpRightSideSection">
-            <div class="card-header">
-              <h2>Right Trackpad Mode &amp; Speed</h2>
-              <span class="pill pill-emerald" id="tpRightModeBadge">CURSOR ONLY</span>
-            </div>
-            <div class="mode-selector" id="tpRightDefaultModeSelector">
-              <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
-              <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
-              <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
-              <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
-              <button type="button" class="mode-btn" data-mode="cad_orbit">CAD Orbit+Zoom</button>
-              <button type="button" class="mode-btn" data-mode="cad_pan">CAD Pan</button>
-              <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
-            </div>
-            <div class="layer-box">
-              <div class="layer-head">
-                <label class="toggle-chip">
-                  <input type="checkbox" id="tpRightLayerOverridesEnable" />
-                  <span>Enable Per-Layer Overrides (Right)</span>
-                </label>
-                <button type="button" id="btnTpResetRightLayers" class="btn btn-xs btn-ghost">Reset All</button>
-              </div>
-              <div class="layer-grid" id="tpRightLayerGrid"></div>
-            </div>
-            <div class="form-row-2">
-              <div class="form-group">
-                <div class="label-row">
-                  <label for="tpRightCpi">Right Sensitivity (CPI)</label>
-                  <span class="value-chip" id="valTpRightCpi">1000</span>
-                </div>
-                <input type="range" id="tpRightCpi" min="100" max="4000" step="50" />
-              </div>
-              <div class="form-group">
-                <div class="label-row">
-                  <label for="tpRightScrollDivisorV">Vertical Scroll Divisor</label>
-                  <span class="value-chip" id="valTpRightScrollDivisorV">24</span>
-                </div>
-                <input type="range" id="tpRightScrollDivisorV" min="4" max="64" step="1" />
-              </div>
-            </div>
-            <div class="toggle-grid">
-              <label class="toggle-row"><span>Invert Vertical Scroll</span><input type="checkbox" id="tpRightScrollInvertV" /></label>
-              <label class="toggle-row"><span>Axis Lock</span><input type="checkbox" id="tpRightScrollAxisLock" /></label>
-            </div>
-            <div class="layer-box" style="margin-top:10px;">
-              <div class="layer-head">
-                <label class="toggle-chip">
-                  <input type="checkbox" id="tpRightLayerCpiEnable" />
-                  <span>Enable Per-Layer CPI (Right)</span>
-                </label>
-                <button type="button" id="btnTpResetRightLayerCpis" class="btn btn-xs btn-ghost">Reset All</button>
-              </div>
-              <div class="layer-grid" id="tpRightLayerCpiGrid"></div>
             </div>
           </div>
         </div>
-      </section>
+      </div>
     </section>
 
     <!-- ==================== TAB: COMBOS ==================== -->

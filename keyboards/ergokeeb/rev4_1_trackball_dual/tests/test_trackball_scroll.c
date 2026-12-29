@@ -1028,6 +1028,35 @@ static void test_cad_single_side_button_clear_no_stuck(void) {
     assert(buttons == 0 && injected == 0);
 }
 
+static void test_cad_both_sides_orbit_zoom_arbitration(void) {
+    uint8_t active_side = 0;
+    ergokeeb_cad_drag_state_t st = {0};
+    ergokeeb_cad_drag_step_out_t o;
+
+    // 1. Both sides CAD Orbit+Zoom; Left idle (0,0), Right moves (6,0) -> RUN_RIGHT, locks ORBIT (not cursor)
+    ergokeeb_cad_dual_action_t act = ergokeeb_cad_dual_arbitrate(&active_side, st.active, 0, 0, 6, 0);
+    assert(act == ERGOKEEB_CAD_DUAL_RUN_RIGHT && active_side == 1);
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 6, 0, false, 100);
+    assert(st.active == true && st.gesture == ERGOKEEB_CAD_GESTURE_ORBIT && o.press_mods == ERGOKEEB_CAD_MOD_SHIFT);
+
+    // 2. Right stops (stays active in drag tail); Left moves (0,-24) -> HANDOFF_L interrupts Right cleanly
+    act = ergokeeb_cad_dual_arbitrate(&active_side, st.active, 0, -24, 0, 0);
+    assert(act == ERGOKEEB_CAD_DUAL_HANDOFF_L && active_side == 0);
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, false, false, 0, 0, true, 120);
+    assert(st.active == false && o.release_mods == ERGOKEEB_CAD_MOD_SHIFT && o.hold_buttons == 0);
+
+    // 3. Next tick Left runs RUN_LEFT and locks ZOOM (zoom_v == 1)
+    act = ergokeeb_cad_dual_arbitrate(&active_side, st.active, 0, -24, 0, 0);
+    assert(act == ERGOKEEB_CAD_DUAL_RUN_LEFT && active_side == 0);
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 0, -24, false, 125);
+    assert(st.active == true && st.gesture == ERGOKEEB_CAD_GESTURE_ZOOM && o.zoom_v == 1 && o.zero_xy == true);
+
+    // 4. Simultaneous motion when idle picks side with larger magnitude (r_mag > l_mag -> Right)
+    ergokeeb_cad_state_clear(&st);
+    act = ergokeeb_cad_dual_arbitrate(&active_side, st.active, 2, 1, 5, 4);
+    assert(act == ERGOKEEB_CAD_DUAL_RUN_RIGHT && active_side == 1);
+}
+
 static void test_webhid_cad_config_roundtrip_and_reset(void) {
     ergokeeb_side_scroll_config_t   lcfg = default_cfg();
     ergokeeb_side_scroll_config_t   rcfg = default_cfg();
@@ -1112,6 +1141,7 @@ int main(void) {
     RUN_TEST(test_cad_profiles_chords);
     RUN_TEST(test_cad_auto_hold_drag_lifecycle);
     RUN_TEST(test_cad_single_side_button_clear_no_stuck);
+    RUN_TEST(test_cad_both_sides_orbit_zoom_arbitration);
     RUN_TEST(test_webhid_cad_config_roundtrip_and_reset);
     printf("All %d tests passed!\n", tests_passed);
     return 0;

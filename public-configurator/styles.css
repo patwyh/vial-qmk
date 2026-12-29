@@ -538,9 +538,51 @@ code, .mono { font-family: var(--font-mono); }
 .split-bar.single-side {
   grid-template-columns: 1fr auto;
 }
-#tbGrid.single-side {
-  grid-template-columns: 1fr 1fr;
+#tbGrid.single-side,
+#tpSideGrid.single-side {
+  grid-template-columns: 1fr;
+  max-width: 720px;
+  margin-left: auto;
+  margin-right: auto;
 }
+.centered-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 860px;
+  width: 100%;
+  margin: 16px auto 0;
+}
+.collapsible-card > .card-header {
+  cursor: pointer;
+  user-select: none;
+}
+.collapsible-card > .card-header .header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.card-collapse-btn {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  transition: transform 0.16s ease, border-color 0.12s ease, color 0.12s ease;
+  flex-shrink: 0;
+}
+.card-collapse-btn:hover { border-color: var(--cyan); color: var(--text); }
+.collapsible-card.collapsed > .card-header { margin-bottom: 0 !important; }
+.collapsible-card.collapsed > .card-body { display: none; }
+.collapsible-card.collapsed .card-collapse-btn { transform: rotate(-90deg); }
 .half-box {
   background: rgba(8, 11, 17, 0.72); border: 1px solid var(--border); border-radius: 12px;
   padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;

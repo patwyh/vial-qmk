@@ -345,6 +345,45 @@ static inline ergokeeb_cad_drag_step_out_t ergokeeb_cad_drag_step(
     return out;
 }
 
+typedef enum {
+    ERGOKEEB_CAD_DUAL_NONE      = 0,
+    ERGOKEEB_CAD_DUAL_RUN_LEFT  = 1, // Run CAD on left, zero right XY
+    ERGOKEEB_CAD_DUAL_RUN_RIGHT = 2, // Run CAD on right, zero left XY
+    ERGOKEEB_CAD_DUAL_HANDOFF_L = 3, // Interrupt active right CAD, switch active_side to left, zero left XY this tick
+    ERGOKEEB_CAD_DUAL_HANDOFF_R = 4, // Interrupt active left CAD, switch active_side to right, zero right XY this tick
+} ergokeeb_cad_dual_action_t;
+
+static inline ergokeeb_cad_dual_action_t ergokeeb_cad_dual_arbitrate(
+    uint8_t *active_side,
+    bool     drag_active,
+    int16_t  lx,
+    int16_t  ly,
+    int16_t  rx,
+    int16_t  ry
+) {
+    int32_t l_mag = (lx < 0 ? -(int32_t)lx : (int32_t)lx) + (ly < 0 ? -(int32_t)ly : (int32_t)ly);
+    int32_t r_mag = (rx < 0 ? -(int32_t)rx : (int32_t)rx) + (ry < 0 ? -(int32_t)ry : (int32_t)ry);
+    if (!drag_active) {
+        if (r_mag > 0 && l_mag == 0) {
+            *active_side = 1;
+        } else if (l_mag > 0 && r_mag == 0) {
+            *active_side = 0;
+        } else if (l_mag > 0 && r_mag > 0) {
+            *active_side = (r_mag > l_mag) ? 1 : 0;
+        }
+        return (*active_side == 1) ? ERGOKEEB_CAD_DUAL_RUN_RIGHT : ERGOKEEB_CAD_DUAL_RUN_LEFT;
+    }
+    if (*active_side == 0 && l_mag == 0 && r_mag >= 2) {
+        *active_side = 1;
+        return ERGOKEEB_CAD_DUAL_HANDOFF_R;
+    }
+    if (*active_side == 1 && r_mag == 0 && l_mag >= 2) {
+        *active_side = 0;
+        return ERGOKEEB_CAD_DUAL_HANDOFF_L;
+    }
+    return (*active_side == 1) ? ERGOKEEB_CAD_DUAL_RUN_RIGHT : ERGOKEEB_CAD_DUAL_RUN_LEFT;
+}
+
 typedef struct {
     float   divisor_h;
     float   divisor_v;
