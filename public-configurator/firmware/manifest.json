@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-29T17:41:41.637Z",
+  "updatedAt": "2026-12-29T18:21:59.691Z",
   "releases": [
     {
       "id": "ergokeeb_rev4_1_trackpad_standard",
@@ -117,26 +117,48 @@
       "id": "ergokeeb_rev4_1_trackball_dual",
       "keyboard": "ergokeeb/rev4_1_trackball_dual",
       "keymap": "default",
-      "displayName": "EKCorne TB Dual",
+      "displayName": "EKCorne TB Right",
       "version": "v2026.12.30",
-      "notes": "RGB per layers",
+      "notes": "",
       "pointingType": "dual_trackball",
       "processor": "RP2040",
       "eeHands": false,
-      "publishedAt": "2026-12-29T17:41:41.637Z",
+      "publishedAt": "2026-12-29T18:21:59.691Z",
       "files": [
         {
-          "filename": "ergokeeb_rev4_1_trackball_dual_default.uf2",
-          "relPath": "ergokeeb_rev4_1_trackball_dual_default.uf2",
+          "filename": "ergokeeb_rev4_1_trackball_rightonly_standard_vial_trackball_right.uf2",
+          "relPath": "ergokeeb_rev4_1_trackball_rightonly_standard_vial_trackball_right.uf2",
           "role": "standard",
           "label": "Standard UF2",
-          "url": "./firmware/ergokeeb_rev4_1_trackball_dual_default.uf2",
-          "sizeBytes": 179200,
-          "sha256": "b42d663209f0be0113158b1dbbaaabba10aa12a5ccad55eec567db307d2d2fd3",
-          "sha256Short": "b42d663209f0"
+          "url": "./firmware/ergokeeb_rev4_1_trackball_rightonly_standard_vial_trackball_right.uf2",
+          "sizeBytes": 180736,
+          "sha256": "e5e6ac6de6680dfe83d38dd60e16fdb8e78431691b3043771dca93b23e90f6ee",
+          "sha256Short": "e5e6ac6de668"
         }
       ],
-      "history": []
+      "history": [
+        {
+          "historyId": "v2026.12.30-1798566101",
+          "version": "v2026.12.30",
+          "notes": "RGB per layers",
+          "keymap": "default",
+          "eeHands": false,
+          "publishedAt": "2026-12-29T17:41:41.637Z",
+          "archivedAt": "2026-12-29T18:21:58.904Z",
+          "files": [
+            {
+              "filename": "ergokeeb_rev4_1_trackball_dual_default.uf2",
+              "relPath": "history/ergokeeb_rev4_1_trackball_dual/v2026.12.30-1798566101/ergokeeb_rev4_1_trackball_dual_default.uf2",
+              "role": "standard",
+              "label": "Standard UF2",
+              "url": "./firmware/history/ergokeeb_rev4_1_trackball_dual/v2026.12.30-1798566101/ergokeeb_rev4_1_trackball_dual_default.uf2",
+              "sizeBytes": 179200,
+              "sha256": "b42d663209f0be0113158b1dbbaaabba10aa12a5ccad55eec567db307d2d2fd3",
+              "sha256Short": "b42d663209f0"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "ergokeeb_rev4_1_trackball_rightonly_standard",
