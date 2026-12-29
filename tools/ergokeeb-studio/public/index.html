@@ -1520,9 +1520,13 @@
                   <label for="pubReleaseNotes">Release Notes (shown on config.ergokeeb.com)</label>
                   <textarea id="pubReleaseNotes" rows="2" placeholder="e.g. Fixed CAD Orbit+Zoom, added Per-Layer CPI & RGB..."></textarea>
                 </div>
-                <label class="toggle-row" style="margin-bottom:12px;">
+                <label class="toggle-row" style="margin-bottom:8px;">
                   <span>Include <code>_left.uf2</code> &amp; <code>_right.uf2</code> pair if available (EE_HANDS)</span>
                   <input type="checkbox" id="pubIncludeEeHands" />
+                </label>
+                <label class="toggle-row" style="margin-bottom:12px;">
+                  <span>Archive previous Latest into Historical Versions</span>
+                  <input type="checkbox" id="pubArchivePrevious" checked />
                 </label>
                 <div class="inline-actions" style="flex-wrap:wrap;">
                   <button type="button" id="btnMarkAsLatest" class="btn btn-sm btn-primary">★ Mark as Latest</button>

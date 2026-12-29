@@ -589,6 +589,7 @@ code, .mono { font-family: var(--font-mono); }
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
   gap: 16px;
+  align-items: start;
 }
 .fw-card {
   display: flex;
@@ -604,10 +605,35 @@ code, .mono { font-family: var(--font-mono); }
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
+  cursor: pointer;
+  user-select: none;
+}
+.fw-card-head-left {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fw-card-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 .fw-card-title {
   font-size: 16px;
   font-weight: 700;
+}
+.fw-card-target {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .fw-card-meta {
   display: flex;
@@ -615,11 +641,23 @@ code, .mono { font-family: var(--font-mono); }
   gap: 6px;
   align-items: center;
 }
+.fw-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fw-card.collapsed .fw-card-body {
+  display: none;
+}
+.fw-card.collapsed .fw-card-toggle {
+  transform: rotate(-90deg);
+}
 .fw-notes {
   font-size: 12.5px;
   color: var(--text-muted);
   line-height: 1.45;
   margin: 0;
+  white-space: pre-line;
 }
 .fw-download-list {
   display: flex;
@@ -646,8 +684,12 @@ code, .mono { font-family: var(--font-mono); }
   background: rgba(34, 211, 238, 0.08);
   transform: translateY(-1px);
 }
+.fw-download-btn .pill {
+  flex-shrink: 0;
+}
 .fw-dl-main {
   min-width: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -661,6 +703,51 @@ code, .mono { font-family: var(--font-mono); }
   color: var(--text-muted);
   font-family: var(--font-mono);
   word-break: break-all;
+}
+.fw-history-details {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  margin-top: 2px;
+}
+.fw-history-details > summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px;
+  transition: color 0.12s ease;
+}
+.fw-history-details > summary:hover {
+  color: var(--text);
+}
+.fw-history-details > summary::-webkit-details-marker {
+  display: none;
+}
+.fw-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.fw-history-item {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fw-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .fw-flash-steps {
   margin: 0;
@@ -677,6 +764,9 @@ code, .mono { font-family: var(--font-mono); }
 [data-theme="light"] .fw-download-btn:hover {
   background: rgba(2, 132, 199, 0.07);
   border-color: var(--cyan);
+}
+[data-theme="light"] .fw-history-item {
+  background: #f8fafc;
 }
 .half-box {
   background: rgba(8, 11, 17, 0.72); border: 1px solid var(--border); border-radius: 12px;

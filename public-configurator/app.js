@@ -940,6 +940,24 @@
     });
 
     $('btnFwRefresh')?.addEventListener('click', () => loadFirmwareCatalog(true));
+    $('btnFwToggleCollapseAll')?.addEventListener('click', () => {
+      const cards = Array.from(document.querySelectorAll('#fwReleasesGrid .fw-card'));
+      if (!cards.length) return;
+      const anyExpanded = cards.some((c) => !c.classList.contains('collapsed'));
+      const saved = loadFwCollapsedMap();
+      cards.forEach((card) => {
+        card.classList.toggle('collapsed', anyExpanded);
+        const btn = card.querySelector('.fw-card-toggle');
+        if (btn) btn.setAttribute('aria-expanded', String(!anyExpanded));
+        const key = card.dataset.releaseId;
+        if (key) {
+          if (anyExpanded) saved[key] = true;
+          else delete saved[key];
+        }
+      });
+      saveFwCollapsedMap(saved);
+      syncFwCollapseAllBtn();
+    });
     $('fwSearchInput')?.addEventListener('input', (e) => {
       state.fwSearch = String(e.target.value || '').trim().toLowerCase();
       renderFirmwareTab();
@@ -1164,6 +1182,45 @@
     }
   }
 
+  const FW_COLLAPSE_KEY = 'ergokeeb_fw_collapsed_boards';
+
+  function loadFwCollapsedMap() {
+    try { return JSON.parse(localStorage.getItem(FW_COLLAPSE_KEY) || '{}') || {}; } catch { return {}; }
+  }
+
+  function saveFwCollapsedMap(map) {
+    try { localStorage.setItem(FW_COLLAPSE_KEY, JSON.stringify(map)); } catch {}
+  }
+
+  function syncFwCollapseAllBtn() {
+    const btn = $('btnFwToggleCollapseAll');
+    if (!btn) return;
+    const cards = Array.from(document.querySelectorAll('#fwReleasesGrid .fw-card'));
+    const anyExpanded = cards.some((c) => !c.classList.contains('collapsed'));
+    btn.textContent = anyExpanded ? 'Collapse All' : 'Expand All';
+  }
+
+  function renderFwDownloadButton(file, isHistory = false) {
+    const kbSize = ((Number(file.sizeBytes) || 0) / 1024).toFixed(1);
+    const roleText = file.role === 'left'
+      ? 'Download Left Half (EE_HANDS)'
+      : file.role === 'right'
+        ? 'Download Right Half (EE_HANDS)'
+        : isHistory
+          ? 'Download Archived (.uf2)'
+          : 'Download Latest Firmware (.uf2)';
+    const href = file.url || `./firmware/${encodeURIComponent(file.filename)}`;
+    return `
+      <a class="fw-download-btn" href="${escapeHtml(href)}" download="${escapeHtml(file.filename)}">
+        <div class="fw-dl-main">
+          <span class="fw-dl-label">⬇ ${escapeHtml(roleText)}</span>
+          <span class="fw-dl-sub">${escapeHtml(file.filename)} · ${kbSize} KB${file.sha256Short ? ` · sha256:${escapeHtml(file.sha256Short)}` : ''}</span>
+        </div>
+        <span class="pill ${isHistory ? 'pill-violet' : 'pill-cyan'}">UF2</span>
+      </a>
+    `;
+  }
+
   function renderFirmwareTab() {
     const grid = $('fwReleasesGrid');
     const metaEl = $('fwCatalogMeta');
@@ -1190,6 +1247,7 @@
         rel.version,
         rel.notes,
         ...(rel.files || []).map((x) => x.filename),
+        ...(rel.history || []).flatMap((h) => [h.version, h.notes, ...(h.files || []).map((x) => x.filename)]),
       ].join(' ').toLowerCase();
       return hay.includes(q);
     });
@@ -1204,55 +1262,96 @@
     grid.innerHTML = '';
     if (!filtered.length) {
       grid.innerHTML = `<div class="card" style="grid-column:1 / -1;"><p class="empty-note" style="margin:0;">${allReleases.length ? 'No keyboards match your search or filter.' : 'No official firmware files have been published to config.ergokeeb.com yet. Publish a compiled .uf2 from ErgoKeeb Firmware Studio → Flash tab.'}</p></div>`;
+      syncFwCollapseAllBtn();
       return;
     }
+
+    const collapsedMap = loadFwCollapsedMap();
 
     for (const rel of filtered) {
       const matched = isReleaseMatchingConnected(rel);
       const pMeta = pointingBadgeMeta(rel.pointingType);
-      const card = document.createElement('div');
-      card.className = `card fw-card ${matched ? 'matched' : ''}`;
+      const targetStr = `${rel.keyboard}:${rel.keymap || 'default'}`;
+      const isCollapsed = Boolean(collapsedMap[rel.id]);
+      const historyList = Array.isArray(rel.history) ? rel.history : [];
 
-      const dlButtons = (rel.files || []).map((file) => {
-        const kbSize = ((Number(file.sizeBytes) || 0) / 1024).toFixed(1);
-        const roleText = file.role === 'left'
-          ? 'Download Left Half (EE_HANDS)'
-          : file.role === 'right'
-            ? 'Download Right Half (EE_HANDS)'
-            : 'Download Latest Firmware (.uf2)';
-        const href = file.url || `./firmware/${encodeURIComponent(file.filename)}`;
-        return `
-          <a class="fw-download-btn" href="${escapeHtml(href)}" download="${escapeHtml(file.filename)}">
-            <div class="fw-dl-main">
-              <span class="fw-dl-label">⬇ ${escapeHtml(roleText)}</span>
-              <span class="fw-dl-sub">${escapeHtml(file.filename)} · ${kbSize} KB${file.sha256Short ? ` · sha256:${escapeHtml(file.sha256Short)}` : ''}</span>
-            </div>
-            <span class="pill pill-cyan">UF2</span>
-          </a>
-        `;
-      }).join('');
+      const card = document.createElement('div');
+      card.className = `card fw-card ${matched ? 'matched' : ''} ${isCollapsed ? 'collapsed' : ''}`;
+      card.dataset.releaseId = rel.id;
+
+      const dlButtons = (rel.files || []).map((file) => renderFwDownloadButton(file, false)).join('');
+      const historyHtml = historyList.length ? `
+        <details class="fw-history-details">
+          <summary><span>Previous Versions (${historyList.length})</span><span>▾</span></summary>
+          <div class="fw-history-list">
+            ${historyList.map((h) => `
+              <div class="fw-history-item">
+                <div class="fw-history-head">
+                  <span class="pill pill-violet">${escapeHtml(h.version || 'prev')}</span>
+                  <span class="half-meta" style="font-size:11px;">${h.publishedAt ? escapeHtml(new Date(h.publishedAt).toLocaleDateString()) : '—'}</span>
+                </div>
+                ${h.notes ? `<p class="fw-notes" style="font-size:11.5px;">${escapeHtml(h.notes)}</p>` : ''}
+                <div class="fw-download-list" style="gap:6px;">
+                  ${(h.files || []).map((file) => renderFwDownloadButton(file, true)).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </details>
+      ` : '';
 
       card.innerHTML = `
         <div class="fw-card-head">
-          <div>
+          <div class="fw-card-head-left">
             <div class="fw-card-title">${escapeHtml(rel.displayName || rel.keyboard)}</div>
-            <div class="half-meta">${escapeHtml(rel.keyboard)}:${escapeHtml(rel.keymap || 'default')}</div>
+            <span class="fw-card-target" title="${escapeHtml(targetStr)}">${escapeHtml(targetStr)}</span>
+            <div class="fw-card-meta">
+              <span class="pill pill-amber">${escapeHtml(rel.version || 'latest')}</span>
+              <span class="pill ${pMeta.pill}">${pMeta.label}</span>
+              <span class="pill pill-cyan">${escapeHtml(rel.processor || 'RP2040')}</span>
+              ${rel.eeHands ? '<span class="pill pill-violet">EE_HANDS L+R</span>' : ''}
+              ${historyList.length ? `<span class="pill pill-violet">${historyList.length} OLD</span>` : ''}
+              ${matched ? '<span class="pill pill-emerald">✓ CONNECTED</span>' : ''}
+            </div>
           </div>
-          <span class="pill pill-emerald">LATEST</span>
+          <div class="fw-card-head-right">
+            <span class="pill pill-emerald">LATEST</span>
+            <button type="button" class="card-collapse-btn fw-card-toggle" aria-label="Toggle keyboard card" aria-expanded="${String(!isCollapsed)}">▾</button>
+          </div>
         </div>
-        <div class="fw-card-meta">
-          <span class="pill pill-amber">${escapeHtml(rel.version || 'latest')}</span>
-          <span class="pill ${pMeta.pill}">${pMeta.label}</span>
-          <span class="pill pill-cyan">${escapeHtml(rel.processor || 'RP2040')}</span>
-          ${rel.eeHands ? '<span class="pill pill-violet">EE_HANDS L+R</span>' : ''}
-          ${matched ? '<span class="pill pill-emerald">✓ CONNECTED</span>' : ''}
+        <div class="fw-card-body">
+          ${rel.notes ? `<p class="fw-notes">${escapeHtml(rel.notes)}</p>` : ''}
+          <div class="fw-download-list">${dlButtons}</div>
+          <div class="half-meta" style="font-size:11px;">Published ${rel.publishedAt ? escapeHtml(new Date(rel.publishedAt).toLocaleString()) : '—'}</div>
+          ${historyHtml}
         </div>
-        ${rel.notes ? `<p class="fw-notes">${escapeHtml(rel.notes)}</p>` : ''}
-        <div class="fw-download-list">${dlButtons}</div>
-        <div class="half-meta" style="font-size:11px;">Published ${rel.publishedAt ? escapeHtml(new Date(rel.publishedAt).toLocaleString()) : '—'}</div>
       `;
+
+      const toggleCard = () => {
+        const nextCollapsed = !card.classList.contains('collapsed');
+        card.classList.toggle('collapsed', nextCollapsed);
+        const btn = card.querySelector('.fw-card-toggle');
+        if (btn) btn.setAttribute('aria-expanded', String(!nextCollapsed));
+        const map = loadFwCollapsedMap();
+        if (nextCollapsed) map[rel.id] = true;
+        else delete map[rel.id];
+        saveFwCollapsedMap(map);
+        syncFwCollapseAllBtn();
+      };
+
+      card.querySelector('.fw-card-toggle').addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleCard();
+      });
+      card.querySelector('.fw-card-head').addEventListener('click', (e) => {
+        if (e.target.closest('button, a')) return;
+        toggleCard();
+      });
+
       grid.appendChild(card);
     }
+
+    syncFwCollapseAllBtn();
   }
 
   function applyTheme(theme) {

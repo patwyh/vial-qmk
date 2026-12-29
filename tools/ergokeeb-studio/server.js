@@ -41,6 +41,8 @@ const {
 const {
     getFirmwareManifest,
     markArtifactAsLatest,
+    promoteHistoryToLatest,
+    deleteHistoryEntry,
     removeLatestRelease,
     uploadLatestToConfigurator,
 } = require('./firmware-publisher');
@@ -917,6 +919,32 @@ async function handleApi(req, res, urlObj) {
             return sendJson(res, 200, result);
         } catch (err) {
             return sendJson(res, 500, { error: err.message });
+        }
+    }
+
+    // POST /api/releases/:id/history/:historyId/promote
+    const promoteMatch = req.method === 'POST' && pathname.match(/^\/api\/releases\/([^/]+)\/history\/([^/]+)\/promote$/);
+    if (promoteMatch) {
+        try {
+            const releaseId = decodeURIComponent(promoteMatch[1]);
+            const historyId = decodeURIComponent(promoteMatch[2]);
+            const result = await promoteHistoryToLatest(REPO_ROOT, releaseId, historyId);
+            return sendJson(res, 200, result);
+        } catch (err) {
+            return sendJson(res, 400, { error: err.message });
+        }
+    }
+
+    // DELETE /api/releases/:id/history/:historyId
+    const delHistMatch = req.method === 'DELETE' && pathname.match(/^\/api\/releases\/([^/]+)\/history\/([^/]+)$/);
+    if (delHistMatch) {
+        try {
+            const releaseId = decodeURIComponent(delHistMatch[1]);
+            const historyId = decodeURIComponent(delHistMatch[2]);
+            const result = await deleteHistoryEntry(REPO_ROOT, releaseId, historyId);
+            return sendJson(res, 200, result);
+        } catch (err) {
+            return sendJson(res, 404, { error: err.message });
         }
     }
 

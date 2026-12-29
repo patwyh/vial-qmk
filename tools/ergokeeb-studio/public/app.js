@@ -1478,11 +1478,13 @@ function defaultReleaseVersionTag() {
   return `v${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`;
 }
 
-function isArtifactPublishedLatest(sha256) {
-  if (!sha256 || !Studio.releasesData?.manifest?.releases) return false;
-  return Studio.releasesData.manifest.releases.some((rel) =>
-    (rel.files || []).some((f) => f.sha256 === sha256)
-  );
+function getArtifactPublishStatus(sha256) {
+  if (!sha256 || !Studio.releasesData?.manifest?.releases) return null;
+  for (const rel of Studio.releasesData.manifest.releases) {
+    if ((rel.files || []).some((f) => f.sha256 === sha256)) return 'latest';
+    if ((rel.history || []).some((h) => (h.files || []).some((f) => f.sha256 === sha256))) return 'history';
+  }
+  return null;
 }
 
 function syncPublishFormFields(forceMeta = false) {
@@ -1537,26 +1539,38 @@ function renderPublishedReleases() {
   }
 
   for (const rel of releases) {
-    const row = document.createElement('div');
-    row.className = 'published-release-row';
+    const card = document.createElement('div');
+    card.className = 'published-release-card';
     const primary = (rel.files || [])[0];
     const totalKb = (rel.files || []).reduce((acc, f) => acc + (f.sizeBytes || 0), 0) / 1024;
     const filesLabel = rel.eeHands ? `${(rel.files || []).length} files (EE_HANDS)` : '1 file';
-    row.innerHTML = `
-      <div style="min-width:0;">
-        <div class="published-release-title">
-          <span>${escapeHtml(rel.displayName || rel.keyboard)}</span>
-          <span class="pill pill-cyan">${escapeHtml(rel.version || 'latest')}</span>
-          ${rel.eeHands ? '<span class="pill pill-violet">L+R</span>' : ''}
+    const historyList = Array.isArray(rel.history) ? rel.history : [];
+
+    card.innerHTML = `
+      <div class="published-release-row">
+        <div style="min-width:0;">
+          <div class="published-release-title">
+            <span>${escapeHtml(rel.displayName || rel.keyboard)}</span>
+            <span class="pill pill-cyan">${escapeHtml(rel.version || 'latest')}</span>
+            ${rel.eeHands ? '<span class="pill pill-violet">L+R</span>' : ''}
+            ${historyList.length ? `<span class="pill pill-amber">${historyList.length} OLD</span>` : ''}
+          </div>
+          <div class="published-release-meta mono">
+            ${escapeHtml(rel.keyboard)}:${escapeHtml(rel.keymap)} · ${filesLabel} · ${totalKb.toFixed(1)} KB${primary?.sha256Short ? ` · ${primary.sha256Short}` : ''}
+          </div>
         </div>
-        <div class="published-release-meta mono">
-          ${escapeHtml(rel.keyboard)}:${escapeHtml(rel.keymap)} · ${filesLabel} · ${totalKb.toFixed(1)} KB${primary?.sha256Short ? ` · ${primary.sha256Short}` : ''}
-        </div>
+        <button type="button" class="btn btn-xs btn-danger btn-remove-release">Remove</button>
       </div>
-      <button type="button" class="btn btn-xs btn-danger btn-remove-release">Remove</button>
+      ${historyList.length ? `
+        <details class="pub-history-details">
+          <summary><span>Previous Versions (${historyList.length})</span><span>▾</span></summary>
+          <div class="pub-history-list"></div>
+        </details>
+      ` : ''}
     `;
-    row.querySelector('.btn-remove-release').addEventListener('click', async () => {
-      if (!confirm(`Remove "${rel.displayName}" from published config.ergokeeb.com downloads?`)) return;
+
+    card.querySelector('.btn-remove-release').addEventListener('click', async () => {
+      if (!confirm(`Remove "${rel.displayName}" (and its archived history) from config.ergokeeb.com downloads?`)) return;
       try {
         const res = await api(`/api/releases/${encodeURIComponent(rel.id)}`, { method: 'DELETE' });
         Studio.releasesData = res;
@@ -1567,7 +1581,56 @@ function renderPublishedReleases() {
         showToast(err.message, 'error');
       }
     });
-    list.appendChild(row);
+
+    if (historyList.length) {
+      const hContainer = card.querySelector('.pub-history-list');
+      for (const h of historyList) {
+        const hPrimary = (h.files || [])[0];
+        const hKb = (h.files || []).reduce((acc, f) => acc + (f.sizeBytes || 0), 0) / 1024;
+        const hRow = document.createElement('div');
+        hRow.className = 'pub-history-row';
+        hRow.innerHTML = `
+          <div style="min-width:0;">
+            <div class="published-release-title" style="font-size:12px;">
+              <span class="pill pill-violet">${escapeHtml(h.version || 'prev')}</span>
+              <span class="mono-dim">${h.publishedAt ? escapeHtml(new Date(h.publishedAt).toLocaleDateString()) : '—'}</span>
+              <span class="mono-dim">${hKb.toFixed(1)} KB${hPrimary?.sha256Short ? ` · ${hPrimary.sha256Short}` : ''}</span>
+            </div>
+            ${h.notes ? `<div class="published-release-meta">${escapeHtml(h.notes)}</div>` : ''}
+          </div>
+          <div class="artifact-actions">
+            <button type="button" class="btn btn-xs btn-secondary btn-promote-history">Promote</button>
+            <button type="button" class="btn btn-xs btn-danger btn-del-history">Delete</button>
+          </div>
+        `;
+        hRow.querySelector('.btn-promote-history').addEventListener('click', async () => {
+          try {
+            const res = await api(`/api/releases/${encodeURIComponent(rel.id)}/history/${encodeURIComponent(h.historyId)}/promote`, { method: 'POST' });
+            Studio.releasesData = res;
+            renderPublishedReleases();
+            renderArtifacts();
+            showToast(`Rolled back ${rel.displayName} to ${h.version} (previous Latest archived).`, 'success');
+          } catch (err) {
+            showToast(`Promote failed: ${err.message}`, 'error');
+          }
+        });
+        hRow.querySelector('.btn-del-history').addEventListener('click', async () => {
+          if (!confirm(`Delete archived version ${h.version} of ${rel.displayName}?`)) return;
+          try {
+            const res = await api(`/api/releases/${encodeURIComponent(rel.id)}/history/${encodeURIComponent(h.historyId)}`, { method: 'DELETE' });
+            Studio.releasesData = res;
+            renderPublishedReleases();
+            renderArtifacts();
+            showToast(`Deleted archived ${h.version}.`, 'info');
+          } catch (err) {
+            showToast(`Delete failed: ${err.message}`, 'error');
+          }
+        });
+        hContainer.appendChild(hRow);
+      }
+    }
+
+    list.appendChild(card);
   }
 }
 
@@ -1609,6 +1672,7 @@ async function markSelectedArtifactAsLatest(andUpload = false) {
       version: $('pubVersion')?.value.trim() || defaultReleaseVersionTag(),
       notes: $('pubReleaseNotes')?.value.trim() || '',
       includeEeHandsPair: Boolean($('pubIncludeEeHands')?.checked),
+      archivePrevious: Boolean($('pubArchivePrevious')?.checked),
     };
     const res = await api('/api/releases/mark-latest', { method: 'POST', body: JSON.stringify(payload) });
     Studio.releasesData = res;
@@ -1731,12 +1795,17 @@ function renderArtifacts() {
       : isExactRight || (isPairedSide && /_right\.uf2$/i.test(a.filename))
         ? '<span class="pill pill-violet" style="margin-left:5px;">RIGHT</span>'
         : '';
-    const isLatest = isArtifactPublishedLatest(a.sha256);
+    const pubStatus = getArtifactPublishStatus(a.sha256);
+    const pubBadge = pubStatus === 'latest'
+      ? '<span class="pill pill-amber" style="margin-left:5px;">★ LATEST</span>'
+      : pubStatus === 'history'
+        ? '<span class="pill pill-violet" style="margin-left:5px;">HISTORY</span>'
+        : '';
     const el = document.createElement('div');
     el.className = `artifact-item ${a.filename === Studio.selectedArtifact ? 'selected' : ''}`;
     el.innerHTML = `
       <div style="min-width:0;">
-        <div class="artifact-name">${escapeHtml(a.filename)} ${sideTag} ${a.isTargetMatch ? '<span class="pill pill-emerald" style="margin-left:5px;">MATCH</span>' : ''} ${isLatest ? '<span class="pill pill-amber" style="margin-left:5px;">★ LATEST</span>' : ''}</div>
+        <div class="artifact-name">${escapeHtml(a.filename)} ${sideTag} ${a.isTargetMatch ? '<span class="pill pill-emerald" style="margin-left:5px;">MATCH</span>' : ''} ${pubBadge}</div>
         <div class="artifact-meta">${(a.sizeBytes / 1024).toFixed(1)} KB · ${new Date(a.modifiedAt).toLocaleString()} · <span class="mono">${a.sha256Short}</span></div>
       </div>
       <div class="artifact-actions">

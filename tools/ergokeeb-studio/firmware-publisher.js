@@ -1,4 +1,4 @@
-// ErgoKeeb Firmware Studio - Latest Firmware Publisher for config.ergokeeb.com
+// ErgoKeeb Firmware Studio - Latest & Historical Firmware Publisher for config.ergokeeb.com
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -8,6 +8,7 @@ const { discoverAllKeyboards } = require('./keyboard-manager');
 const FIRMWARE_REL_DIR = 'public-configurator/firmware';
 const MANIFEST_REL_PATH = 'public-configurator/firmware/manifest.json';
 const CONFIGURATOR_URL = 'https://config.ergokeeb.com/';
+const DEFAULT_MAX_HISTORY = 10;
 
 function runGit(args, cwd, timeout = 30000) {
     return new Promise((resolve) => {
@@ -31,6 +32,30 @@ function getManifestPath(repoRoot) {
     return path.join(repoRoot, 'public-configurator', 'firmware', 'manifest.json');
 }
 
+function toPosix(p) {
+    return String(p || '').replace(/\\/g, '/').replace(/^\/+/, '');
+}
+
+function fileRelPath(fileEntry) {
+    return toPosix(fileEntry?.relPath || fileEntry?.filename || '');
+}
+
+function buildFirmwareUrl(relPath) {
+    return `./firmware/${toPosix(relPath)
+        .split('/')
+        .map((seg) => encodeURIComponent(seg))
+        .join('/')}`;
+}
+
+function slugifySegment(value, fallback = 'prev') {
+    const s = String(value || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+    return s || fallback;
+}
+
 function readRawManifest(repoRoot) {
     const manifestPath = getManifestPath(repoRoot);
     try {
@@ -38,9 +63,12 @@ function readRawManifest(repoRoot) {
             const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
             if (parsed && Array.isArray(parsed.releases)) {
                 return {
-                    schemaVersion: 1,
+                    schemaVersion: 2,
                     updatedAt: parsed.updatedAt || null,
-                    releases: parsed.releases,
+                    releases: parsed.releases.map((rel) => ({
+                        ...rel,
+                        history: Array.isArray(rel.history) ? rel.history : [],
+                    })),
                 };
             }
         }
@@ -48,7 +76,7 @@ function readRawManifest(repoRoot) {
         // Fallback to empty manifest if file is corrupt
     }
     return {
-        schemaVersion: 1,
+        schemaVersion: 2,
         updatedAt: null,
         releases: [],
     };
@@ -57,8 +85,33 @@ function readRawManifest(repoRoot) {
 function writeRawManifest(repoRoot, manifest) {
     const fwDir = getFirmwareDir(repoRoot);
     fs.mkdirSync(fwDir, { recursive: true });
-    const manifestPath = getManifestPath(repoRoot);
-    fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+    fs.writeFileSync(getManifestPath(repoRoot), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+}
+
+function pruneDirRecursive(rootDir, currentDir, keepSet) {
+    if (!fs.existsSync(currentDir)) return;
+    for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
+        const full = path.join(currentDir, entry.name);
+        const rel = toPosix(path.relative(rootDir, full));
+        if (entry.isDirectory()) {
+            pruneDirRecursive(rootDir, full, keepSet);
+            try {
+                if (fs.readdirSync(full).length === 0) {
+                    fs.rmdirSync(full);
+                }
+            } catch {
+                // Ignore cleanup errors
+            }
+            continue;
+        }
+        if (keepSet.has(rel)) continue;
+        if (!entry.name.toLowerCase().endsWith('.uf2')) continue;
+        try {
+            fs.unlinkSync(full);
+        } catch {
+            // Ignore cleanup errors
+        }
+    }
 }
 
 function pruneUnreferencedFiles(repoRoot, manifest) {
@@ -67,21 +120,17 @@ function pruneUnreferencedFiles(repoRoot, manifest) {
     const keep = new Set(['manifest.json']);
     for (const rel of manifest.releases || []) {
         for (const f of rel.files || []) {
-            if (f && f.filename) keep.add(f.filename);
+            const rp = fileRelPath(f);
+            if (rp) keep.add(rp);
         }
-    }
-    for (const entry of fs.readdirSync(fwDir)) {
-        if (keep.has(entry)) continue;
-        if (!entry.toLowerCase().endsWith('.uf2')) continue;
-        const full = path.join(fwDir, entry);
-        try {
-            if (fs.statSync(full).isFile()) {
-                fs.unlinkSync(full);
+        for (const h of rel.history || []) {
+            for (const f of h.files || []) {
+                const rp = fileRelPath(f);
+                if (rp) keep.add(rp);
             }
-        } catch {
-            // Ignore cleanup errors
         }
     }
+    pruneDirRecursive(fwDir, fwDir, keep);
 }
 
 function defaultVersionTag() {
@@ -120,7 +169,15 @@ function parsePorcelainPaths(output) {
     return out;
 }
 
-function copyAndDescribeUf2(repoRoot, filename, role = 'standard') {
+function roleLabelFor(role) {
+    return role === 'left'
+        ? 'Left Half (EE_HANDS)'
+        : role === 'right'
+          ? 'Right Half (EE_HANDS)'
+          : 'Standard UF2';
+}
+
+function readAndDescribeUf2(repoRoot, filename, role = 'standard') {
     const safeName = sanitizeUf2Filename(filename);
     const srcPath = path.join(repoRoot, safeName);
     if (!fs.existsSync(srcPath)) {
@@ -132,29 +189,104 @@ function copyAndDescribeUf2(repoRoot, filename, role = 'standard') {
     if (magic0 !== 0x0a324655 || magic1 !== 0x9e5d5157) {
         throw new Error(`Invalid UF2 magic header in "${safeName}".`);
     }
-
-    const fwDir = getFirmwareDir(repoRoot);
-    fs.mkdirSync(fwDir, { recursive: true });
-    const destPath = path.join(fwDir, safeName);
-    fs.writeFileSync(destPath, buf);
-
     const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
-    const roleLabel =
-        role === 'left'
-            ? 'Left Half (EE_HANDS)'
-            : role === 'right'
-              ? 'Right Half (EE_HANDS)'
-              : 'Standard UF2';
-
     return {
         filename: safeName,
+        relPath: safeName,
         role,
-        label: roleLabel,
-        url: `./firmware/${encodeURIComponent(safeName).replace(/%20/g, '%20')}`,
+        label: roleLabelFor(role),
+        url: buildFirmwareUrl(safeName),
         sizeBytes: buf.length,
         sha256,
         sha256Short: sha256.slice(0, 12),
+        _buf: buf,
     };
+}
+
+function writePreparedUf2(repoRoot, item) {
+    const fwDir = getFirmwareDir(repoRoot);
+    fs.mkdirSync(fwDir, { recursive: true });
+    const relPath = toPosix(item.relPath || item.filename);
+    const destPath = path.join(fwDir, relPath);
+    fs.mkdirSync(path.dirname(destPath), { recursive: true });
+    fs.writeFileSync(destPath, item._buf);
+    const { _buf, ...clean } = item;
+    return {
+        ...clean,
+        relPath,
+        url: buildFirmwareUrl(relPath),
+    };
+}
+
+function archiveReleaseSnapshot(repoRoot, prev) {
+    const fwDir = getFirmwareDir(repoRoot);
+    const existingIds = new Set((prev.history || []).map((h) => h.historyId));
+    const tsSec = Math.floor(new Date(prev.publishedAt || Date.now()).getTime() / 1000) || Math.floor(Date.now() / 1000);
+    const baseId = `${slugifySegment(prev.version || 'prev', 'prev')}-${tsSec}`;
+    let historyId = baseId;
+    let counter = 2;
+    while (existingIds.has(historyId)) {
+        historyId = `${baseId}-${counter++}`;
+    }
+
+    const histRelDir = toPosix(path.join('history', prev.id, historyId));
+    const histAbsDir = path.join(fwDir, histRelDir);
+    const archivedFiles = [];
+
+    for (const f of prev.files || []) {
+        const srcRel = fileRelPath(f);
+        if (!srcRel) continue;
+        const srcAbs = path.join(fwDir, srcRel);
+        if (!fs.existsSync(srcAbs)) continue;
+
+        fs.mkdirSync(histAbsDir, { recursive: true });
+        const destRel = `${histRelDir}/${f.filename}`;
+        const destAbs = path.join(fwDir, destRel);
+        fs.copyFileSync(srcAbs, destAbs);
+
+        archivedFiles.push({
+            filename: f.filename,
+            relPath: destRel,
+            role: f.role || 'standard',
+            label: f.label || roleLabelFor(f.role || 'standard'),
+            url: buildFirmwareUrl(destRel),
+            sizeBytes: f.sizeBytes || fs.statSync(destAbs).size,
+            sha256: f.sha256 || '',
+            sha256Short: f.sha256Short || String(f.sha256 || '').slice(0, 12),
+        });
+    }
+
+    if (!archivedFiles.length) return null;
+
+    return {
+        historyId,
+        version: prev.version || 'prev',
+        notes: prev.notes || '',
+        keymap: prev.keymap || 'default',
+        eeHands: Boolean(prev.eeHands),
+        publishedAt: prev.publishedAt || new Date().toISOString(),
+        archivedAt: new Date().toISOString(),
+        files: archivedFiles,
+    };
+}
+
+function filesSignature(files) {
+    return (files || [])
+        .map((f) => `${f.filename}:${f.role || 'standard'}:${f.sha256 || ''}`)
+        .sort()
+        .join('|');
+}
+
+function annotateFileList(fwDir, files) {
+    return (files || []).map((f) => {
+        const rp = fileRelPath(f);
+        return {
+            ...f,
+            relPath: rp,
+            url: f.url || buildFirmwareUrl(rp),
+            existsOnDisk: Boolean(rp && fs.existsSync(path.join(fwDir, rp))),
+        };
+    });
 }
 
 async function getFirmwareManifest(repoRoot) {
@@ -163,9 +295,10 @@ async function getFirmwareManifest(repoRoot) {
 
     const annotatedReleases = manifest.releases.map((rel) => ({
         ...rel,
-        files: (rel.files || []).map((f) => ({
-            ...f,
-            existsOnDisk: Boolean(f && f.filename && fs.existsSync(path.join(fwDir, f.filename))),
+        files: annotateFileList(fwDir, rel.files),
+        history: (rel.history || []).map((h) => ({
+            ...h,
+            files: annotateFileList(fwDir, h.files),
         })),
     }));
 
@@ -221,8 +354,11 @@ async function markArtifactAsLatest(repoRoot, options = {}) {
     const version = String(options.version || defaultVersionTag()).trim();
     const notes = String(options.notes || '').trim();
     const includeEeHandsPair = options.includeEeHandsPair !== false;
+    const archivePrevious = options.archivePrevious !== false;
+    const maxHistory = Math.max(1, Math.min(25, Number(options.maxHistory) || DEFAULT_MAX_HISTORY));
 
-    const files = [];
+    // Read & validate new UF2(s) in memory first so we can archive previous Latest BEFORE overwriting!
+    const preparedFiles = [];
     let eeHands = false;
 
     // Build exact QMK target base (<keyboard>_<keymap>) so keymaps ending in
@@ -241,24 +377,23 @@ async function markArtifactAsLatest(repoRoot, options = {}) {
         if (includeEeHandsPair && hasLeft && hasRight) {
             eeHands = true;
             if (matchesExactStandard && fs.existsSync(path.join(repoRoot, safeFilename))) {
-                files.push(copyAndDescribeUf2(repoRoot, safeFilename, 'standard'));
+                preparedFiles.push(readAndDescribeUf2(repoRoot, safeFilename, 'standard'));
             }
-            files.push(copyAndDescribeUf2(repoRoot, exactLeftName, 'left'));
-            files.push(copyAndDescribeUf2(repoRoot, exactRightName, 'right'));
+            preparedFiles.push(readAndDescribeUf2(repoRoot, exactLeftName, 'left'));
+            preparedFiles.push(readAndDescribeUf2(repoRoot, exactRightName, 'right'));
         } else {
             const primaryRole = matchesExactLeft ? 'left' : matchesExactRight ? 'right' : 'standard';
-            files.push(copyAndDescribeUf2(repoRoot, safeFilename, primaryRole));
+            preparedFiles.push(readAndDescribeUf2(repoRoot, safeFilename, primaryRole));
             if (includeEeHandsPair && (matchesExactLeft || matchesExactRight)) {
                 const siblingName = matchesExactLeft ? exactRightName : exactLeftName;
                 const siblingRole = matchesExactLeft ? 'right' : 'left';
                 if (fs.existsSync(path.join(repoRoot, siblingName))) {
                     eeHands = true;
-                    files.push(copyAndDescribeUf2(repoRoot, siblingName, siblingRole));
+                    preparedFiles.push(readAndDescribeUf2(repoRoot, siblingName, siblingRole));
                 }
             }
         }
     } else {
-        // Fallback for non-standard filenames: only classify as EE_HANDS when both _left & _right exist on disk
         const baseName = safeFilename.replace(/_(left|right)\.uf2$/i, '').replace(/\.uf2$/i, '');
         const leftName = `${baseName}_left.uf2`;
         const rightName = `${baseName}_right.uf2`;
@@ -267,14 +402,32 @@ async function markArtifactAsLatest(repoRoot, options = {}) {
         if (includeEeHandsPair && hasLeft && hasRight) {
             eeHands = true;
             if (!/_(left|right)\.uf2$/i.test(safeFilename) && fs.existsSync(path.join(repoRoot, safeFilename))) {
-                files.push(copyAndDescribeUf2(repoRoot, safeFilename, 'standard'));
+                preparedFiles.push(readAndDescribeUf2(repoRoot, safeFilename, 'standard'));
             }
-            files.push(copyAndDescribeUf2(repoRoot, leftName, 'left'));
-            files.push(copyAndDescribeUf2(repoRoot, rightName, 'right'));
+            preparedFiles.push(readAndDescribeUf2(repoRoot, leftName, 'left'));
+            preparedFiles.push(readAndDescribeUf2(repoRoot, rightName, 'right'));
         } else {
-            files.push(copyAndDescribeUf2(repoRoot, safeFilename, 'standard'));
+            preparedFiles.push(readAndDescribeUf2(repoRoot, safeFilename, 'standard'));
         }
     }
+
+    const manifest = readRawManifest(repoRoot);
+    const existingIdx = manifest.releases.findIndex((r) => r.id === releaseId || r.keyboard === keyboard);
+    const prev = existingIdx >= 0 ? manifest.releases[existingIdx] : null;
+    let history = Array.isArray(prev?.history) ? [...prev.history] : [];
+
+    // Archive previous Latest into history BEFORE overwriting files on disk
+    if (prev && archivePrevious) {
+        const changed = filesSignature(prev.files) !== filesSignature(preparedFiles) || prev.version !== version;
+        if (changed) {
+            const snapshot = archiveReleaseSnapshot(repoRoot, prev);
+            if (snapshot) {
+                history = [snapshot, ...history].slice(0, maxHistory);
+            }
+        }
+    }
+
+    const writtenFiles = preparedFiles.map((item) => writePreparedUf2(repoRoot, item));
 
     const release = {
         id: releaseId,
@@ -287,17 +440,17 @@ async function markArtifactAsLatest(repoRoot, options = {}) {
         processor: String(options.processor || boardMeta?.processor || 'RP2040'),
         eeHands,
         publishedAt: new Date().toISOString(),
-        files,
+        files: writtenFiles,
+        history,
     };
 
-    const manifest = readRawManifest(repoRoot);
-    const existingIdx = manifest.releases.findIndex((r) => r.id === releaseId || r.keyboard === keyboard);
     if (existingIdx >= 0) {
         manifest.releases[existingIdx] = release;
     } else {
         manifest.releases.push(release);
     }
     manifest.releases.sort((a, b) => String(a.displayName || '').localeCompare(String(b.displayName || '')));
+    manifest.schemaVersion = 2;
     manifest.updatedAt = new Date().toISOString();
 
     writeRawManifest(repoRoot, manifest);
@@ -305,6 +458,105 @@ async function markArtifactAsLatest(repoRoot, options = {}) {
 
     const status = await getFirmwareManifest(repoRoot);
     return { ok: true, release, ...status };
+}
+
+async function promoteHistoryToLatest(repoRoot, releaseId, historyId, options = {}) {
+    const targetRelease = String(releaseId || '').trim();
+    const targetHistory = String(historyId || '').trim();
+    if (!targetRelease || !targetHistory) {
+        throw new Error('Release ID and History ID are required.');
+    }
+
+    const maxHistory = Math.max(1, Math.min(25, Number(options.maxHistory) || DEFAULT_MAX_HISTORY));
+    const manifest = readRawManifest(repoRoot);
+    const relIdx = manifest.releases.findIndex((r) => r.id === targetRelease || r.keyboard === targetRelease);
+    if (relIdx < 0) {
+        throw new Error(`Published release "${targetRelease}" not found.`);
+    }
+    const rel = manifest.releases[relIdx];
+    const histList = Array.isArray(rel.history) ? rel.history : [];
+    const histIdx = histList.findIndex((h) => h.historyId === targetHistory);
+    if (histIdx < 0) {
+        throw new Error(`Historical version "${targetHistory}" not found for "${rel.displayName}".`);
+    }
+
+    const fwDir = getFirmwareDir(repoRoot);
+    const entry = histList[histIdx];
+    const prepared = [];
+    for (const f of entry.files || []) {
+        const srcRel = fileRelPath(f);
+        const srcAbs = path.join(fwDir, srcRel);
+        if (!srcRel || !fs.existsSync(srcAbs)) {
+            throw new Error(`Archived firmware file missing on disk: ${f.filename}`);
+        }
+        const buf = fs.readFileSync(srcAbs);
+        const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+        prepared.push({
+            filename: f.filename,
+            relPath: f.filename,
+            role: f.role || 'standard',
+            label: f.label || roleLabelFor(f.role || 'standard'),
+            url: buildFirmwareUrl(f.filename),
+            sizeBytes: buf.length,
+            sha256,
+            sha256Short: sha256.slice(0, 12),
+            _buf: buf,
+        });
+    }
+
+    // Archive current Latest first (non-destructive rollback)
+    const remainingHistory = histList.filter((h) => h.historyId !== targetHistory);
+    const archivedCurrent = archiveReleaseSnapshot(repoRoot, { ...rel, history: remainingHistory });
+    const nextHistory = (archivedCurrent ? [archivedCurrent, ...remainingHistory] : remainingHistory).slice(0, maxHistory);
+
+    const promotedFiles = prepared.map((item) => writePreparedUf2(repoRoot, item));
+    const updatedRelease = {
+        ...rel,
+        version: entry.version || rel.version,
+        notes: entry.notes || '',
+        keymap: entry.keymap || rel.keymap,
+        eeHands: Boolean(entry.eeHands),
+        publishedAt: new Date().toISOString(),
+        files: promotedFiles,
+        history: nextHistory,
+    };
+
+    manifest.releases[relIdx] = updatedRelease;
+    manifest.schemaVersion = 2;
+    manifest.updatedAt = new Date().toISOString();
+
+    writeRawManifest(repoRoot, manifest);
+    pruneUnreferencedFiles(repoRoot, manifest);
+
+    const status = await getFirmwareManifest(repoRoot);
+    return { ok: true, release: updatedRelease, ...status };
+}
+
+async function deleteHistoryEntry(repoRoot, releaseId, historyId) {
+    const targetRelease = String(releaseId || '').trim();
+    const targetHistory = String(historyId || '').trim();
+    if (!targetRelease || !targetHistory) {
+        throw new Error('Release ID and History ID are required.');
+    }
+
+    const manifest = readRawManifest(repoRoot);
+    const relIdx = manifest.releases.findIndex((r) => r.id === targetRelease || r.keyboard === targetRelease);
+    if (relIdx < 0) {
+        throw new Error(`Published release "${targetRelease}" not found.`);
+    }
+    const rel = manifest.releases[relIdx];
+    const before = (rel.history || []).length;
+    rel.history = (rel.history || []).filter((h) => h.historyId !== targetHistory);
+    if (rel.history.length === before) {
+        throw new Error(`Historical version "${targetHistory}" not found.`);
+    }
+
+    manifest.updatedAt = new Date().toISOString();
+    writeRawManifest(repoRoot, manifest);
+    pruneUnreferencedFiles(repoRoot, manifest);
+
+    const status = await getFirmwareManifest(repoRoot);
+    return { ok: true, removedHistoryId: targetHistory, ...status };
 }
 
 async function removeLatestRelease(repoRoot, releaseId) {
@@ -343,7 +595,6 @@ async function uploadLatestToConfigurator(repoRoot, options = {}) {
         ? ['public-configurator']
         : [FIRMWARE_REL_DIR, 'public-configurator/.gitignore'];
 
-    // Safety: never stage Studio local config files
     const addRes = await runGit(['add', '-A', '--', ...stageTargets], repoRoot, 20000);
     if (!addRes.ok) {
         log('stage', addRes.stderr || addRes.error || 'git add failed', false);
@@ -398,6 +649,8 @@ module.exports = {
     CONFIGURATOR_URL,
     getFirmwareManifest,
     markArtifactAsLatest,
+    promoteHistoryToLatest,
+    deleteHistoryEntry,
     removeLatestRelease,
     uploadLatestToConfigurator,
 };

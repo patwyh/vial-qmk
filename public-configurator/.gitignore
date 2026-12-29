@@ -2,5 +2,7 @@
 !index.html
 !logo.png
 !firmware/
+!firmware/**/
 !firmware/*.uf2
+!firmware/**/*.uf2
 !firmware/manifest.json
