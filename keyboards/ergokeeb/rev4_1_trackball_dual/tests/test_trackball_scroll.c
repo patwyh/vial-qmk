@@ -891,6 +891,133 @@ static void test_webhid_layer_cpi_roundtrip_and_reset(void) {
     assert(g_mock_lcpi_save_count == 2);
 }
 
+static ergokeeb_cad_config_eeprom_t g_mock_cad_eeprom;
+static int                          g_mock_cad_save_count = 0;
+
+static void mock_save_cad(const ergokeeb_cad_config_eeprom_t *cad) {
+    g_mock_cad_eeprom = *cad;
+    g_mock_cad_save_count++;
+}
+static void mock_load_cad_defaults(ergokeeb_cad_config_eeprom_t *cad) {
+    memset(cad, 0, sizeof(*cad));
+    cad->magic      = ERGOKEEB_CAD_MAGIC;
+    cad->profile    = 0;
+    cad->flags      = ERGOKEEB_CADFLAG_VALID;
+    cad->release_ms = 140;
+}
+
+static void test_cad_profiles_chords(void) {
+    ergokeeb_cad_chord_t c;
+    // 0: Fusion 360 / AutoCAD
+    c = ergokeeb_get_cad_chord(0, false); assert(c.buttons == ERGOKEEB_MBTN_MIDDLE && c.mods == ERGOKEEB_CAD_MOD_SHIFT);
+    c = ergokeeb_get_cad_chord(0, true);  assert(c.buttons == ERGOKEEB_MBTN_MIDDLE && c.mods == 0);
+    // 1: Blender
+    c = ergokeeb_get_cad_chord(1, false); assert(c.buttons == ERGOKEEB_MBTN_MIDDLE && c.mods == 0);
+    c = ergokeeb_get_cad_chord(1, true);  assert(c.buttons == ERGOKEEB_MBTN_MIDDLE && c.mods == ERGOKEEB_CAD_MOD_SHIFT);
+    // 2: SolidWorks
+    c = ergokeeb_get_cad_chord(2, false); assert(c.buttons == ERGOKEEB_MBTN_MIDDLE && c.mods == 0);
+    c = ergokeeb_get_cad_chord(2, true);  assert(c.buttons == ERGOKEEB_MBTN_MIDDLE && c.mods == ERGOKEEB_CAD_MOD_CTRL);
+    // 3: Onshape
+    c = ergokeeb_get_cad_chord(3, false); assert(c.buttons == ERGOKEEB_MBTN_RIGHT && c.mods == 0);
+    c = ergokeeb_get_cad_chord(3, true);  assert(c.buttons == ERGOKEEB_MBTN_MIDDLE && c.mods == 0);
+    // 4: FreeCAD
+    c = ergokeeb_get_cad_chord(4, false); assert(c.buttons == (ERGOKEEB_MBTN_MIDDLE | ERGOKEEB_MBTN_LEFT) && c.mods == 0);
+    c = ergokeeb_get_cad_chord(4, true);  assert(c.buttons == ERGOKEEB_MBTN_MIDDLE && c.mods == 0);
+    // 5: Rhino / KiCad 3D
+    c = ergokeeb_get_cad_chord(5, false); assert(c.buttons == ERGOKEEB_MBTN_RIGHT && c.mods == 0);
+    c = ergokeeb_get_cad_chord(5, true);  assert(c.buttons == ERGOKEEB_MBTN_RIGHT && c.mods == ERGOKEEB_CAD_MOD_SHIFT);
+    // 6: Maya / Alias
+    c = ergokeeb_get_cad_chord(6, false); assert(c.buttons == ERGOKEEB_MBTN_LEFT && c.mods == ERGOKEEB_CAD_MOD_ALT);
+    c = ergokeeb_get_cad_chord(6, true);  assert(c.buttons == ERGOKEEB_MBTN_MIDDLE && c.mods == ERGOKEEB_CAD_MOD_ALT);
+}
+
+static void test_cad_auto_hold_drag_lifecycle(void) {
+    ergokeeb_cad_drag_state_t st = {0};
+    ergokeeb_cad_drag_step_out_t o;
+
+    // 1. First motion (Fusion Orbit = SHIFT + MMB) primes host and zeros XY
+    o = ergokeeb_cad_drag_step(&st, 0, 140, true, false, true, false, 1000);
+    assert(st.active == true && o.press_mods == ERGOKEEB_CAD_MOD_SHIFT && o.release_mods == 0);
+    assert(o.hold_buttons == ERGOKEEB_MBTN_MIDDLE && o.zero_xy == true);
+
+    // 2. Next motion streams XY with MMB held
+    o = ergokeeb_cad_drag_step(&st, 0, 140, true, false, true, false, 1010);
+    assert(st.active == true && o.press_mods == 0 && o.hold_buttons == ERGOKEEB_MBTN_MIDDLE && o.zero_xy == false);
+
+    // 3. Idle for 100ms (< 140ms): keep holding
+    o = ergokeeb_cad_drag_step(&st, 0, 140, true, false, false, false, 1110);
+    assert(st.active == true && o.hold_buttons == ERGOKEEB_MBTN_MIDDLE && o.release_mods == 0);
+
+    // 4. Switch Orbit -> Pan while active: release SHIFT, keep MMB, prime
+    o = ergokeeb_cad_drag_step(&st, 0, 140, true, true, true, false, 1120);
+    assert(st.active == true && o.release_mods == ERGOKEEB_CAD_MOD_SHIFT && o.press_mods == 0 && o.hold_buttons == ERGOKEEB_MBTN_MIDDLE && o.zero_xy == true);
+
+    // 5. Idle >= 140ms releases drag cleanly
+    o = ergokeeb_cad_drag_step(&st, 0, 140, true, true, false, false, 1265);
+    assert(st.active == false && o.hold_buttons == 0 && o.release_mods == 0);
+
+    // 6. Interrupt by other cursor releases immediately
+    o = ergokeeb_cad_drag_step(&st, 0, 140, true, false, true, false, 2000);
+    assert(st.active == true);
+    o = ergokeeb_cad_drag_step(&st, 0, 140, true, false, false, true, 2005);
+    assert(st.active == false && o.release_mods == ERGOKEEB_CAD_MOD_SHIFT && o.hold_buttons == 0);
+}
+
+static void test_webhid_cad_config_roundtrip_and_reset(void) {
+    ergokeeb_side_scroll_config_t   lcfg = default_cfg();
+    ergokeeb_side_scroll_config_t   rcfg = default_cfg();
+    ergokeeb_dual_trackball_state_t st   = default_state();
+    ergokeeb_cad_config_eeprom_t    cad;
+    mock_load_cad_defaults(&cad);
+
+    bool     am_en = true, sc_am = false;
+    uint8_t  am_layer = 4, am_thresh = 10;
+    uint16_t am_time = 650;
+    g_mock_cad_save_count = 0;
+
+    assert(sizeof(ergokeeb_cad_config_eeprom_t) == 6);
+    assert(ERGOKEEB_CAD_EEPROM_OFFSET + sizeof(ergokeeb_cad_config_eeprom_t) <= 128);
+
+    ergokeeb_webhid_ctx_t ctx = {
+        .left_cfg = &lcfg, .right_cfg = &rcfg, .tb_state = &st,
+        .am_enabled = &am_en, .am_layer = &am_layer, .am_timeout_ms = &am_time,
+        .am_threshold = &am_thresh, .scroll_triggers_am = &sc_am,
+        .layer_count = 6, .model_name = "EKCorne TB",
+        .get_active_layer = mock_get_layer, .apply_hardware = mock_apply_hw,
+        .save_eeprom = mock_save_ee, .load_defaults = mock_load_defaults,
+        .capabilities_ext = (uint8_t)(ERGOKEEB_CAP2_LAYER_RGB | ERGOKEEB_CAP2_LAYER_CPI | ERGOKEEB_CAP2_ARROW_MODE | ERGOKEEB_CAP2_CAD_MODE),
+        .cad_cfg = &cad,
+        .save_cad_eeprom = mock_save_cad,
+        .load_cad_defaults = mock_load_cad_defaults,
+    };
+
+    uint8_t info_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_GET_INFO};
+    assert(ergokeeb_webhid_handle_packet(info_pkt, 32, &ctx) == true);
+    assert((info_pkt[31] & ERGOKEEB_CAP2_CAD_MODE) != 0);
+
+    // SET_CAD_CONFIG: SolidWorks (2), invert orbit Y + pan, 220ms
+    uint8_t set_pkt[32] = {0};
+    set_pkt[0] = ERGOKEEB_HID_CMD_ID;
+    set_pkt[1] = EK_HID_SET_CAD_CONFIG;
+    set_pkt[2] = 1; // save
+    set_pkt[3] = 2;
+    set_pkt[4] = (uint8_t)(ERGOKEEB_CADFLAG_INVERT_ORBIT_Y | ERGOKEEB_CADFLAG_INVERT_PAN);
+    ergokeeb_write_u16_le(&set_pkt[5], 220);
+    assert(ergokeeb_webhid_handle_packet(set_pkt, 32, &ctx) == true);
+    assert(set_pkt[2] == EK_HID_OK && g_mock_cad_save_count == 1);
+    assert(ergokeeb_cad_config_is_valid(&g_mock_cad_eeprom));
+
+    uint8_t get_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_GET_CAD_CONFIG};
+    assert(ergokeeb_webhid_handle_packet(get_pkt, 32, &ctx) == true);
+    assert(get_pkt[2] == EK_HID_OK && get_pkt[3] == 2 && ergokeeb_read_u16_le(&get_pkt[5]) == 220);
+    assert((get_pkt[4] & (ERGOKEEB_CADFLAG_INVERT_ORBIT_Y | ERGOKEEB_CADFLAG_INVERT_PAN)) == (ERGOKEEB_CADFLAG_INVERT_ORBIT_Y | ERGOKEEB_CADFLAG_INVERT_PAN));
+
+    // RESET_DEFAULTS restores Fusion 360 (0), 140ms
+    uint8_t rst_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_RESET_DEFAULTS};
+    assert(ergokeeb_webhid_handle_packet(rst_pkt, 32, &ctx) == true);
+    assert(cad.profile == 0 && cad.release_ms == 140 && g_mock_cad_save_count == 2);
+}
+
 int main(void) {
     printf("Running ErgoKeeb rev4_1_trackball_dual 4-mode & WebHID unit tests...\n");
     RUN_TEST(test_left_scroll_zeros_cursor_and_preserves_right);
@@ -917,6 +1044,9 @@ int main(void) {
     RUN_TEST(test_webhid_layer_rgb_roundtrip_and_reset);
     RUN_TEST(test_arrow_keys_mode_and_clamping);
     RUN_TEST(test_webhid_layer_cpi_roundtrip_and_reset);
+    RUN_TEST(test_cad_profiles_chords);
+    RUN_TEST(test_cad_auto_hold_drag_lifecycle);
+    RUN_TEST(test_webhid_cad_config_roundtrip_and_reset);
     printf("All %d tests passed!\n", tests_passed);
     return 0;
 }

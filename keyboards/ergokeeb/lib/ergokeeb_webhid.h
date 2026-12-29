@@ -55,6 +55,11 @@
 #define ERGOKEEB_CAP2_LAYER_RGB          (1U << 0)
 #define ERGOKEEB_CAP2_LAYER_CPI          (1U << 1)
 #define ERGOKEEB_CAP2_ARROW_MODE         (1U << 2)
+#define ERGOKEEB_CAP2_CAD_MODE           (1U << 3)
+
+// CAD 3D Navigation EEPROM block (stored at offset 116 inside EECONFIG_USER_DATA_SIZE >= 122)
+#define ERGOKEEB_CAD_EEPROM_OFFSET       116
+#define ERGOKEEB_CAD_MAGIC               0x4344 // "CD"
 
 // Per-Layer CPI constants & flags (stored at offset 96 inside EECONFIG_USER_DATA_SIZE >= 120)
 #define ERGOKEEB_LAYER_CPI_MAX_LAYERS    8
@@ -168,6 +173,8 @@ enum ergokeeb_hid_subcmd {
     EK_HID_SET_LAYER_RGB   = 0x09,
     EK_HID_GET_LAYER_CPI   = 0x0A,
     EK_HID_SET_LAYER_CPI   = 0x0B,
+    EK_HID_GET_CAD_CONFIG  = 0x0C,
+    EK_HID_SET_CAD_CONFIG  = 0x0D,
 };
 
 enum ergokeeb_hid_status {
@@ -237,6 +244,21 @@ static inline bool ergokeeb_layer_cpi_is_valid(const ergokeeb_layer_cpi_eeprom_t
     return lcpi && lcpi->magic == ERGOKEEB_LAYER_CPI_MAGIC && ((lcpi->flags & ERGOKEEB_LCPI_VALID) != 0);
 }
 
+// Persistent 6-byte packed CAD 3D Navigation block (stored at offset 116 inside EECONFIG_USER_DATA_SIZE >= 122)
+typedef struct __attribute__((packed)) {
+    uint16_t magic;
+    uint8_t  profile;
+    uint8_t  flags;
+    uint16_t release_ms;
+} ergokeeb_cad_config_eeprom_t;
+
+_Static_assert(sizeof(ergokeeb_cad_config_eeprom_t) == 6, "ergokeeb_cad_config_eeprom_t must be 6 bytes");
+_Static_assert(ERGOKEEB_CAD_EEPROM_OFFSET + sizeof(ergokeeb_cad_config_eeprom_t) <= 128, "CAD config exceeds 128-byte EECONFIG_USER_DATA_SIZE");
+
+static inline bool ergokeeb_cad_config_is_valid(const ergokeeb_cad_config_eeprom_t *cad) {
+    return cad && cad->magic == ERGOKEEB_CAD_MAGIC && ((cad->flags & ERGOKEEB_CADFLAG_VALID) != 0);
+}
+
 static inline uint16_t ergokeeb_resolve_layer_cpi(
     const ergokeeb_layer_cpi_eeprom_t *lcpi,
     bool                               is_left,
@@ -285,6 +307,9 @@ typedef struct {
     ergokeeb_layer_cpi_eeprom_t     *layer_cpi;
     void (*save_layer_cpi_eeprom)(const ergokeeb_layer_cpi_eeprom_t *lcpi);
     void (*load_layer_cpi_defaults)(ergokeeb_layer_cpi_eeprom_t *lcpi);
+    ergokeeb_cad_config_eeprom_t    *cad_cfg;
+    void (*save_cad_eeprom)(const ergokeeb_cad_config_eeprom_t *cad);
+    void (*load_cad_defaults)(ergokeeb_cad_config_eeprom_t *cad);
 } ergokeeb_webhid_ctx_t;
 
 static inline uint8_t ergokeeb_clamp_u8(uint8_t v, uint8_t lo, uint8_t hi) {
@@ -300,11 +325,11 @@ static inline uint16_t ergokeeb_clamp_u16(uint16_t v, uint16_t lo, uint16_t hi) 
 }
 
 static inline uint8_t ergokeeb_sanitize_mode(uint8_t m, uint8_t fallback) {
-    return (m <= ERGOKEEB_TB_MODE_ARROWS) ? m : fallback;
+    return (m <= ERGOKEEB_TB_MODE_CAD_PAN) ? m : fallback;
 }
 
 static inline uint8_t ergokeeb_sanitize_layer_mode(uint8_t m) {
-    if (m == ERGOKEEB_TB_MODE_INHERIT || m <= ERGOKEEB_TB_MODE_ARROWS) {
+    if (m == ERGOKEEB_TB_MODE_INHERIT || m <= ERGOKEEB_TB_MODE_CAD_PAN) {
         return m;
     }
     return ERGOKEEB_TB_MODE_INHERIT;
@@ -591,6 +616,9 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
             if (ctx->layer_cpi && ctx->save_layer_cpi_eeprom) {
                 ctx->save_layer_cpi_eeprom(ctx->layer_cpi);
             }
+            if (ctx->cad_cfg && ctx->save_cad_eeprom) {
+                ctx->save_cad_eeprom(ctx->cad_cfg);
+            }
             data[2] = EK_HID_OK;
             return true;
         }
@@ -620,6 +648,12 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
                 }
                 if (ctx->save_layer_cpi_eeprom) {
                     ctx->save_layer_cpi_eeprom(ctx->layer_cpi);
+                }
+            }
+            if (ctx->cad_cfg && ctx->load_cad_defaults) {
+                ctx->load_cad_defaults(ctx->cad_cfg);
+                if (ctx->save_cad_eeprom) {
+                    ctx->save_cad_eeprom(ctx->cad_cfg);
                 }
             }
             data[2] = EK_HID_OK;
@@ -689,6 +723,36 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
             }
             if (save_now && ctx->save_layer_cpi_eeprom) {
                 ctx->save_layer_cpi_eeprom(ctx->layer_cpi);
+            }
+            data[2] = EK_HID_OK;
+            return true;
+        }
+
+        case EK_HID_GET_CAD_CONFIG: {
+            if (!ctx->cad_cfg) {
+                data[2] = EK_HID_ERR_SUBCMD;
+                return true;
+            }
+            memset(&data[2], 0, 30);
+            data[2] = EK_HID_OK;
+            data[3] = ctx->cad_cfg->profile;
+            data[4] = ctx->cad_cfg->flags;
+            ergokeeb_write_u16_le(&data[5], ctx->cad_cfg->release_ms);
+            return true;
+        }
+
+        case EK_HID_SET_CAD_CONFIG: {
+            if (!ctx->cad_cfg) {
+                data[2] = EK_HID_ERR_SUBCMD;
+                return true;
+            }
+            bool save_now            = (data[2] != 0);
+            ctx->cad_cfg->magic      = ERGOKEEB_CAD_MAGIC;
+            ctx->cad_cfg->profile    = ergokeeb_clamp_u8(data[3], 0, ERGOKEEB_CAD_PROFILE_MAX);
+            ctx->cad_cfg->flags      = (uint8_t)((data[4] & ERGOKEEB_CADFLAG_MASK) | ERGOKEEB_CADFLAG_VALID);
+            ctx->cad_cfg->release_ms = ergokeeb_clamp_u16(ergokeeb_read_u16_le(&data[5]), 40, 1000);
+            if (save_now && ctx->save_cad_eeprom) {
+                ctx->save_cad_eeprom(ctx->cad_cfg);
             }
             data[2] = EK_HID_OK;
             return true;

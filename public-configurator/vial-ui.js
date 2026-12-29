@@ -829,8 +829,8 @@
         }
       }
 
-      const modeColorFallback = { cursor: '#10b981', scroll: '#22d3ee', both: '#a78bfa', arrows: '#f59e0b', disabled: '#f43f5e' };
-      const modeShortFallback = { cursor: 'CURSOR', scroll: 'SCROLL', both: 'BOTH', arrows: 'ARROWS', disabled: 'OFF' };
+      const modeColorFallback = { cursor: '#10b981', scroll: '#22d3ee', both: '#a78bfa', arrows: '#f59e0b', cad_orbit: '#38bdf8', cad_pan: '#c084fc', disabled: '#f43f5e' };
+      const modeShortFallback = { cursor: 'CURSOR', scroll: 'SCROLL', both: 'BOTH', arrows: 'ARROWS', cad_orbit: 'ORBIT', cad_pan: 'PAN', disabled: 'OFF' };
 
       for (const pos of positions) {
         const info = appState?.[pos.side] || { mode: pos.side === 'left' ? 'scroll' : 'cursor', cpi: pos.side === 'left' ? 800 : 1000, cpiOverride: false };

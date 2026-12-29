@@ -2,11 +2,23 @@
 (function () {
   const $ = (id) => document.getElementById(id);
 
+  const CAD_PROFILES = [
+    { id: 0, name: 'Fusion 360 / AutoCAD', orbit: 'Shift + MMB', pan: 'MMB' },
+    { id: 1, name: 'Blender', orbit: 'MMB', pan: 'Shift + MMB' },
+    { id: 2, name: 'SolidWorks', orbit: 'MMB', pan: 'Ctrl + MMB' },
+    { id: 3, name: 'Onshape / Tinkercad', orbit: 'RMB', pan: 'MMB' },
+    { id: 4, name: 'FreeCAD (CAD Style)', orbit: 'MMB + LMB', pan: 'MMB' },
+    { id: 5, name: 'Rhino / KiCad 3D', orbit: 'RMB', pan: 'Shift + RMB' },
+    { id: 6, name: 'Maya / Alias', orbit: 'Alt + LMB', pan: 'Alt + MMB' },
+  ];
+
   const MODE_META = {
     cursor: { label: 'CURSOR ONLY', short: 'CURSOR', pill: 'pill-emerald', color: '#10b981' },
     scroll: { label: 'SCROLL ONLY', short: 'SCROLL', pill: 'pill-cyan', color: '#22d3ee' },
     both: { label: 'BOTH (C+S)', short: 'BOTH', pill: 'pill-violet', color: '#a78bfa' },
     arrows: { label: 'ARROW KEYS', short: 'ARROWS', pill: 'pill-amber', color: '#f59e0b' },
+    cad_orbit: { label: 'CAD ORBIT', short: 'ORBIT', pill: 'pill-cyan', color: '#38bdf8' },
+    cad_pan: { label: 'CAD PAN', short: 'PAN', pill: 'pill-violet', color: '#c084fc' },
     disabled: { label: 'DISABLED', short: 'OFF', pill: 'pill-rose', color: '#f43f5e' },
   };
 
@@ -52,6 +64,11 @@
     trackpadTapEnable: true,
     trackpadCircularScroll: true,
     trackpadCursorGlide: false,
+    cadProfile: 0,
+    cadReleaseMs: 140,
+    cadInvertOrbitX: false,
+    cadInvertOrbitY: false,
+    cadInvertPan: false,
   };
 
   const ERGOKEEB_LRGB_PALETTE = [
@@ -132,6 +149,19 @@
       rightLayerModes: { '1': 'arrows' },
       rightLayerCpiEnable: true,
       rightLayerCpis: { '1': 600, '4': 500 },
+    },
+    cad_3d: {
+      ...DEFAULT_CONFIG,
+      leftDefaultMode: 'cad_orbit',
+      leftLayerOverridesEnable: true,
+      leftLayerModes: { '1': 'cad_pan', '2': 'scroll' },
+      rightDefaultMode: 'cursor',
+      rightLayerOverridesEnable: false,
+      rightLayerModes: {},
+      rightLayerCpiEnable: true,
+      rightLayerCpis: { '4': 500 },
+      cadProfile: 0,
+      cadReleaseMs: 140,
     },
     left_handed: {
       ...DEFAULT_CONFIG,
@@ -292,6 +322,8 @@
           <option value="scroll" ${cur === 'scroll' ? 'selected' : ''}>Scroll Only</option>
           <option value="both" ${cur === 'both' ? 'selected' : ''}>Both (C+S)</option>
           <option value="arrows" ${cur === 'arrows' ? 'selected' : ''}>Arrow Keys (↑↓←→)</option>
+          <option value="cad_orbit" ${cur === 'cad_orbit' ? 'selected' : ''}>CAD Orbit (Auto-Hold)</option>
+          <option value="cad_pan" ${cur === 'cad_pan' ? 'selected' : ''}>CAD Pan (Auto-Hold)</option>
           <option value="disabled" ${cur === 'disabled' ? 'selected' : ''}>Disabled</option>
         </select>
       `;
@@ -482,6 +514,15 @@
     if ($('tpTapEnable')) $('tpTapEnable').checked = c.trackpadTapEnable !== false;
     if ($('tpCircularScroll')) $('tpCircularScroll').checked = c.trackpadCircularScroll !== false;
     if ($('tpCursorGlide')) $('tpCursorGlide').checked = Boolean(c.trackpadCursorGlide);
+
+    const cadProf = CAD_PROFILES[Number(c.cadProfile) || 0] || CAD_PROFILES[0];
+    if ($('cadProfileSelect')) $('cadProfileSelect').value = String(cadProf.id);
+    if ($('cadReleaseMs')) $('cadReleaseMs').value = String(c.cadReleaseMs ?? 140);
+    if ($('valCadReleaseMs')) $('valCadReleaseMs').textContent = String(c.cadReleaseMs ?? 140);
+    if ($('cadInvertOrbitX')) $('cadInvertOrbitX').checked = Boolean(c.cadInvertOrbitX);
+    if ($('cadInvertOrbitY')) $('cadInvertOrbitY').checked = Boolean(c.cadInvertOrbitY);
+    if ($('cadInvertPan')) $('cadInvertPan').checked = Boolean(c.cadInvertPan);
+    if ($('cadChordHint')) $('cadChordHint').innerHTML = `Orbit: <code>${cadProf.orbit}</code> · Pan: <code>${cadProf.pan}</code>`;
 
     renderTrackpadTab(lEff, rEff);
     renderLayerRgbCard();
@@ -788,6 +829,11 @@
     bind('tpTapEnable', (el) => (state.config.trackpadTapEnable = el.checked));
     bind('tpCircularScroll', (el) => (state.config.trackpadCircularScroll = el.checked));
     bind('tpCursorGlide', (el) => (state.config.trackpadCursorGlide = el.checked));
+    bind('cadProfileSelect', (el) => (state.config.cadProfile = Number(el.value) || 0));
+    bind('cadReleaseMs', (el) => (state.config.cadReleaseMs = Number(el.value) || 140));
+    bind('cadInvertOrbitX', (el) => (state.config.cadInvertOrbitX = el.checked));
+    bind('cadInvertOrbitY', (el) => (state.config.cadInvertOrbitY = el.checked));
+    bind('cadInvertPan', (el) => (state.config.cadInvertPan = el.checked));
 
     // Separate Trackpad Tab bindings (shared state.config)
     $('btnSwitchToTrackpadTab')?.addEventListener('click', () => switchTab('trackpad'));

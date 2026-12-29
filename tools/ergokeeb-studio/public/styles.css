@@ -326,6 +326,8 @@ code {
 .mode-btn.active-both { background: rgba(167, 139, 250, 0.18); border-color: var(--violet); color: #ddd6fe; }
 .mode-btn.active-disabled { background: rgba(244, 63, 94, 0.16); border-color: var(--rose); color: #fda4af; }
 .mode-btn.active-arrows { background: rgba(245, 158, 11, 0.18); border-color: var(--amber); color: #fcd34d; }
+.mode-btn.active-cad_orbit { background: rgba(14, 165, 233, 0.18); border-color: #38bdf8; color: #7dd3fc; }
+.mode-btn.active-cad_pan { background: rgba(168, 85, 247, 0.18); border-color: #c084fc; color: #e9d5ff; }
 
 .layer-mode-grid {
   display: grid;
@@ -348,6 +350,8 @@ code {
 .layer-mode-row.ov-both { border-left: 3px solid var(--violet); }
 .layer-mode-row.ov-disabled { border-left: 3px solid var(--rose); }
 .layer-mode-row.ov-arrows { border-left: 3px solid var(--amber); }
+.layer-mode-row.ov-cad_orbit { border-left: 3px solid #38bdf8; }
+.layer-mode-row.ov-cad_pan { border-left: 3px solid #c084fc; }
 .layer-mode-label {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -961,6 +965,8 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 [data-theme="light"] .mode-btn.active-both { background: #ede9fe; border-color: #7c3aed; color: #5b21b6; }
 [data-theme="light"] .mode-btn.active-disabled { background: #ffe4e6; border-color: #e11d48; color: #9f1239; }
 [data-theme="light"] .mode-btn.active-arrows { background: #fef3c7; border-color: #d97706; color: #92400e; }
+[data-theme="light"] .mode-btn.active-cad_orbit { background: #e0f2fe; border-color: #0284c7; color: #0c4a6e; }
+[data-theme="light"] .mode-btn.active-cad_pan { background: #f3e8ff; border-color: #9333ea; color: #581c87; }
 [data-theme="light"] .terminal,
 [data-theme="light"] pre.code-preview { background: #0f172a; color: #e2e8f0; }
 

@@ -18,10 +18,12 @@
     SET_LAYER_RGB: 0x09,
     GET_LAYER_CPI: 0x0A,
     SET_LAYER_CPI: 0x0B,
+    GET_CAD_CONFIG: 0x0C,
+    SET_CAD_CONFIG: 0x0D,
   };
 
-  const MODE_TO_NUM = { cursor: 0, scroll: 1, both: 2, disabled: 3, arrows: 4, inherit: 0xFF };
-  const NUM_TO_MODE = { 0: 'cursor', 1: 'scroll', 2: 'both', 3: 'disabled', 4: 'arrows', 0xFF: 'inherit' };
+  const MODE_TO_NUM = { cursor: 0, scroll: 1, both: 2, disabled: 3, arrows: 4, cad_orbit: 5, cad_pan: 6, inherit: 0xFF };
+  const NUM_TO_MODE = { 0: 'cursor', 1: 'scroll', 2: 'both', 3: 'disabled', 4: 'arrows', 5: 'cad_orbit', 6: 'cad_pan', 0xFF: 'inherit' };
 
   const SFLAG_INVERT_V = 1 << 0;
   const SFLAG_INVERT_H = 1 << 1;
@@ -41,6 +43,11 @@
   const CAP2_LAYER_RGB = 1 << 0;
   const CAP2_LAYER_CPI = 1 << 1;
   const CAP2_ARROW_MODE = 1 << 2;
+  const CAP2_CAD_MODE = 1 << 3;
+  const CADFLAG_INVERT_ORBIT_Y = 1 << 0;
+  const CADFLAG_INVERT_ORBIT_X = 1 << 1;
+  const CADFLAG_INVERT_PAN = 1 << 2;
+  const CADFLAG_VALID = 1 << 7;
   const LRGB_ENABLED = 1 << 0;
   const LRGB_TINT_ONLY = 1 << 1;
   const LRGB_USE_GLOBAL_VAL = 1 << 2;
@@ -242,6 +249,7 @@
         hasLayerRgb: (res[31] & CAP2_LAYER_RGB) !== 0,
         hasLayerCpi: (res[31] & CAP2_LAYER_CPI) !== 0,
         hasArrowMode: (res[31] & CAP2_ARROW_MODE) !== 0,
+        hasCadMode: (res[31] & CAP2_CAD_MODE) !== 0,
         leftCpi: readU16LE(res, 11),
         rightCpi: readU16LE(res, 13),
         modelName: modelName || 'EKCorne TB',
@@ -387,6 +395,20 @@
           // Older firmware fallback
         }
       }
+      let cadCfg = {
+        cadProfile: 0,
+        cadReleaseMs: 140,
+        cadInvertOrbitY: false,
+        cadInvertOrbitX: false,
+        cadInvertPan: false,
+      };
+      if (info.hasCadMode) {
+        try {
+          cadCfg = await this.getCadConfig();
+        } catch {
+          // Older firmware fallback
+        }
+      }
       return {
         info,
         config: {
@@ -394,6 +416,7 @@
           leftLayerModes,
           rightLayerModes,
           ...layerCpi,
+          ...cadCfg,
         },
       };
     }
@@ -403,11 +426,43 @@
       await this.setLayerModes('left', config.leftLayerModes || {}, false);
       await this.setLayerModes('right', config.rightLayerModes || {}, false);
       try {
-        await this.setLayerCpi(config, saveToEeprom);
+        await this.setLayerCpi(config, false);
       } catch {
-        // Older firmware without GET/SET_LAYER_CPI still persists core + layer modes
+        // Older firmware without GET/SET_LAYER_CPI
+      }
+      try {
+        await this.setCadConfig(config, saveToEeprom);
+      } catch {
         if (saveToEeprom) await this.saveEeprom();
       }
+      return true;
+    }
+
+    async getCadConfig() {
+      const res = await this._sendPacket(SUBCMD.GET_CAD_CONFIG);
+      if (res[2] !== 0) throw new Error(`GET_CAD_CONFIG failed (status ${res[2]})`);
+      const flags = res[4];
+      return {
+        cadProfile: Math.max(0, Math.min(6, res[3] || 0)),
+        cadInvertOrbitY: (flags & CADFLAG_INVERT_ORBIT_Y) !== 0,
+        cadInvertOrbitX: (flags & CADFLAG_INVERT_ORBIT_X) !== 0,
+        cadInvertPan: (flags & CADFLAG_INVERT_PAN) !== 0,
+        cadReleaseMs: Math.max(40, Math.min(1000, readU16LE(res, 5) || 140)),
+      };
+    }
+
+    async setCadConfig(cfg, saveToEeprom = false) {
+      const res = await this._sendPacket(SUBCMD.SET_CAD_CONFIG, (p) => {
+        p[2] = saveToEeprom ? 1 : 0;
+        p[3] = Math.max(0, Math.min(6, Math.round(Number(cfg.cadProfile) || 0)));
+        p[4] =
+          CADFLAG_VALID |
+          (cfg.cadInvertOrbitY ? CADFLAG_INVERT_ORBIT_Y : 0) |
+          (cfg.cadInvertOrbitX ? CADFLAG_INVERT_ORBIT_X : 0) |
+          (cfg.cadInvertPan ? CADFLAG_INVERT_PAN : 0);
+        writeU16LE(p, 5, Math.max(40, Math.min(1000, Math.round(Number(cfg.cadReleaseMs) || 140))));
+      });
+      if (res[2] !== 0) throw new Error(`SET_CAD_CONFIG failed (status ${res[2]})`);
       return true;
     }
 

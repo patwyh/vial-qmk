@@ -36,6 +36,10 @@ function modeToMacro(mode, fallback = 'ERGOKEEB_TB_MODE_CURSOR') {
             return 'ERGOKEEB_TB_MODE_DISABLED';
         case 'arrows':
             return 'ERGOKEEB_TB_MODE_ARROWS';
+        case 'cad_orbit':
+            return 'ERGOKEEB_TB_MODE_CAD_ORBIT';
+        case 'cad_pan':
+            return 'ERGOKEEB_TB_MODE_CAD_PAN';
         case 'inherit':
             return 'ERGOKEEB_TB_MODE_INHERIT';
         default:
@@ -100,6 +104,21 @@ function buildOrientationLines(tb, pointingMode = 'combined') {
     if (isTrue(tb.rightInvertX, false)) lines.push('#define POINTING_DEVICE_INVERT_X_RIGHT');
     if (isTrue(tb.rightInvertY, true)) lines.push('#define POINTING_DEVICE_INVERT_Y_RIGHT');
     return lines;
+}
+
+function buildCadDefines(settings) {
+    const cad = settings?.cad || {};
+    const profile = clampInt(cad.profile, 0, 6, 0);
+    const releaseMs = clampInt(cad.releaseMs, 40, 1000, 140);
+    const flags =
+        (cad.invertOrbitY ? 1 : 0) |
+        (cad.invertOrbitX ? 2 : 0) |
+        (cad.invertPan ? 4 : 0);
+    return [
+        `#define ERGOKEEB_CAD_PROFILE ${profile}`,
+        `#define ERGOKEEB_CAD_RELEASE_MS ${releaseMs}`,
+        `#define ERGOKEEB_CAD_FLAGS 0x${flags.toString(16).toUpperCase().padStart(2, '0')}`,
+    ];
 }
 
 function buildLayerCpiDefines(settings) {
@@ -231,6 +250,7 @@ function generateConfigHeader(settings, pointingMode = 'combined') {
 
     lines.push('', '/* Per-Layer RGB Configuration */', ...buildLayerRgbDefines(settings));
     lines.push('', '/* Per-Layer CPI Configuration */', ...buildLayerCpiDefines(settings));
+    lines.push('', '/* CAD 3D Navigation (Auto-Hold Orbit & Pan) */', ...buildCadDefines(settings));
 
     if (md.handednessMode === 'master_left') {
         lines.push('', '/* Split Handedness Override */', '#define MASTER_LEFT');
@@ -733,6 +753,57 @@ function syncLayerCpiInConfigH(configHPath, settings) {
     }
 }
 
+function syncCadConfigInConfigH(configHPath, settings) {
+    if (!fs.existsSync(configHPath)) return;
+    const raw = fs.readFileSync(configHPath, 'utf8');
+    const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+    const startMarker = '/* ErgoKeeb Studio CAD Config */';
+    const endMarker = '/* End ErgoKeeb Studio CAD Config */';
+
+    const rawLines = raw.split(/\r?\n/);
+    const strippedLines = [];
+    let inManagedBlock = false;
+    for (const line of rawLines) {
+        if (line.trim() === startMarker) {
+            inManagedBlock = true;
+            if (strippedLines.length && strippedLines[strippedLines.length - 1].trim() === '') {
+                strippedLines.pop();
+            }
+            continue;
+        }
+        if (inManagedBlock) {
+            if (line.trim() === endMarker) inManagedBlock = false;
+            continue;
+        }
+        strippedLines.push(line);
+    }
+
+    const activeRegex = /^(\s*)#define\s+(ERGOKEEB_CAD_(?:PROFILE|RELEASE_MS|FLAGS))\b(.*)$/;
+    const cleanedLines = strippedLines.map((line) => {
+        const m = line.match(activeRegex);
+        if (!m) return line;
+        return `${m[1]}//#define ${m[2]}${m[3]}`;
+    });
+
+    const blockLines = [startMarker, ...buildCadDefines(settings), endMarker];
+    const eeIdx = cleanedLines.findIndex((l) => /^\s*#define\s+EECONFIG_USER_DATA_SIZE\b/.test(l));
+    if (eeIdx >= 0) {
+        const needsLeadingBlank = eeIdx > 0 && cleanedLines[eeIdx - 1].trim() !== '';
+        const toInsert = needsLeadingBlank ? ['', ...blockLines, ''] : [...blockLines, ''];
+        cleanedLines.splice(eeIdx, 0, ...toInsert);
+    } else {
+        if (cleanedLines.length && cleanedLines[cleanedLines.length - 1].trim() !== '') {
+            cleanedLines.push('');
+        }
+        cleanedLines.push(...blockLines);
+    }
+
+    const next = cleanedLines.join(eol);
+    if (next !== raw) {
+        fs.writeFileSync(configHPath, next, 'utf8');
+    }
+}
+
 function applySettingsToKeyboard(repoRoot, keyboard, keymap, settings) {
     const paths = resolveKeyboardPaths(repoRoot, keyboard, keymap);
     const targetDir = paths.settingsDir;
@@ -844,6 +915,9 @@ function applySettingsToKeyboard(repoRoot, keyboard, keymap, settings) {
     if (!hasManagedInclude && settings.trackball) {
         syncLayerCpiInConfigH(paths.configHPath, settings);
     }
+    if (!hasManagedInclude && settings.cad) {
+        syncCadConfigInConfigH(paths.configHPath, settings);
+    }
 
     // 4. Sync keymap vial.json (name, VID, PID, lighting) when local to keyboard
     if (fs.existsSync(paths.vialJsonPath) && paths.keymapDir.startsWith(paths.leafDir)) {
@@ -898,5 +972,6 @@ module.exports = {
     syncTrackpadConfigInConfigH,
     syncLayerRgbInConfigH,
     syncLayerCpiInConfigH,
+    syncCadConfigInConfigH,
     applySettingsToKeyboard,
 };

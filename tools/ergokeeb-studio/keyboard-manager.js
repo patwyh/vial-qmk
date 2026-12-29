@@ -566,6 +566,28 @@ function loadOrSynthesizeSettings(repoRoot, keyboard, keymap) {
         }
     }
 
+    // Ensure CAD 3D Navigation settings always exist (hydrating from QMK defines if present)
+    if (!settings.cad || typeof settings.cad !== 'object') {
+        const cadProfile = Number(parseActiveDefine(configText, 'ERGOKEEB_CAD_PROFILE'));
+        const cadRel = Number(parseActiveDefine(configText, 'ERGOKEEB_CAD_RELEASE_MS'));
+        const cadFlags = Number(parseActiveDefine(configText, 'ERGOKEEB_CAD_FLAGS')) || 0;
+        settings.cad = {
+            profile: Number.isFinite(cadProfile) ? Math.max(0, Math.min(6, cadProfile)) : 0,
+            releaseMs: Number.isFinite(cadRel) && cadRel >= 40 ? Math.min(1000, cadRel) : 140,
+            invertOrbitY: (cadFlags & 1) !== 0,
+            invertOrbitX: (cadFlags & 2) !== 0,
+            invertPan: (cadFlags & 4) !== 0,
+        };
+    } else {
+        settings.cad = {
+            profile: Math.max(0, Math.min(6, Math.round(Number(settings.cad.profile) || 0))),
+            releaseMs: Math.max(40, Math.min(1000, Math.round(Number(settings.cad.releaseMs) || 140))),
+            invertOrbitY: Boolean(settings.cad.invertOrbitY),
+            invertOrbitX: Boolean(settings.cad.invertOrbitX),
+            invertPan: Boolean(settings.cad.invertPan),
+        };
+    }
+
     // Ensure layerRgb section always exists (hydrating from QMK defines if present)
     const defaultLayerRgbPalette = {
         '0': { enabled: false, h: 128, s: 255, v: 180 },

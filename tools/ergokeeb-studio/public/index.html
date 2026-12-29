@@ -213,6 +213,8 @@
                   <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
                   <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
                   <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
+                  <button type="button" class="mode-btn" data-mode="cad_orbit">CAD Orbit</button>
+                  <button type="button" class="mode-btn" data-mode="cad_pan">CAD Pan</button>
                   <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
                 </div>
               </div>
@@ -328,6 +330,8 @@
                     <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
                     <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
                     <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
+                    <button type="button" class="mode-btn" data-mode="cad_orbit">CAD Orbit</button>
+                    <button type="button" class="mode-btn" data-mode="cad_pan">CAD Pan</button>
                     <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
                   </div>
                 </div>
@@ -491,6 +495,41 @@
                   </div>
                 </div>
                 <p class="card-desc" style="margin-top:4px; font-size:11.5px;">Example: <code>(4, 6)</code> + <code>(4, 4)</code> on right side.</p>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <h2>CAD 3D Navigation (Auto-Hold Orbit &amp; Pan)</h2>
+                  <span class="pill pill-cyan">PURE QMK · NO DRIVER</span>
+                </div>
+                <p class="card-desc">Set either trackball to <strong>CAD Orbit</strong> or <strong>CAD Pan</strong> (default or per-layer). Rolling automatically holds the chord below and releases when stopped.</p>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="cadProfileSelect">CAD App Profile</label>
+                    <select id="cadProfileSelect">
+                      <option value="0">Fusion 360 / AutoCAD</option>
+                      <option value="1">Blender</option>
+                      <option value="2">SolidWorks</option>
+                      <option value="3">Onshape / Tinkercad</option>
+                      <option value="4">FreeCAD (CAD Style)</option>
+                      <option value="5">Rhino / KiCad 3D</option>
+                      <option value="6">Maya / Alias</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <div class="label-row">
+                      <label for="cadReleaseMs">Auto-Release Timeout (ms)</label>
+                      <span class="value-chip mono" id="valCadReleaseMs">140</span>
+                    </div>
+                    <input type="range" id="cadReleaseMs" min="50" max="600" step="10" />
+                  </div>
+                </div>
+                <div class="hint" id="cadChordHint" style="margin-bottom:10px;">Orbit: <code>Shift + MMB</code> · Pan: <code>MMB</code></div>
+                <div class="toggle-grid">
+                  <label class="toggle-row"><span>Invert Orbit X</span><input type="checkbox" id="cadInvertOrbitX" /></label>
+                  <label class="toggle-row"><span>Invert Orbit Y</span><input type="checkbox" id="cadInvertOrbitY" /></label>
+                  <label class="toggle-row"><span>Invert Pan</span><input type="checkbox" id="cadInvertPan" /></label>
+                </div>
               </div>
             </div>
           </div>

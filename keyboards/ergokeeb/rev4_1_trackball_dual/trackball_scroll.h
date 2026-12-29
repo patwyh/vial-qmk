@@ -11,13 +11,164 @@
 #define ERGOKEEB_MAX_LAYERS 16
 
 typedef enum {
-    ERGOKEEB_TB_MODE_CURSOR   = 0,    // Cursor movement only
-    ERGOKEEB_TB_MODE_SCROLL   = 1,    // Scroll only (cursor zeroed)
-    ERGOKEEB_TB_MODE_BOTH     = 2,    // Both cursor movement and scroll simultaneously
-    ERGOKEEB_TB_MODE_DISABLED = 3,    // Trackball movement disabled (buttons preserved)
-    ERGOKEEB_TB_MODE_ARROWS   = 4,    // Direction/Arrow keys mode (Left/Right/Up/Down taps)
-    ERGOKEEB_TB_MODE_INHERIT  = 0xFF, // Layer table sentinel: inherit side's default mode
+    ERGOKEEB_TB_MODE_CURSOR    = 0,    // Cursor movement only
+    ERGOKEEB_TB_MODE_SCROLL    = 1,    // Scroll only (cursor zeroed)
+    ERGOKEEB_TB_MODE_BOTH      = 2,    // Both cursor movement and scroll simultaneously
+    ERGOKEEB_TB_MODE_DISABLED  = 3,    // Trackball movement disabled (buttons preserved)
+    ERGOKEEB_TB_MODE_ARROWS    = 4,    // Direction/Arrow keys mode (Left/Right/Up/Down taps)
+    ERGOKEEB_TB_MODE_CAD_ORBIT = 5,    // CAD 3D Auto-Hold Orbit drag
+    ERGOKEEB_TB_MODE_CAD_PAN   = 6,    // CAD 3D Auto-Hold Pan drag
+    ERGOKEEB_TB_MODE_INHERIT   = 0xFF, // Layer table sentinel: inherit side's default mode
 } ergokeeb_tb_mode_t;
+
+// CAD mouse button bits (matches QMK report_mouse_t.buttons)
+#define ERGOKEEB_MBTN_LEFT   (1U << 0)
+#define ERGOKEEB_MBTN_RIGHT  (1U << 1)
+#define ERGOKEEB_MBTN_MIDDLE (1U << 2)
+
+// CAD modifier bits
+#define ERGOKEEB_CAD_MOD_SHIFT (1U << 0)
+#define ERGOKEEB_CAD_MOD_CTRL  (1U << 1)
+#define ERGOKEEB_CAD_MOD_ALT   (1U << 2)
+
+// CAD config flags (bit 7 = valid sentinel)
+#define ERGOKEEB_CADFLAG_INVERT_ORBIT_Y (1U << 0)
+#define ERGOKEEB_CADFLAG_INVERT_ORBIT_X (1U << 1)
+#define ERGOKEEB_CADFLAG_INVERT_PAN     (1U << 2)
+#define ERGOKEEB_CADFLAG_VALID          (1U << 7)
+#define ERGOKEEB_CADFLAG_MASK           (ERGOKEEB_CADFLAG_INVERT_ORBIT_Y | ERGOKEEB_CADFLAG_INVERT_ORBIT_X | ERGOKEEB_CADFLAG_INVERT_PAN | ERGOKEEB_CADFLAG_VALID)
+
+#define ERGOKEEB_CAD_PROFILE_MAX 6
+
+typedef struct {
+    uint8_t buttons;
+    uint8_t mods;
+} ergokeeb_cad_chord_t;
+
+typedef struct {
+    bool     active;
+    bool     is_pan;
+    uint8_t  buttons;
+    uint8_t  mods;
+    uint16_t last_ms;
+    bool     primed;
+} ergokeeb_cad_drag_state_t;
+
+typedef struct {
+    uint8_t press_mods;
+    uint8_t release_mods;
+    uint8_t hold_buttons;
+    bool    zero_xy;
+} ergokeeb_cad_drag_step_out_t;
+
+static inline ergokeeb_cad_chord_t ergokeeb_get_cad_chord(uint8_t profile, bool is_pan) {
+    ergokeeb_cad_chord_t out = {0, 0};
+    switch (profile) {
+        case 0: // Fusion 360 / AutoCAD
+            out.buttons = ERGOKEEB_MBTN_MIDDLE;
+            out.mods    = is_pan ? 0 : ERGOKEEB_CAD_MOD_SHIFT;
+            break;
+        case 1: // Blender
+            out.buttons = ERGOKEEB_MBTN_MIDDLE;
+            out.mods    = is_pan ? ERGOKEEB_CAD_MOD_SHIFT : 0;
+            break;
+        case 2: // SolidWorks
+            out.buttons = ERGOKEEB_MBTN_MIDDLE;
+            out.mods    = is_pan ? ERGOKEEB_CAD_MOD_CTRL : 0;
+            break;
+        case 3: // Onshape / Tinkercad
+            out.buttons = is_pan ? ERGOKEEB_MBTN_MIDDLE : ERGOKEEB_MBTN_RIGHT;
+            out.mods    = 0;
+            break;
+        case 4: // FreeCAD (CAD style)
+            out.buttons = is_pan ? ERGOKEEB_MBTN_MIDDLE : (uint8_t)(ERGOKEEB_MBTN_MIDDLE | ERGOKEEB_MBTN_LEFT);
+            out.mods    = 0;
+            break;
+        case 5: // Rhino / KiCad 3D
+            out.buttons = ERGOKEEB_MBTN_RIGHT;
+            out.mods    = is_pan ? ERGOKEEB_CAD_MOD_SHIFT : 0;
+            break;
+        case 6: // Maya / Alias
+            out.buttons = is_pan ? ERGOKEEB_MBTN_MIDDLE : ERGOKEEB_MBTN_LEFT;
+            out.mods    = ERGOKEEB_CAD_MOD_ALT;
+            break;
+        default:
+            out.buttons = ERGOKEEB_MBTN_MIDDLE;
+            out.mods    = is_pan ? 0 : ERGOKEEB_CAD_MOD_SHIFT;
+            break;
+    }
+    return out;
+}
+
+static inline ergokeeb_cad_drag_step_out_t ergokeeb_cad_drag_step(
+    ergokeeb_cad_drag_state_t *st,
+    uint8_t                    profile,
+    uint16_t                   release_ms,
+    bool                       cad_mode_active,
+    bool                       is_pan,
+    bool                       has_cad_motion,
+    bool                       interrupt_by_other_cursor,
+    uint16_t                   now_ms
+) {
+    ergokeeb_cad_drag_step_out_t out = {0, 0, 0, false};
+
+    if (!cad_mode_active || interrupt_by_other_cursor) {
+        if (st->active) {
+            out.release_mods = st->mods;
+            st->active       = false;
+            st->primed       = false;
+            st->buttons      = 0;
+            st->mods         = 0;
+        }
+        return out;
+    }
+
+    if (has_cad_motion) {
+        ergokeeb_cad_chord_t chord = ergokeeb_get_cad_chord(profile, is_pan);
+        if (!st->active) {
+            st->active       = true;
+            st->is_pan       = is_pan;
+            st->buttons      = chord.buttons;
+            st->mods         = chord.mods;
+            st->primed       = false;
+            st->last_ms      = now_ms;
+            out.press_mods   = chord.mods;
+            out.hold_buttons = chord.buttons;
+            out.zero_xy      = true; // Prime host with modifier+button before first drag delta
+        } else if (st->buttons != chord.buttons || st->mods != chord.mods) {
+            out.release_mods = st->mods;
+            out.press_mods   = chord.mods;
+            st->is_pan       = is_pan;
+            st->buttons      = chord.buttons;
+            st->mods         = chord.mods;
+            st->primed       = false;
+            st->last_ms      = now_ms;
+            out.hold_buttons = chord.buttons;
+            out.zero_xy      = true;
+        } else {
+            st->primed       = true;
+            st->last_ms      = now_ms;
+            out.hold_buttons = st->buttons;
+            out.zero_xy      = false;
+        }
+        return out;
+    }
+
+    // No CAD motion this tick: hold until release_ms elapses
+    if (st->active) {
+        if ((uint16_t)(now_ms - st->last_ms) >= release_ms) {
+            out.release_mods = st->mods;
+            st->active       = false;
+            st->primed       = false;
+            st->buttons      = 0;
+            st->mods         = 0;
+            out.hold_buttons = 0;
+        } else {
+            out.hold_buttons = st->buttons;
+        }
+    }
+    return out;
+}
 
 typedef struct {
     float   divisor_h;
@@ -120,7 +271,7 @@ static inline ergokeeb_tb_mode_t ergokeeb_get_effective_mode(const ergokeeb_side
     ergokeeb_tb_mode_t mode = side->base_mode;
     if (cfg->layer_overrides_enable && active_layer < ERGOKEEB_MAX_LAYERS) {
         uint8_t ov = cfg->layer_modes[active_layer];
-        if (ov != ERGOKEEB_TB_MODE_INHERIT && ov <= ERGOKEEB_TB_MODE_ARROWS) {
+        if (ov != ERGOKEEB_TB_MODE_INHERIT && ov <= ERGOKEEB_TB_MODE_CAD_PAN) {
             mode = (ergokeeb_tb_mode_t)ov;
         }
     }
@@ -151,7 +302,7 @@ static inline void ergokeeb_process_trackball_side(ergokeeb_side_scroll_state_t 
         return;
     }
 
-    if (mode == ERGOKEEB_TB_MODE_CURSOR) {
+    if (mode == ERGOKEEB_TB_MODE_CURSOR || mode == ERGOKEEB_TB_MODE_CAD_ORBIT || mode == ERGOKEEB_TB_MODE_CAD_PAN) {
         return;
     }
 

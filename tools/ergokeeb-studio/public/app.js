@@ -263,11 +263,23 @@ async function confirmCloneKeyboard() {
   }
 }
 
+const CAD_PROFILES = [
+  { id: 0, name: 'Fusion 360 / AutoCAD', orbit: 'Shift + MMB', pan: 'MMB' },
+  { id: 1, name: 'Blender', orbit: 'MMB', pan: 'Shift + MMB' },
+  { id: 2, name: 'SolidWorks', orbit: 'MMB', pan: 'Ctrl + MMB' },
+  { id: 3, name: 'Onshape / Tinkercad', orbit: 'RMB', pan: 'MMB' },
+  { id: 4, name: 'FreeCAD (CAD Style)', orbit: 'MMB + LMB', pan: 'MMB' },
+  { id: 5, name: 'Rhino / KiCad 3D', orbit: 'RMB', pan: 'Shift + RMB' },
+  { id: 6, name: 'Maya / Alias', orbit: 'Alt + LMB', pan: 'Alt + MMB' },
+];
+
 const MODE_META = {
   cursor: { label: 'CURSOR ONLY', short: 'CURSOR', pill: 'pill-emerald' },
   scroll: { label: 'SCROLL ONLY', short: 'SCROLL', pill: 'pill-cyan' },
   both: { label: 'BOTH (C+S)', short: 'BOTH', pill: 'pill-violet' },
   arrows: { label: 'ARROW KEYS', short: 'ARROWS', pill: 'pill-amber' },
+  cad_orbit: { label: 'CAD ORBIT', short: 'ORBIT', pill: 'pill-cyan' },
+  cad_pan: { label: 'CAD PAN', short: 'PAN', pill: 'pill-violet' },
   disabled: { label: 'DISABLED', short: 'OFF', pill: 'pill-rose' },
 };
 
@@ -318,6 +330,8 @@ function renderLayerModeGrid(containerId, side, tb, layerCount, layerNames) {
         <option value="scroll" ${cur === 'scroll' ? 'selected' : ''}>Scroll Only</option>
         <option value="both" ${cur === 'both' ? 'selected' : ''}>Both (C+S)</option>
         <option value="arrows" ${cur === 'arrows' ? 'selected' : ''}>Arrow Keys (↑↓←→)</option>
+        <option value="cad_orbit" ${cur === 'cad_orbit' ? 'selected' : ''}>CAD Orbit (Auto-Hold)</option>
+        <option value="cad_pan" ${cur === 'cad_pan' ? 'selected' : ''}>CAD Pan (Auto-Hold)</option>
         <option value="disabled" ${cur === 'disabled' ? 'selected' : ''}>Disabled</option>
       </select>
     `;
@@ -459,6 +473,18 @@ function renderAll() {
   if ($('amToggleComboFields')) {
     $('amToggleComboFields').style.opacity = am.toggleComboEnabled ? '1' : '0.45';
   }
+
+  // CAD 3D Navigation settings
+  Studio.settings.cad = Studio.settings.cad || { profile: 0, releaseMs: 140, invertOrbitX: false, invertOrbitY: false, invertPan: false };
+  const cad = Studio.settings.cad;
+  const cadProf = CAD_PROFILES[Number(cad.profile) || 0] || CAD_PROFILES[0];
+  if ($('cadProfileSelect')) $('cadProfileSelect').value = String(cadProf.id);
+  if ($('cadReleaseMs')) $('cadReleaseMs').value = String(cad.releaseMs ?? 140);
+  if ($('valCadReleaseMs')) $('valCadReleaseMs').textContent = String(cad.releaseMs ?? 140);
+  if ($('cadInvertOrbitX')) $('cadInvertOrbitX').checked = Boolean(cad.invertOrbitX);
+  if ($('cadInvertOrbitY')) $('cadInvertOrbitY').checked = Boolean(cad.invertOrbitY);
+  if ($('cadInvertPan')) $('cadInvertPan').checked = Boolean(cad.invertPan);
+  if ($('cadChordHint')) $('cadChordHint').innerHTML = `Orbit: <code>${escapeHtml(cadProf.orbit)}</code> · Pan: <code>${escapeHtml(cadProf.pan)}</code>`;
 
 const ERGOKEEB_LRGB_PALETTE = [
   { enabled: false, h: 128, s: 255, v: 180 },
@@ -960,6 +986,16 @@ function bindFormControls() {
   bind('amToggleKey2Row', (el) => (Studio.settings.autoMouse.toggleKey2Row = Math.max(0, Math.min(15, Number(el.value) || 0))));
   bind('amToggleKey2Col', (el) => (Studio.settings.autoMouse.toggleKey2Col = Math.max(0, Math.min(15, Number(el.value) || 0))));
 
+  const ensureCad = () => {
+    Studio.settings.cad = Studio.settings.cad || { profile: 0, releaseMs: 140, invertOrbitX: false, invertOrbitY: false, invertPan: false };
+    return Studio.settings.cad;
+  };
+  bind('cadProfileSelect', (el) => (ensureCad().profile = Number(el.value) || 0));
+  bind('cadReleaseMs', (el) => (ensureCad().releaseMs = Number(el.value) || 140));
+  bind('cadInvertOrbitX', (el) => (ensureCad().invertOrbitX = el.checked));
+  bind('cadInvertOrbitY', (el) => (ensureCad().invertOrbitY = el.checked));
+  bind('cadInvertPan', (el) => (ensureCad().invertPan = el.checked));
+
   const ensureTp = () => {
     Studio.settings.trackpad = Studio.settings.trackpad || {};
     return Studio.settings.trackpad;
@@ -1057,6 +1093,12 @@ function initScrollSimulator() {
     }
     if (effMode === 'cursor') {
       $('simLastDelta').textContent = `cursor x:${lx} y:${ly}`;
+      return;
+    }
+    if (effMode === 'cad_orbit' || effMode === 'cad_pan') {
+      const p = CAD_PROFILES[Number(Studio.settings.cad?.profile) || 0] || CAD_PROFILES[0];
+      const chord = effMode === 'cad_orbit' ? p.orbit : p.pan;
+      $('simLastDelta').textContent = `HOLD [${chord}] x:${lx} y:${ly}`;
       return;
     }
     if (tb.scrollAxisLock && lx !== 0 && ly !== 0) {

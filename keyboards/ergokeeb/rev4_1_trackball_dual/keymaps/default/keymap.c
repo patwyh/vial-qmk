@@ -98,6 +98,15 @@
 #ifndef ERGOKEEB_RIGHT_LAYER_CPIS
 #    define ERGOKEEB_RIGHT_LAYER_CPIS { 0, 0, 0, 0, 0, 0, 0, 0 }
 #endif
+#ifndef ERGOKEEB_CAD_PROFILE
+#    define ERGOKEEB_CAD_PROFILE 0
+#endif
+#ifndef ERGOKEEB_CAD_RELEASE_MS
+#    define ERGOKEEB_CAD_RELEASE_MS 140
+#endif
+#ifndef ERGOKEEB_CAD_FLAGS
+#    define ERGOKEEB_CAD_FLAGS 0
+#endif
 #ifndef ERGOKEEB_RIGHT_SCROLL_DIVISOR_V
 #    define ERGOKEEB_RIGHT_SCROLL_DIVISOR_V ERGOKEEB_SCROLL_DIVISOR_V
 #endif
@@ -271,6 +280,58 @@ static ergokeeb_am_combo_state_t g_am_combo_state          = {0};
 static ergokeeb_layer_rgb_eeprom_t        g_layer_rgb;
 static ergokeeb_layer_rgb_runtime_state_t g_layer_rgb_rt = {0};
 static ergokeeb_layer_cpi_eeprom_t        g_layer_cpi;
+static ergokeeb_cad_config_eeprom_t       g_cad_cfg;
+static ergokeeb_cad_drag_state_t          g_cad_drag = {0};
+
+static void ergokeeb_populate_cad_defaults(ergokeeb_cad_config_eeprom_t *cad) {
+    memset(cad, 0, sizeof(*cad));
+    cad->magic      = ERGOKEEB_CAD_MAGIC;
+    cad->profile    = ergokeeb_clamp_u8((uint8_t)ERGOKEEB_CAD_PROFILE, 0, ERGOKEEB_CAD_PROFILE_MAX);
+    cad->flags      = (uint8_t)(((uint8_t)ERGOKEEB_CAD_FLAGS & ERGOKEEB_CADFLAG_MASK) | ERGOKEEB_CADFLAG_VALID);
+    cad->release_ms = ergokeeb_clamp_u16((uint16_t)ERGOKEEB_CAD_RELEASE_MS, 40, 1000);
+}
+
+static void ergokeeb_cad_apply_mod_diff(uint8_t press_mods, uint8_t release_mods) {
+    bool changed = false;
+    if (release_mods & ERGOKEEB_CAD_MOD_SHIFT) { unregister_code(KC_LSFT); changed = true; }
+    if (release_mods & ERGOKEEB_CAD_MOD_CTRL)  { unregister_code(KC_LCTL); changed = true; }
+    if (release_mods & ERGOKEEB_CAD_MOD_ALT)   { unregister_code(KC_LALT); changed = true; }
+    if (press_mods & ERGOKEEB_CAD_MOD_SHIFT)   { register_code(KC_LSFT); changed = true; }
+    if (press_mods & ERGOKEEB_CAD_MOD_CTRL)    { register_code(KC_LCTL); changed = true; }
+    if (press_mods & ERGOKEEB_CAD_MOD_ALT)     { register_code(KC_LALT); changed = true; }
+    if (changed) {
+        send_keyboard_report();
+    }
+}
+
+static void ergokeeb_apply_cad_for_report(report_mouse_t *rep, bool cad_active, bool is_pan, bool interrupt_by_other) {
+    if (cad_active) {
+        if (!is_pan) {
+            if (g_cad_cfg.flags & ERGOKEEB_CADFLAG_INVERT_ORBIT_X) rep->x = (mouse_xy_report_t)(-rep->x);
+            if (g_cad_cfg.flags & ERGOKEEB_CADFLAG_INVERT_ORBIT_Y) rep->y = (mouse_xy_report_t)(-rep->y);
+        } else if (g_cad_cfg.flags & ERGOKEEB_CADFLAG_INVERT_PAN) {
+            rep->x = (mouse_xy_report_t)(-rep->x);
+            rep->y = (mouse_xy_report_t)(-rep->y);
+        }
+    }
+    bool has_motion = (rep->x != 0 || rep->y != 0);
+    ergokeeb_cad_drag_step_out_t step = ergokeeb_cad_drag_step(
+        &g_cad_drag,
+        g_cad_cfg.profile,
+        g_cad_cfg.release_ms,
+        cad_active,
+        is_pan,
+        has_motion,
+        interrupt_by_other,
+        timer_read()
+    );
+    ergokeeb_cad_apply_mod_diff(step.press_mods, step.release_mods);
+    if (step.zero_xy) {
+        rep->x = 0;
+        rep->y = 0;
+    }
+    rep->buttons |= step.hold_buttons;
+}
 static uint16_t                           g_applied_left_cpi  = 0;
 static uint16_t                           g_applied_right_cpi = 0;
 
@@ -442,6 +503,18 @@ static void ergokeeb_populate_layer_cpi_defaults_cb(ergokeeb_layer_cpi_eeprom_t 
     ergokeeb_populate_layer_cpi_defaults(lcpi);
 }
 
+static void ergokeeb_save_cad_eeprom_cb(const ergokeeb_cad_config_eeprom_t *cad) {
+#    if (EECONFIG_USER_DATA_SIZE) >= 122
+    eeconfig_update_user_datablock(cad, ERGOKEEB_CAD_EEPROM_OFFSET, sizeof(ergokeeb_cad_config_eeprom_t));
+#    else
+    (void)cad;
+#    endif
+}
+
+static void ergokeeb_populate_cad_defaults_cb(ergokeeb_cad_config_eeprom_t *cad) {
+    ergokeeb_populate_cad_defaults(cad);
+}
+
 static const ergokeeb_webhid_ctx_t g_webhid_ctx = {
     .left_cfg           = &g_left_scroll_config,
     .right_cfg          = &g_right_scroll_config,
@@ -462,16 +535,21 @@ static const ergokeeb_webhid_ctx_t g_webhid_ctx = {
     .save_eeprom        = ergokeeb_save_eeprom_cb,
     .load_defaults      = ergokeeb_populate_factory_defaults,
     .layer_rgb               = &g_layer_rgb,
-    .capabilities_ext        = (uint8_t)(ERGOKEEB_CAP2_LAYER_RGB | ERGOKEEB_CAP2_LAYER_CPI | ERGOKEEB_CAP2_ARROW_MODE),
+    .capabilities_ext        = (uint8_t)(ERGOKEEB_CAP2_LAYER_RGB | ERGOKEEB_CAP2_LAYER_CPI | ERGOKEEB_CAP2_ARROW_MODE | ERGOKEEB_CAP2_CAD_MODE),
     .apply_layer_rgb         = ergokeeb_apply_layer_rgb_cb,
     .save_layer_rgb_eeprom   = ergokeeb_save_layer_rgb_eeprom_cb,
     .load_layer_rgb_defaults = ergokeeb_populate_layer_rgb_defaults_cb,
     .layer_cpi               = &g_layer_cpi,
     .save_layer_cpi_eeprom   = ergokeeb_save_layer_cpi_eeprom_cb,
     .load_layer_cpi_defaults = ergokeeb_populate_layer_cpi_defaults_cb,
+    .cad_cfg                 = &g_cad_cfg,
+    .save_cad_eeprom         = ergokeeb_save_cad_eeprom_cb,
+    .load_cad_defaults       = ergokeeb_populate_cad_defaults_cb,
 };
 
 void eeconfig_init_user(void) {
+    ergokeeb_populate_cad_defaults(&g_cad_cfg);
+    ergokeeb_save_cad_eeprom_cb(&g_cad_cfg);
     ergokeeb_populate_layer_cpi_defaults(&g_layer_cpi);
     ergokeeb_save_layer_cpi_eeprom_cb(&g_layer_cpi);
     ergokeeb_eeprom_config_t defaults;
@@ -490,6 +568,21 @@ void pointing_device_init_user(void) {
 }
 
 void keyboard_post_init_user(void) {
+#    if (EECONFIG_USER_DATA_SIZE) >= 122
+    ergokeeb_cad_config_eeprom_t stored_cad;
+    memset(&stored_cad, 0, sizeof(stored_cad));
+    if (eeconfig_is_user_datablock_valid()) {
+        eeconfig_read_user_datablock(&stored_cad, ERGOKEEB_CAD_EEPROM_OFFSET, sizeof(stored_cad));
+    }
+    if (ergokeeb_cad_config_is_valid(&stored_cad)) {
+        g_cad_cfg = stored_cad;
+    } else {
+        ergokeeb_populate_cad_defaults(&g_cad_cfg);
+        ergokeeb_save_cad_eeprom_cb(&g_cad_cfg);
+    }
+#    else
+    ergokeeb_populate_cad_defaults(&g_cad_cfg);
+#    endif
 #    if (EECONFIG_USER_DATA_SIZE) >= 120
     ergokeeb_layer_cpi_eeprom_t stored_lcpi;
     memset(&stored_lcpi, 0, sizeof(stored_lcpi));
@@ -602,6 +695,20 @@ report_mouse_t pointing_device_task_combined_user(report_mouse_t left_report, re
         ergokeeb_emit_arrow_taps(right_d.arrow_x, right_d.arrow_y);
     }
 
+    ergokeeb_tb_mode_t l_mode = ergokeeb_get_effective_mode(&g_scroll_state.left, &g_left_scroll_config, active_layer);
+    ergokeeb_tb_mode_t r_mode = ergokeeb_get_effective_mode(&g_scroll_state.right, &g_right_scroll_config, active_layer);
+    bool l_cad = (l_mode == ERGOKEEB_TB_MODE_CAD_ORBIT || l_mode == ERGOKEEB_TB_MODE_CAD_PAN);
+    bool r_cad = (r_mode == ERGOKEEB_TB_MODE_CAD_ORBIT || r_mode == ERGOKEEB_TB_MODE_CAD_PAN);
+    if (l_cad) {
+        bool other_cursor = (r_mode == ERGOKEEB_TB_MODE_CURSOR) && (abs(right_report.x) + abs(right_report.y) >= 2);
+        ergokeeb_apply_cad_for_report(&left_report, true, l_mode == ERGOKEEB_TB_MODE_CAD_PAN, other_cursor);
+    } else if (r_cad) {
+        bool other_cursor = (l_mode == ERGOKEEB_TB_MODE_CURSOR) && (abs(left_report.x) + abs(left_report.y) >= 2);
+        ergokeeb_apply_cad_for_report(&right_report, true, r_mode == ERGOKEEB_TB_MODE_CAD_PAN, other_cursor);
+    } else {
+        ergokeeb_apply_cad_for_report(&left_report, false, false, false);
+    }
+
     return pointing_device_combine_reports(left_report, right_report);
 }
 #    endif
@@ -612,6 +719,11 @@ bool auto_mouse_activation(report_mouse_t mouse_report) {
     static int16_t accum_y = 0;
     static int16_t accum_h = 0;
     static int16_t accum_v = 0;
+
+    if (g_cad_drag.active) {
+        accum_x = 0; accum_y = 0; accum_h = 0; accum_v = 0;
+        return false;
+    }
 
     // Never let Auto-Mouse layer interrupt/shadow an active user layer (e.g. L1 _NAV scroll mode)
     layer_state_t am_bit = (g_am_layer < ERGOKEEB_MAX_LAYERS) ? ((layer_state_t)1 << g_am_layer) : 0;
