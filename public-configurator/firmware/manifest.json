@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-29T17:41:19.379Z",
+  "updatedAt": "2026-12-29T17:41:41.637Z",
   "releases": [
     {
       "id": "ergokeeb_rev4_1_trackpad_standard",
@@ -117,13 +117,13 @@
       "id": "ergokeeb_rev4_1_trackball_dual",
       "keyboard": "ergokeeb/rev4_1_trackball_dual",
       "keymap": "default",
-      "displayName": "EKCorne TB",
+      "displayName": "EKCorne TB Dual",
       "version": "v2026.12.30",
       "notes": "RGB per layers",
       "pointingType": "dual_trackball",
       "processor": "RP2040",
       "eeHands": false,
-      "publishedAt": "2026-12-29T17:41:19.379Z",
+      "publishedAt": "2026-12-29T17:41:41.637Z",
       "files": [
         {
           "filename": "ergokeeb_rev4_1_trackball_dual_default.uf2",
@@ -136,50 +136,7 @@
           "sha256Short": "b42d663209f0"
         }
       ],
-      "history": [
-        {
-          "historyId": "v2026.12.30-1798563993",
-          "version": "v2026.12.30",
-          "notes": "",
-          "keymap": "default",
-          "eeHands": false,
-          "publishedAt": "2026-12-29T17:06:33.229Z",
-          "archivedAt": "2026-12-29T17:41:18.326Z",
-          "files": [
-            {
-              "filename": "ergokeeb_rev4_1_trackball_dual_default.uf2",
-              "relPath": "history/ergokeeb_rev4_1_trackball_dual/v2026.12.30-1798563993/ergokeeb_rev4_1_trackball_dual_default.uf2",
-              "role": "standard",
-              "label": "Standard UF2",
-              "url": "./firmware/history/ergokeeb_rev4_1_trackball_dual/v2026.12.30-1798563993/ergokeeb_rev4_1_trackball_dual_default.uf2",
-              "sizeBytes": 179200,
-              "sha256": "ee6513c186012c4a1dd0171662641a2d0c2269503168311e7379d2f6a8292025",
-              "sha256Short": "ee6513c18601"
-            }
-          ]
-        },
-        {
-          "historyId": "v2026.12.29-1798558612",
-          "version": "v2026.12.29",
-          "notes": "CAD Orbit+Zoom (dual-side), Per-Layer CPI & RGB, Arrows Mode, Full QMK Layer Keycodes",
-          "keymap": "default",
-          "eeHands": false,
-          "publishedAt": "2026-12-29T15:36:52.631Z",
-          "archivedAt": "2026-12-29T17:06:31.381Z",
-          "files": [
-            {
-              "filename": "ergokeeb_rev4_1_trackball_dual_default.uf2",
-              "relPath": "history/ergokeeb_rev4_1_trackball_dual/v2026.12.29-1798558612/ergokeeb_rev4_1_trackball_dual_default.uf2",
-              "role": "standard",
-              "label": "Standard UF2",
-              "url": "./firmware/history/ergokeeb_rev4_1_trackball_dual/v2026.12.29-1798558612/ergokeeb_rev4_1_trackball_dual_default.uf2",
-              "sizeBytes": 179200,
-              "sha256": "c488ee0c7d9e3e7a492a5dc8206b986eedbe0e735d938716869e0ff41be759aa",
-              "sha256Short": "c488ee0c7d9e"
-            }
-          ]
-        }
-      ]
+      "history": []
     },
     {
       "id": "ergokeeb_rev4_1_trackball_rightonly_standard",
