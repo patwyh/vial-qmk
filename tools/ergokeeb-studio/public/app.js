@@ -45,6 +45,7 @@ const Studio = {
   buildRunning: false,
   artifacts: [],
   selectedArtifact: null,
+  releasesData: null,
   drives: [],
   selectedDrive: null,
   driveTimer: null,
@@ -113,7 +114,7 @@ function switchTab(tabId) {
     $('pageSubtitle').textContent = meta.subtitle;
   }
   if (tabId === 'build') refreshPreviewFromServer();
-  if (tabId === 'flash') { loadArtifacts(); scanDrives(); }
+  if (tabId === 'flash') { loadArtifacts(); loadPublishedReleases(); scanDrives(); }
   if (tabId === 'pins' && Studio.hooks.loadPins) Studio.hooks.loadPins();
   if (tabId === 'display' && Studio.hooks.loadDisplay) Studio.hooks.loadDisplay();
   if (tabId === 'layout' && Studio.hooks.loadLayout) Studio.hooks.loadLayout();
@@ -1467,7 +1468,185 @@ function connectBuildStream() {
     const statusRes = await api('/api/build/status').catch(() => null);
     if (statusRes) renderBuildHistory(statusRes.history);
     loadArtifacts();
+    loadPublishedReleases();
   });
+}
+
+function defaultReleaseVersionTag() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `v${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`;
+}
+
+function isArtifactPublishedLatest(sha256) {
+  if (!sha256 || !Studio.releasesData?.manifest?.releases) return false;
+  return Studio.releasesData.manifest.releases.some((rel) =>
+    (rel.files || []).some((f) => f.sha256 === sha256)
+  );
+}
+
+function syncPublishFormFields(forceMeta = false) {
+  const selEl = $('pubSelectedArtifact');
+  if (selEl) selEl.textContent = Studio.selectedArtifact || 'None';
+  const nameEl = $('pubDisplayName');
+  const verEl = $('pubVersion');
+  const eeEl = $('pubIncludeEeHands');
+  const boardName = Studio.activeBoardInfo?.displayName || Studio.settings?.metadata?.keyboardName || '';
+  if (nameEl && (forceMeta || !nameEl.value.trim())) nameEl.value = boardName;
+  if (verEl && (forceMeta || !verEl.value.trim())) verEl.value = defaultReleaseVersionTag();
+  if (eeEl && forceMeta) eeEl.checked = Studio.settings?.metadata?.handednessMode === 'ee_hands';
+  const btnMark = $('btnMarkAsLatest');
+  const btnMarkUp = $('btnMarkAndUploadLatest');
+  if (btnMark) btnMark.disabled = !Studio.selectedArtifact;
+  if (btnMarkUp) btnMarkUp.disabled = !Studio.selectedArtifact;
+}
+
+function renderPublishedReleases() {
+  const data = Studio.releasesData;
+  const list = $('publishedReleasesList');
+  const pill = $('publishSyncPill');
+  const uploadBtn = $('btnUploadLatestToSite');
+  if (!list) return;
+
+  const releases = data?.manifest?.releases || [];
+  const pendingFw = (data?.pendingFirmwareFiles || []).length;
+  const pendingUi = (data?.pendingUiFiles || []).length;
+  const ahead = Number(data?.aheadCommits || 0);
+  const includeUi = Boolean($('pubIncludeUi')?.checked);
+  const effectivePending = pendingFw + (includeUi ? pendingUi : 0) + ahead;
+
+  if (pill) {
+    if (effectivePending > 0) {
+      pill.textContent = `PENDING UPLOAD (${pendingFw} FW${includeUi && pendingUi ? ` · ${pendingUi} UI` : ''}${ahead ? ` · ${ahead} COMMIT` : ''})`;
+      pill.className = 'pill pill-amber';
+    } else {
+      pill.textContent = 'SYNCED WITH GITHUB';
+      pill.className = 'pill pill-emerald';
+    }
+  }
+  if (uploadBtn) {
+    uploadBtn.textContent = effectivePending > 0
+      ? `↑ Upload Pending Changes (${pendingFw} FW${includeUi && pendingUi ? `, ${pendingUi} UI` : ''}${ahead ? `, ${ahead} commit` : ''}) to config.ergokeeb.com`
+      : '↑ Push Latest Firmware to config.ergokeeb.com';
+  }
+
+  list.innerHTML = '';
+  if (!releases.length) {
+    list.innerHTML = '<div class="empty-muted">No firmware releases published yet. Select a compiled .uf2 and click ★ Mark as Latest.</div>';
+    return;
+  }
+
+  for (const rel of releases) {
+    const row = document.createElement('div');
+    row.className = 'published-release-row';
+    const primary = (rel.files || [])[0];
+    const totalKb = (rel.files || []).reduce((acc, f) => acc + (f.sizeBytes || 0), 0) / 1024;
+    const filesLabel = rel.eeHands ? `${(rel.files || []).length} files (EE_HANDS)` : '1 file';
+    row.innerHTML = `
+      <div style="min-width:0;">
+        <div class="published-release-title">
+          <span>${escapeHtml(rel.displayName || rel.keyboard)}</span>
+          <span class="pill pill-cyan">${escapeHtml(rel.version || 'latest')}</span>
+          ${rel.eeHands ? '<span class="pill pill-violet">L+R</span>' : ''}
+        </div>
+        <div class="published-release-meta mono">
+          ${escapeHtml(rel.keyboard)}:${escapeHtml(rel.keymap)} · ${filesLabel} · ${totalKb.toFixed(1)} KB${primary?.sha256Short ? ` · ${primary.sha256Short}` : ''}
+        </div>
+      </div>
+      <button type="button" class="btn btn-xs btn-danger btn-remove-release">Remove</button>
+    `;
+    row.querySelector('.btn-remove-release').addEventListener('click', async () => {
+      if (!confirm(`Remove "${rel.displayName}" from published config.ergokeeb.com downloads?`)) return;
+      try {
+        const res = await api(`/api/releases/${encodeURIComponent(rel.id)}`, { method: 'DELETE' });
+        Studio.releasesData = res;
+        renderPublishedReleases();
+        renderArtifacts();
+        showToast(`Removed ${rel.displayName} from published downloads.`, 'info');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+    list.appendChild(row);
+  }
+}
+
+async function loadPublishedReleases() {
+  try {
+    const res = await api('/api/releases');
+    Studio.releasesData = res;
+    syncPublishFormFields(false);
+    renderPublishedReleases();
+    renderArtifacts();
+  } catch (err) {
+    if ($('publishSyncPill')) {
+      $('publishSyncPill').textContent = 'OFFLINE';
+      $('publishSyncPill').className = 'pill pill-rose';
+    }
+    showToast(`Failed to load published releases: ${err.message}`, 'error');
+  }
+}
+
+function appendPublishLog(lines) {
+  const pre = $('publishUploadLog');
+  if (!pre) return;
+  pre.classList.remove('hidden');
+  pre.textContent = (lines || []).map((l) => `[${l.ok ? 'OK' : 'ERR'}] ${l.step}: ${l.text}`).join('\n');
+}
+
+async function markSelectedArtifactAsLatest(andUpload = false) {
+  if (!Studio.selectedArtifact) return showToast('Select a compiled .uf2 artifact first.', 'error');
+  const btnMark = $('btnMarkAsLatest');
+  const btnMarkUp = $('btnMarkAndUploadLatest');
+  if (btnMark) btnMark.disabled = true;
+  if (btnMarkUp) btnMarkUp.disabled = true;
+  try {
+    const payload = {
+      filename: Studio.selectedArtifact,
+      keyboard: Studio.keyboard,
+      keymap: Studio.keymap,
+      displayName: $('pubDisplayName')?.value.trim() || undefined,
+      version: $('pubVersion')?.value.trim() || defaultReleaseVersionTag(),
+      notes: $('pubReleaseNotes')?.value.trim() || '',
+      includeEeHandsPair: Boolean($('pubIncludeEeHands')?.checked),
+    };
+    const res = await api('/api/releases/mark-latest', { method: 'POST', body: JSON.stringify(payload) });
+    Studio.releasesData = res;
+    renderPublishedReleases();
+    renderArtifacts();
+    showToast(`Marked ${res.release.displayName} (${res.release.version}) as LATEST!`, 'success');
+    if (andUpload) {
+      await uploadLatestFirmwareToConfigurator();
+    }
+  } catch (err) {
+    showToast(`Mark as Latest failed: ${err.message}`, 'error');
+  } finally {
+    syncPublishFormFields(false);
+  }
+}
+
+async function uploadLatestFirmwareToConfigurator() {
+  const btn = $('btnUploadLatestToSite');
+  const prevText = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Uploading to GitHub / config.ergokeeb.com…'; }
+  try {
+    const res = await api('/api/releases/upload', {
+      method: 'POST',
+      body: JSON.stringify({
+        includeConfiguratorUi: Boolean($('pubIncludeUi')?.checked),
+      }),
+    });
+    Studio.releasesData = res;
+    renderPublishedReleases();
+    renderArtifacts();
+    appendPublishLog(res.logs || []);
+    showToast(`Uploaded to ${res.remote}/${res.branch}! config.ergokeeb.com will update shortly.`, 'success');
+  } catch (err) {
+    appendPublishLog([{ ok: false, step: 'upload', text: err.message }]);
+    showToast(`Upload failed: ${err.message}`, 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = prevText; renderPublishedReleases(); }
+  }
 }
 
 // Artifacts & Flash
@@ -1537,24 +1716,45 @@ function renderArtifacts() {
     updateEeHandsFlashUi();
     return;
   }
+  const exactBase = `${String(Studio.keyboard || '').replace(/\//g, '_')}_${Studio.keymap}`;
+  const artifactNames = new Set(Studio.artifacts.map((x) => x.filename));
   for (const a of Studio.artifacts) {
-    const sideTag = a.filename.endsWith('_left.uf2')
+    const isExactLeft = a.filename === `${exactBase}_left.uf2`;
+    const isExactRight = a.filename === `${exactBase}_right.uf2`;
+    const pairBase = a.filename.replace(/_(left|right)\.uf2$/i, '');
+    const isPairedSide =
+      /_(left|right)\.uf2$/i.test(a.filename) &&
+      artifactNames.has(`${pairBase}_left.uf2`) &&
+      artifactNames.has(`${pairBase}_right.uf2`);
+    const sideTag = isExactLeft || (isPairedSide && /_left\.uf2$/i.test(a.filename))
       ? '<span class="pill pill-cyan" style="margin-left:5px;">LEFT</span>'
-      : a.filename.endsWith('_right.uf2')
+      : isExactRight || (isPairedSide && /_right\.uf2$/i.test(a.filename))
         ? '<span class="pill pill-violet" style="margin-left:5px;">RIGHT</span>'
         : '';
+    const isLatest = isArtifactPublishedLatest(a.sha256);
     const el = document.createElement('div');
     el.className = `artifact-item ${a.filename === Studio.selectedArtifact ? 'selected' : ''}`;
     el.innerHTML = `
       <div style="min-width:0;">
-        <div class="artifact-name">${escapeHtml(a.filename)} ${sideTag} ${a.isTargetMatch ? '<span class="pill pill-emerald" style="margin-left:5px;">MATCH</span>' : ''}</div>
+        <div class="artifact-name">${escapeHtml(a.filename)} ${sideTag} ${a.isTargetMatch ? '<span class="pill pill-emerald" style="margin-left:5px;">MATCH</span>' : ''} ${isLatest ? '<span class="pill pill-amber" style="margin-left:5px;">★ LATEST</span>' : ''}</div>
         <div class="artifact-meta">${(a.sizeBytes / 1024).toFixed(1)} KB · ${new Date(a.modifiedAt).toLocaleString()} · <span class="mono">${a.sha256Short}</span></div>
       </div>
-      <a class="btn btn-xs btn-secondary" href="/api/artifacts/${encodeURIComponent(a.filename)}/download" onclick="event.stopPropagation()">Download</a>
+      <div class="artifact-actions">
+        <button type="button" class="btn btn-xs btn-primary btn-pick-latest">Mark Latest</button>
+        <a class="btn btn-xs btn-secondary" href="/api/artifacts/${encodeURIComponent(a.filename)}/download" onclick="event.stopPropagation()">Download</a>
+      </div>
     `;
-    el.addEventListener('click', () => { Studio.selectedArtifact = a.filename; renderArtifacts(); });
+    el.querySelector('.btn-pick-latest').addEventListener('click', (e) => {
+      e.stopPropagation();
+      Studio.selectedArtifact = a.filename;
+      renderArtifacts();
+      syncPublishFormFields(true);
+      $('publishLatestCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    el.addEventListener('click', () => { Studio.selectedArtifact = a.filename; renderArtifacts(); syncPublishFormFields(false); });
     list.appendChild(el);
   }
+  syncPublishFormFields(false);
   updateEeHandsFlashUi();
 }
 
@@ -1726,7 +1926,12 @@ async function initApp() {
   });
 
   $('btnRefreshDrives').addEventListener('click', () => scanDrives(true));
-  $('btnRefreshArtifacts').addEventListener('click', loadArtifacts);
+  $('btnRefreshArtifacts').addEventListener('click', () => { loadArtifacts(); loadPublishedReleases(); });
+  $('btnRefreshReleases')?.addEventListener('click', () => loadPublishedReleases());
+  $('btnMarkAsLatest')?.addEventListener('click', () => markSelectedArtifactAsLatest(false));
+  $('btnMarkAndUploadLatest')?.addEventListener('click', () => markSelectedArtifactAsLatest(true));
+  $('btnUploadLatestToSite')?.addEventListener('click', () => uploadLatestFirmwareToConfigurator());
+  $('pubIncludeUi')?.addEventListener('change', () => renderPublishedReleases());
   document.querySelectorAll('.flash-side-btn').forEach((btn) => {
     btn.addEventListener('click', () => flashSelectedSide(btn.dataset.side));
   });

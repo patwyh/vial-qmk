@@ -38,6 +38,12 @@ const {
     getSavedGuide,
     saveGuideToKeyboard,
 } = require('./guide-manager');
+const {
+    getFirmwareManifest,
+    markArtifactAsLatest,
+    removeLatestRelease,
+    uploadLatestToConfigurator,
+} = require('./firmware-publisher');
 
 const PORT = Number(process.env.PORT || 4173);
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
@@ -880,6 +886,49 @@ async function handleApi(req, res, urlObj) {
     if (req.method === 'GET' && pathname === '/api/artifacts') {
         const kb = urlObj.searchParams.get('keyboard') || DEFAULT_KEYBOARD;
         return sendJson(res, 200, { artifacts: listUf2Artifacts(kb) });
+    }
+
+    // GET /api/releases
+    if (req.method === 'GET' && pathname === '/api/releases') {
+        try {
+            const data = await getFirmwareManifest(REPO_ROOT);
+            return sendJson(res, 200, data);
+        } catch (err) {
+            return sendJson(res, 500, { error: err.message });
+        }
+    }
+
+    // POST /api/releases/mark-latest
+    if (req.method === 'POST' && pathname === '/api/releases/mark-latest') {
+        try {
+            const body = await readJsonBody(req);
+            const result = await markArtifactAsLatest(REPO_ROOT, body);
+            return sendJson(res, 200, result);
+        } catch (err) {
+            return sendJson(res, 400, { error: err.message });
+        }
+    }
+
+    // POST /api/releases/upload
+    if (req.method === 'POST' && pathname === '/api/releases/upload') {
+        try {
+            const body = await readJsonBody(req);
+            const result = await uploadLatestToConfigurator(REPO_ROOT, body);
+            return sendJson(res, 200, result);
+        } catch (err) {
+            return sendJson(res, 500, { error: err.message });
+        }
+    }
+
+    // DELETE /api/releases/:id
+    if (req.method === 'DELETE' && pathname.startsWith('/api/releases/')) {
+        try {
+            const releaseId = decodeURIComponent(pathname.slice('/api/releases/'.length));
+            const result = await removeLatestRelease(REPO_ROOT, releaseId);
+            return sendJson(res, 200, result);
+        } catch (err) {
+            return sendJson(res, 404, { error: err.message });
+        }
     }
 
     // GET /api/artifacts/:filename/download

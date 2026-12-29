@@ -38,14 +38,14 @@
     "leftRotation": 270,
     "leftInvertX": false,
     "leftInvertY": true,
-    "rightRotation": 0,
+    "rightRotation": 270,
     "rightInvertX": false,
     "rightInvertY": false,
     "hiresScrollEnable": false,
     "leftDefaultMode": "disabled",
     "leftLayerOverridesEnable": false,
     "leftLayerModes": {},
-    "rightDefaultMode": "both",
+    "rightDefaultMode": "cursor",
     "rightLayerOverridesEnable": true,
     "rightLayerModes": {
       "0": "cursor",
@@ -131,7 +131,7 @@
     }
   },
   "layerRgb": {
-    "enabled": false,
+    "enabled": true,
     "tintOnly": false,
     "useGlobalBrightness": true,
     "layers": {
@@ -193,5 +193,12 @@
     "secondaryTapEnable": true,
     "circularScrollEnable": true,
     "cursorGlideEnable": false
+  },
+  "cad": {
+    "profile": 0,
+    "releaseMs": 140,
+    "invertOrbitY": false,
+    "invertOrbitX": false,
+    "invertPan": false
   }
 }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-29T15:47:25.208Z",
+  "updatedAt": "2026-12-29T15:51:07.159Z",
   "releases": [
     {
       "id": "ergokeeb_rev4_1_trackpad_standard",
@@ -99,12 +99,12 @@
       "pointingType": "single_trackball",
       "processor": "RP2040",
       "eeHands": false,
-      "publishedAt": "2026-12-29T15:47:25.208Z",
+      "publishedAt": "2026-12-29T15:51:07.158Z",
       "files": [
         {
           "filename": "ergokeeb_rev4_1_trackball_rightonly_standard_vial_trackball_right.uf2",
-          "role": "right",
-          "label": "Right Half (EE_HANDS)",
+          "role": "standard",
+          "label": "Standard UF2",
           "url": "./firmware/ergokeeb_rev4_1_trackball_rightonly_standard_vial_trackball_right.uf2",
           "sizeBytes": 180224,
           "sha256": "b44e6e617f1129984f63bd6c4e4d874200f6c4ada281ea78444f1e1b222ad330",

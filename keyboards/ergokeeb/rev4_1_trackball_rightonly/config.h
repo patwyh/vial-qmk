@@ -33,6 +33,7 @@
 #define AUTO_MOUSE_DEFAULT_LAYER 4
 
 /* ErgoKeeb Studio Trackball Orientation */
+#define POINTING_DEVICE_ROTATION_270
 /* End ErgoKeeb Studio Trackball Orientation */
 
 /* ErgoKeeb Studio Auto-Mouse Toggle */
@@ -44,7 +45,7 @@
 /* End ErgoKeeb Studio Auto-Mouse Toggle */
 
 /* ErgoKeeb Studio Layer RGB */
-#define ERGOKEEB_LAYER_RGB_ENABLE 0
+#define ERGOKEEB_LAYER_RGB_ENABLE 1
 #define ERGOKEEB_LAYER_RGB_TINT_ONLY 0
 #define ERGOKEEB_LAYER_RGB_USE_GLOBAL_VAL 1
 #define ERGOKEEB_LAYER_RGB_ACTIVE_MASK 0x3E
@@ -57,6 +58,12 @@
 #define ERGOKEEB_RIGHT_LAYER_CPI_ENABLE 0
 #define ERGOKEEB_RIGHT_LAYER_CPIS { 0, 0, 0, 0, 0, 0, 0, 0 }
 /* End ErgoKeeb Studio Layer CPI */
+
+/* ErgoKeeb Studio CAD Config */
+#define ERGOKEEB_CAD_PROFILE 0
+#define ERGOKEEB_CAD_RELEASE_MS 140
+#define ERGOKEEB_CAD_FLAGS 0x00
+/* End ErgoKeeb Studio CAD Config */
 
 #define EECONFIG_USER_DATA_SIZE 128
 #define ERGOKEEB_MODEL_NAME "Corne TB-R"

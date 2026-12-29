@@ -1081,3 +1081,41 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 .collapsible-card.collapsed > .card-header { margin-bottom: 0 !important; }
 .collapsible-card.collapsed > .card-body { display: none; }
 .collapsible-card.collapsed .card-collapse-btn { transform: rotate(-90deg); }
+
+/* Publish Latest Firmware Card (Flash Tab) */
+.artifact-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.published-release-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+.published-release-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.published-release-title {
+  font-weight: 600;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.published-release-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}

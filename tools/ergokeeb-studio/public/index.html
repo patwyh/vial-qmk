@@ -1486,6 +1486,66 @@
               <div id="artifactsList" class="artifacts-list"></div>
             </div>
           </div>
+
+          <div class="card" id="publishLatestCard" style="margin-top:18px;">
+            <div class="card-header">
+              <div>
+                <h2>Publish Latest Firmware to config.ergokeeb.com</h2>
+                <p class="card-desc" style="margin-bottom:0;">Mark a compiled <code>.uf2</code> as the latest official version for customers, then upload it directly to <strong>config.ergokeeb.com</strong> via Git push.</p>
+              </div>
+              <div class="inline-actions">
+                <span class="pill pill-amber" id="publishSyncPill">CHECKING…</span>
+                <a class="btn btn-xs btn-secondary" href="/configurator/" target="_blank" rel="noopener">Preview Local</a>
+                <a class="btn btn-xs btn-ghost" href="https://config.ergokeeb.com/" target="_blank" rel="noopener">Open Live Site ↗</a>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div>
+                <div class="selected-artifact-banner" style="margin-bottom:12px;">
+                  <span>Selected Artifact:</span>
+                  <strong class="mono" id="pubSelectedArtifact">None</strong>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="pubDisplayName">Customer Display Name</label>
+                    <input type="text" id="pubDisplayName" placeholder="e.g. EKCorne TB" />
+                  </div>
+                  <div class="form-group">
+                    <label for="pubVersion">Version Tag</label>
+                    <input type="text" id="pubVersion" class="mono" placeholder="v2026.12.29" />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="pubReleaseNotes">Release Notes (shown on config.ergokeeb.com)</label>
+                  <textarea id="pubReleaseNotes" rows="2" placeholder="e.g. Fixed CAD Orbit+Zoom, added Per-Layer CPI & RGB..."></textarea>
+                </div>
+                <label class="toggle-row" style="margin-bottom:12px;">
+                  <span>Include <code>_left.uf2</code> &amp; <code>_right.uf2</code> pair if available (EE_HANDS)</span>
+                  <input type="checkbox" id="pubIncludeEeHands" />
+                </label>
+                <div class="inline-actions" style="flex-wrap:wrap;">
+                  <button type="button" id="btnMarkAsLatest" class="btn btn-sm btn-primary">★ Mark as Latest</button>
+                  <button type="button" id="btnMarkAndUploadLatest" class="btn btn-sm btn-emerald">☁ Mark &amp; Upload to config.ergokeeb.com</button>
+                </div>
+              </div>
+
+              <div>
+                <div class="label-row" style="margin-bottom:8px;">
+                  <span style="font-weight:600; font-size:13px;">Published Latest Releases</span>
+                  <button type="button" id="btnRefreshReleases" class="btn btn-xs btn-ghost">Refresh</button>
+                </div>
+                <div id="publishedReleasesList" class="published-release-list"></div>
+                <div class="divider"></div>
+                <label class="toggle-row" style="margin-bottom:10px;">
+                  <span>Also include configurator UI changes (<code>index.html</code> / <code>app.js</code> / <code>styles.css</code>)</span>
+                  <input type="checkbox" id="pubIncludeUi" checked />
+                </label>
+                <button type="button" id="btnUploadLatestToSite" class="btn btn-sm btn-emerald" style="width:100%;">↑ Upload Pending Changes to config.ergokeeb.com</button>
+                <pre id="publishUploadLog" class="code-preview mono hidden" style="margin-top:10px; max-height:140px; overflow:auto;"></pre>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- TAB 9: TYPING & HARDWARE QC TESTER -->

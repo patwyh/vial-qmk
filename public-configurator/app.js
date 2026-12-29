@@ -1134,9 +1134,9 @@
   function pointingBadgeMeta(pointingType) {
     const t = String(pointingType || '').toLowerCase();
     if (t === 'dual_trackball') return { label: 'DUAL TRACKBALL', pill: 'pill-cyan' };
-    if (t === 'trackball') return { label: 'RIGHT TRACKBALL', pill: 'pill-cyan' };
+    if (t === 'trackball' || t === 'single_trackball') return { label: 'RIGHT TRACKBALL', pill: 'pill-cyan' };
     if (t === 'dual_trackpad') return { label: 'DUAL TRACKPAD', pill: 'pill-violet' };
-    if (t === 'trackpad') return { label: 'TRACKPAD', pill: 'pill-violet' };
+    if (t === 'trackpad' || t === 'single_trackpad') return { label: 'TRACKPAD', pill: 'pill-violet' };
     return { label: 'STANDARD', pill: 'pill-emerald' };
   }
 
