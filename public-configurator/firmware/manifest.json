@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-29T17:06:33.229Z",
+  "updatedAt": "2026-12-29T17:41:19.379Z",
   "releases": [
     {
       "id": "ergokeeb_rev4_1_trackpad_standard",
@@ -119,11 +119,11 @@
       "keymap": "default",
       "displayName": "EKCorne TB",
       "version": "v2026.12.30",
-      "notes": "",
+      "notes": "RGB per layers",
       "pointingType": "dual_trackball",
       "processor": "RP2040",
       "eeHands": false,
-      "publishedAt": "2026-12-29T17:06:33.229Z",
+      "publishedAt": "2026-12-29T17:41:19.379Z",
       "files": [
         {
           "filename": "ergokeeb_rev4_1_trackball_dual_default.uf2",
@@ -132,11 +132,32 @@
           "label": "Standard UF2",
           "url": "./firmware/ergokeeb_rev4_1_trackball_dual_default.uf2",
           "sizeBytes": 179200,
-          "sha256": "ee6513c186012c4a1dd0171662641a2d0c2269503168311e7379d2f6a8292025",
-          "sha256Short": "ee6513c18601"
+          "sha256": "b42d663209f0be0113158b1dbbaaabba10aa12a5ccad55eec567db307d2d2fd3",
+          "sha256Short": "b42d663209f0"
         }
       ],
       "history": [
+        {
+          "historyId": "v2026.12.30-1798563993",
+          "version": "v2026.12.30",
+          "notes": "",
+          "keymap": "default",
+          "eeHands": false,
+          "publishedAt": "2026-12-29T17:06:33.229Z",
+          "archivedAt": "2026-12-29T17:41:18.326Z",
+          "files": [
+            {
+              "filename": "ergokeeb_rev4_1_trackball_dual_default.uf2",
+              "relPath": "history/ergokeeb_rev4_1_trackball_dual/v2026.12.30-1798563993/ergokeeb_rev4_1_trackball_dual_default.uf2",
+              "role": "standard",
+              "label": "Standard UF2",
+              "url": "./firmware/history/ergokeeb_rev4_1_trackball_dual/v2026.12.30-1798563993/ergokeeb_rev4_1_trackball_dual_default.uf2",
+              "sizeBytes": 179200,
+              "sha256": "ee6513c186012c4a1dd0171662641a2d0c2269503168311e7379d2f6a8292025",
+              "sha256Short": "ee6513c18601"
+            }
+          ]
+        },
         {
           "historyId": "v2026.12.29-1798558612",
           "version": "v2026.12.29",
