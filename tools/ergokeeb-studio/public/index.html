@@ -38,6 +38,11 @@
           <span class="nav-dot dot-cyan"></span>
           <span>Trackball &amp; Scroll</span>
         </button>
+        <button class="nav-item" data-tab="trackpad">
+          <span class="nav-dot dot-teal"></span>
+          <span>Trackpad (Cirque)</span>
+          <span class="nav-badge" id="trackpadNavBadge">—</span>
+        </button>
         <button class="nav-item" data-tab="pins">
           <span class="nav-dot dot-sky"></span>
           <span>MCU Pinout</span>
@@ -47,6 +52,11 @@
           <span class="nav-dot dot-teal"></span>
           <span>Display Content</span>
           <span class="nav-badge" id="displayTypeBadge">OLED</span>
+        </button>
+        <button class="nav-item" data-tab="rgb">
+          <span class="nav-dot dot-rose"></span>
+          <span>RGB per Layer</span>
+          <span class="nav-badge" id="rgbLayerNavBadge">OFF</span>
         </button>
         <button class="nav-item" data-tab="layout">
           <span class="nav-dot dot-indigo"></span>
@@ -119,6 +129,10 @@
       <main class="content">
         <!-- TAB 1: TRACKBALL & SCROLL -->
         <section id="tab-trackball" class="tab-panel active">
+          <div id="tbTrackpadRedirectBanner" class="conflict-banner ok hidden" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+            <span><strong>Cirque Pinnacle Trackpad board selected.</strong> Dedicated trackpad gesture, diameter, sensitivity, and orientation controls live in the <strong>Trackpad (Cirque)</strong> tab.</span>
+            <button type="button" id="btnGoToTrackpadTab" class="btn btn-xs btn-primary">Open Trackpad Tab</button>
+          </div>
           <div class="card hero-split-card">
             <div class="split-visualizer">
               <div class="half-panel half-left">
@@ -452,36 +466,75 @@
                 </div>
                 <p class="card-desc" style="margin-top:4px; font-size:11.5px;">Example: <code>(4, 6)</code> + <code>(4, 4)</code> on right side.</p>
               </div>
+            </div>
+          </div>
+        </section>
 
-              <div class="card hidden" id="trackpadSettingsCard">
-                <div class="card-header">
-                  <h2>Cirque Pinnacle Trackpad Settings</h2>
-                  <span class="pill pill-cyan">CIRQUE SPI/I2C</span>
+        <!-- TAB 1B: TRACKPAD (CIRQUE PINNACLE) -->
+        <section id="tab-trackpad" class="tab-panel">
+          <div id="tpNonTrackpadBanner" class="conflict-banner hidden">
+            <span>The currently selected keyboard is <strong>not</strong> a Cirque Pinnacle trackpad board. Select <code>rev4_1_trackpad</code> or <code>rev4_1_trackpad_rightonly</code> in the sidebar to build trackpad firmware — settings below are still previewable.</span>
+          </div>
+
+          <div class="card hero-split-card">
+            <div class="card-header" style="margin-bottom:8px;">
+              <div>
+                <h2>Active Trackpad Hardware</h2>
+                <p class="card-desc" style="margin-bottom:0;">Dedicated configuration for Cirque Pinnacle SPI/I2C trackpads (separated from Trackball &amp; Scroll).</p>
+              </div>
+              <span class="pill pill-cyan" id="tpHardwarePill">CIRQUE PINNACLE</span>
+            </div>
+            <div class="right-summary-grid" id="tpSummaryGrid">
+              <div class="stat-box">
+                <div class="stat-label">Diameter</div>
+                <div class="stat-val mono" id="tpSumDiameter">23 mm</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Sensitivity</div>
+                <div class="stat-val mono" id="tpSumAtten">4X</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Tap / Scroll</div>
+                <div class="stat-val mono" id="tpSumGestures">Tap ON · Scroll ON</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-label">Auto-Mouse</div>
+                <div class="stat-val mono" id="tpSumAutoMouse">Layer 4 · 650ms</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2" id="tpActiveContent">
+            <div class="card" id="trackpadSettingsCard">
+              <div class="card-header">
+                <h2>Cirque Pinnacle Hardware &amp; Gestures</h2>
+                <span class="pill pill-cyan">CIRQUE SPI/I2C</span>
+              </div>
+              <p class="card-desc">Configure Cirque Pinnacle diameter, touch sensitivity attenuation, tap timing, and built-in hardware gestures.</p>
+              <div class="form-row-3">
+                <div class="form-group">
+                  <label for="tpDiameterMm">Diameter (mm)</label>
+                  <select id="tpDiameterMm">
+                    <option value="23">23 mm</option>
+                    <option value="35">35 mm</option>
+                    <option value="40">40 mm</option>
+                  </select>
                 </div>
-                <p class="card-desc">Configure Cirque Pinnacle diameter, touch sensitivity attenuation, tap timing, and built-in hardware gestures.</p>
-                <div class="form-row-3">
-                  <div class="form-group">
-                    <label for="tpDiameterMm">Diameter (mm)</label>
-                    <select id="tpDiameterMm">
-                      <option value="23">23 mm</option>
-                      <option value="35">35 mm</option>
-                      <option value="40">40 mm</option>
-                    </select>
-                  </div>
-                  <div class="form-group">
-                    <label for="tpAttenuation">Sensitivity (Atten.)</label>
-                    <select id="tpAttenuation">
-                      <option value="4X">4X (Standard / Flat)</option>
-                      <option value="3X">3X (Medium-High)</option>
-                      <option value="2X">2X (High / Curved)</option>
-                      <option value="1X">1X (Max Sensitivity)</option>
-                    </select>
-                  </div>
-                  <div class="form-group">
-                    <label for="tpTappingTerm">Tap Term (ms)</label>
-                    <input type="number" id="tpTappingTerm" min="50" max="500" step="10" />
-                  </div>
+                <div class="form-group">
+                  <label for="tpAttenuation">Sensitivity (Atten.)</label>
+                  <select id="tpAttenuation">
+                    <option value="4X">4X (Standard / Flat)</option>
+                    <option value="3X">3X (Medium-High)</option>
+                    <option value="2X">2X (High / Curved)</option>
+                    <option value="1X">1X (Max Sensitivity)</option>
+                  </select>
                 </div>
+                <div class="form-group">
+                  <label for="tpTappingTerm">Tap Term (ms)</label>
+                  <input type="number" id="tpTappingTerm" min="50" max="500" step="10" />
+                </div>
+              </div>
+              <div class="toggle-grid">
                 <label class="toggle-row">
                   <span>Tap-to-Click (Single Tap = Left Click)</span>
                   <input type="checkbox" id="tpTapEnable" />
@@ -498,6 +551,78 @@
                   <span>Inertial Cursor Glide</span>
                   <input type="checkbox" id="tpCursorGlideEnable" />
                 </label>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2>Orientation, Speed &amp; Auto-Mouse</h2>
+                <span class="pill pill-emerald">SHARED WITH FIRMWARE</span>
+              </div>
+              <p class="card-desc">Fine-tune sensor rotation, cursor/scroll speed, and Auto-Mouse behavior for your trackpad board.</p>
+              <div class="form-row-2">
+                <div class="form-group">
+                  <div class="label-row">
+                    <label for="tpCursorCpi">Cursor Sensitivity (CPI)</label>
+                    <span class="value-chip mono" id="valTpCursorCpi">1000</span>
+                  </div>
+                  <input type="range" id="tpCursorCpi" min="200" max="4000" step="50" />
+                </div>
+                <div class="form-group">
+                  <div class="label-row">
+                    <label for="tpScrollDivisorV">Scroll Divisor (V)</label>
+                    <span class="value-chip mono" id="valTpScrollDivisorV">24</span>
+                  </div>
+                  <input type="range" id="tpScrollDivisorV" min="4" max="64" step="1" />
+                </div>
+              </div>
+              <label class="toggle-row" style="margin-bottom:12px;">
+                <span>Invert Vertical Scroll (Standard Wheel)</span>
+                <input type="checkbox" id="tpScrollInvertV" />
+              </label>
+
+              <div class="divider"></div>
+              <div class="form-row-3" id="tpLeftOrientRow">
+                <div class="form-group">
+                  <label for="tpLeftRotation">Left Rotation</label>
+                  <select id="tpLeftRotation">
+                    <option value="0">0°</option>
+                    <option value="90">90°</option>
+                    <option value="180">180°</option>
+                    <option value="270">270°</option>
+                  </select>
+                </div>
+                <label class="check-box-card"><input type="checkbox" id="tpLeftInvertX" /><span>Left Inv X</span></label>
+                <label class="check-box-card"><input type="checkbox" id="tpLeftInvertY" /><span>Left Inv Y</span></label>
+              </div>
+              <div class="form-row-3" style="margin-top:8px;">
+                <div class="form-group">
+                  <label for="tpRightRotation">Right Rotation</label>
+                  <select id="tpRightRotation">
+                    <option value="0">0°</option>
+                    <option value="90">90°</option>
+                    <option value="180">180°</option>
+                    <option value="270">270°</option>
+                  </select>
+                </div>
+                <label class="check-box-card"><input type="checkbox" id="tpRightInvertX" /><span>Right Inv X</span></label>
+                <label class="check-box-card"><input type="checkbox" id="tpRightInvertY" /><span>Right Inv Y</span></label>
+              </div>
+
+              <div class="divider"></div>
+              <div class="card-header" style="margin-bottom:8px;">
+                <span style="font-weight:600;">Auto-Mouse Layer</span>
+                <label class="switch"><input type="checkbox" id="tpAmEnabled" /><span class="slider"></span></label>
+              </div>
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="tpAmDefaultLayer">Target Layer</label>
+                  <input type="number" id="tpAmDefaultLayer" min="0" max="15" />
+                </div>
+                <div class="form-group">
+                  <label for="tpAmTimeoutMs">Timeout (ms)</label>
+                  <input type="number" id="tpAmTimeoutMs" min="100" max="5000" step="50" />
+                </div>
               </div>
             </div>
           </div>
@@ -682,6 +807,46 @@
                 </div>
               </div>
             </div>
+          </div>
+        </section>
+
+        <!-- TAB 3B: RGB PER LAYER -->
+        <section id="tab-rgb" class="tab-panel">
+          <div id="studioRgbNoHardwareBanner" class="conflict-banner hidden">
+            <span>Note: RGB Matrix / RGBLight does not appear enabled on the selected board. Enable <strong>RGB Matrix</strong> under <strong>Features &amp; Modules</strong> to compile per-layer colors into firmware.</span>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Per-Layer RGB Indicator Colors</h2>
+                <p class="card-desc" style="margin-bottom:0;">Automatically switch keyboard RGB color when changing layers (works with both QMK firmware defaults and live WebHID on <code>config.ergokeeb.com</code>). Split halves stay synced automatically.</p>
+              </div>
+              <label class="switch" title="Enable Per-Layer RGB">
+                <input type="checkbox" id="lrgbEnabled" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="form-row-3" style="align-items:end; margin-bottom:14px;">
+              <div class="form-group">
+                <label for="lrgbModeSelect">Override Mode</label>
+                <select id="lrgbModeSelect">
+                  <option value="solid">Solid Color on Active Layers</option>
+                  <option value="tint">Tint Current VialRGB Animation</option>
+                </select>
+              </div>
+              <label class="toggle-row" style="height:40px;">
+                <span>Follow Global Brightness</span>
+                <input type="checkbox" id="lrgbUseGlobalVal" />
+              </label>
+              <div style="display:flex; gap:8px; justify-content:flex-end;">
+                <button type="button" id="btnStudioLrgbPalette" class="btn btn-sm btn-secondary">Apply ErgoKeeb Palette</button>
+                <button type="button" id="btnStudioLrgbClear" class="btn btn-sm btn-ghost">Disable All Layers</button>
+              </div>
+            </div>
+
+            <div id="studioLayerRgbGrid" class="layer-rgb-grid"></div>
           </div>
         </section>
 

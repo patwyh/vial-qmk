@@ -31,6 +31,9 @@ layer_state_t layer_state_set_kb(layer_state_t state) {
     if (display_enabled) {
         display_process_layer(state);
     }
+#ifdef POINTING_DEVICE_ENABLE
+    ergokeeb_tb_runtime_layer_state(state);
+#endif
     return state;
 }
 

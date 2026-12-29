@@ -49,6 +49,58 @@
     trackpadCursorGlide: false,
   };
 
+  const ERGOKEEB_LRGB_PALETTE = [
+    { enabled: false, h: 128, s: 255, v: 180 },
+    { enabled: true,  h: 128, s: 255, v: 180 },
+    { enabled: true,  h: 28,  s: 255, v: 180 },
+    { enabled: true,  h: 192, s: 255, v: 180 },
+    { enabled: true,  h: 85,  s: 255, v: 180 },
+    { enabled: true,  h: 240, s: 255, v: 180 },
+    { enabled: true,  h: 160, s: 255, v: 180 },
+    { enabled: true,  h: 0,   s: 0,   v: 180 },
+  ];
+
+  function createDefaultLayerRgb() {
+    const layers = {};
+    ERGOKEEB_LRGB_PALETTE.forEach((p, idx) => { layers[String(idx)] = { ...p }; });
+    return { enabled: false, tintOnly: false, useGlobalBrightness: true, layers };
+  }
+
+  function hsv255ToHex(h255, s255, v255) {
+    const h = ((h255 & 0xff) / 255) * 360;
+    const s = (s255 & 0xff) / 255;
+    const v = Math.max(0.15, (v255 & 0xff) / 255);
+    const c = v * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = v - c;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    const toHex = (n) => Math.max(0, Math.min(255, Math.round((n + m) * 255))).toString(16).padStart(2, '0');
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  }
+
+  function hexToHsv255(hex) {
+    const m = String(hex || '').match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+    if (!m) return { h: 128, s: 255, v: 180 };
+    const r = parseInt(m[1], 16) / 255;
+    const g = parseInt(m[2], 16) / 255;
+    const b = parseInt(m[3], 16) / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    let h = 0;
+    if (d !== 0) {
+      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+      else if (max === g) h = ((b - r) / d + 2) / 6;
+      else h = ((r - g) / d + 4) / 6;
+    }
+    const s = max === 0 ? 0 : d / max;
+    return { h: Math.round(h * 255), s: Math.round(s * 255), v: Math.round(max * 255) };
+  }
+
   const PRESETS = {
     default: { ...DEFAULT_CONFIG },
     macos: {
@@ -95,6 +147,9 @@
     hasLeftTrackball: true,
     hasRightTrackball: true,
     hasTrackpad: false,
+    hasLayerRgb: false,
+    layerRgb: createDefaultLayerRgb(),
+    lrgbSyncTimer: null,
     dirtyEeprom: false,
     syncTimer: null,
     testV: 0,
@@ -195,7 +250,11 @@
     $('btnDisconnect').classList.toggle('hidden', !connected);
     $('btnSaveEeprom').disabled = !tbConnected;
     $('btnResetDefaults').disabled = !tbConnected;
+    if ($('btnTpSaveEeprom')) $('btnTpSaveEeprom').disabled = !tbConnected;
+    if ($('btnTpResetDefaults')) $('btnTpResetDefaults').disabled = !tbConnected;
     $('trackballUnsupportedBanner').classList.toggle('hidden', !connected || state.hasTrackballHid);
+    $('tbIsTrackpadBanner')?.classList.toggle('hidden', !(tbConnected && state.hasTrackpad));
+    $('trackpadUnsupportedBanner')?.classList.toggle('hidden', !connected || state.hasTrackpad);
 
     const showLeft = !tbConnected || state.hasLeftTrackball;
     const showRight = !tbConnected || state.hasRightTrackball;
@@ -208,21 +267,38 @@
     $('tbSplitBar').classList.toggle('single-side', isSingleSide);
     $('tbGrid').classList.toggle('single-side', isSingleSide);
 
+    if ($('tpVisLeftBox')) $('tpVisLeftBox').classList.toggle('hidden', !showLeft);
+    if ($('tpLeftSideSection')) $('tpLeftSideSection').classList.toggle('hidden', !showLeft);
+    if ($('tpVisRightBox')) $('tpVisRightBox').classList.toggle('hidden', !showRight);
+    if ($('tpRightSideSection')) $('tpRightSideSection').classList.toggle('hidden', !showRight);
+    if ($('tpSplitBar')) $('tpSplitBar').classList.toggle('single-side', isSingleSide);
+
     const capPill = $('tbCapabilityPill');
-    const devLabel = state.hasTrackpad ? 'TRACKPAD' : 'TRACKBALL';
     if (showLeft && showRight) {
-      capPill.textContent = `DUAL ${devLabel} (L + R)`;
+      capPill.textContent = 'DUAL TRACKBALL (L + R)';
       capPill.className = 'pill pill-cyan';
     } else if (showRight) {
-      capPill.textContent = `RIGHT ${devLabel} ONLY`;
+      capPill.textContent = 'RIGHT TRACKBALL ONLY';
       capPill.className = 'pill pill-emerald';
     } else if (showLeft) {
-      capPill.textContent = `LEFT ${devLabel} ONLY`;
+      capPill.textContent = 'LEFT TRACKBALL ONLY';
       capPill.className = 'pill pill-cyan';
     }
-    if ($('trackpadGesturesCard')) {
-      $('trackpadGesturesCard').classList.toggle('hidden', !(tbConnected && state.hasTrackpad));
+    const tpCapPill = $('tpCapabilityPill');
+    if (tpCapPill) {
+      if (showLeft && showRight) {
+        tpCapPill.textContent = 'DUAL TRACKPAD (L + R)';
+        tpCapPill.className = 'pill pill-cyan';
+      } else if (showRight) {
+        tpCapPill.textContent = 'RIGHT TRACKPAD ONLY';
+        tpCapPill.className = 'pill pill-emerald';
+      } else if (showLeft) {
+        tpCapPill.textContent = 'LEFT TRACKPAD ONLY';
+        tpCapPill.className = 'pill pill-cyan';
+      }
     }
+    if ($('btnLrgbSave')) $('btnLrgbSave').disabled = !(connected && state.hasLayerRgb);
+    if ($('lrgbUnsupportedNote')) $('lrgbUnsupportedNote').classList.toggle('hidden', !connected || state.hasLayerRgb);
 
     const pill = $('connPill');
     const banner = $('statusBanner');
@@ -331,7 +407,146 @@
     if ($('tpCircularScroll')) $('tpCircularScroll').checked = c.trackpadCircularScroll !== false;
     if ($('tpCursorGlide')) $('tpCursorGlide').checked = Boolean(c.trackpadCursorGlide);
 
+    renderTrackpadTab(lEff, rEff);
+    renderLayerRgbCard();
     updateConnectionUi();
+  }
+
+  function renderTrackpadTab(lEff, rEff) {
+    const c = state.config;
+    const tpPills = $('tpPreviewLayerPills');
+    if (tpPills) {
+      tpPills.innerHTML = '';
+      const count = Math.max(6, Math.min(8, state.layerCount || 6));
+      for (let i = 0; i < count; i++) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `sim-layer-pill ${state.previewLayer === i ? 'active' : ''}`;
+        btn.textContent = `L${i}`;
+        btn.addEventListener('click', () => { state.previewLayer = i; render(); });
+        tpPills.appendChild(btn);
+      }
+    }
+    if ($('tpVisLeftRole')) {
+      $('tpVisLeftRole').textContent = `LEFT · ${MODE_META[lEff].short} (L${state.previewLayer})`;
+      $('tpVisLeftRole').className = `pill ${MODE_META[lEff].pill}`;
+    }
+    if ($('tpVisLeftCpi')) $('tpVisLeftCpi').textContent = `${c.leftCpi} CPI`;
+    if ($('tpVisLeftDiv')) $('tpVisLeftDiv').textContent = `Div V:${c.scrollDivisorV} / H:${c.scrollDivisorH}`;
+    if ($('tpVisRightRole')) {
+      $('tpVisRightRole').textContent = `RIGHT · ${MODE_META[rEff].short} (L${state.previewLayer})`;
+      $('tpVisRightRole').className = `pill ${MODE_META[rEff].pill}`;
+    }
+    if ($('tpVisRightCpi')) $('tpVisRightCpi').textContent = `${c.rightCpi} CPI`;
+    if ($('tpVisRightMeta')) $('tpVisRightMeta').textContent = `AM ${c.autoMouseEnabled ? 'L' + c.autoMouseLayer : 'OFF'}`;
+
+    if ($('tpLeftDefaultModeSelector')) renderModeSelector('tpLeftDefaultModeSelector', c.leftDefaultMode);
+    if ($('tpLeftModeBadge')) {
+      $('tpLeftModeBadge').textContent = MODE_META[c.leftDefaultMode].label;
+      $('tpLeftModeBadge').className = `pill ${MODE_META[c.leftDefaultMode].pill}`;
+    }
+    if ($('tpLeftLayerOverridesEnable')) $('tpLeftLayerOverridesEnable').checked = Boolean(c.leftLayerOverridesEnable);
+    if ($('tpLeftLayerGrid')) renderLayerGrid('tpLeftLayerGrid', 'left');
+    if ($('tpLeftCpi')) $('tpLeftCpi').value = c.leftCpi;
+    if ($('valTpLeftCpi')) $('valTpLeftCpi').textContent = c.leftCpi;
+    if ($('tpScrollDivisorV')) $('tpScrollDivisorV').value = c.scrollDivisorV;
+    if ($('valTpScrollDivisorV')) $('valTpScrollDivisorV').textContent = c.scrollDivisorV;
+    if ($('tpScrollInvertV')) $('tpScrollInvertV').checked = Boolean(c.scrollInvertV);
+    if ($('tpScrollAxisLock')) $('tpScrollAxisLock').checked = Boolean(c.scrollAxisLock);
+
+    if ($('tpRightDefaultModeSelector')) renderModeSelector('tpRightDefaultModeSelector', c.rightDefaultMode);
+    if ($('tpRightModeBadge')) {
+      $('tpRightModeBadge').textContent = MODE_META[c.rightDefaultMode].label;
+      $('tpRightModeBadge').className = `pill ${MODE_META[c.rightDefaultMode].pill}`;
+    }
+    if ($('tpRightLayerOverridesEnable')) $('tpRightLayerOverridesEnable').checked = Boolean(c.rightLayerOverridesEnable);
+    if ($('tpRightLayerGrid')) renderLayerGrid('tpRightLayerGrid', 'right');
+    if ($('tpRightCpi')) $('tpRightCpi').value = c.rightCpi;
+    if ($('valTpRightCpi')) $('valTpRightCpi').textContent = c.rightCpi;
+    if ($('tpRightScrollDivisorV')) $('tpRightScrollDivisorV').value = c.rightScrollDivisorV;
+    if ($('valTpRightScrollDivisorV')) $('valTpRightScrollDivisorV').textContent = c.rightScrollDivisorV;
+    if ($('tpRightScrollInvertV')) $('tpRightScrollInvertV').checked = Boolean(c.rightScrollInvertV);
+    if ($('tpRightScrollAxisLock')) $('tpRightScrollAxisLock').checked = Boolean(c.rightScrollAxisLock);
+
+    if ($('tpAmEnabled')) $('tpAmEnabled').checked = Boolean(c.autoMouseEnabled);
+    if ($('tpAmLayer')) $('tpAmLayer').value = c.autoMouseLayer;
+    if ($('tpAmTimeout')) $('tpAmTimeout').value = c.autoMouseTimeoutMs;
+    if ($('tpAmThreshold')) $('tpAmThreshold').value = c.autoMouseThreshold;
+    if ($('tpAmToggleComboEnabled')) $('tpAmToggleComboEnabled').checked = Boolean(c.amToggleComboEnabled);
+    if ($('tpAmToggleKey1Row')) $('tpAmToggleKey1Row').value = c.amToggleKey1Row ?? 4;
+    if ($('tpAmToggleKey1Col')) $('tpAmToggleKey1Col').value = c.amToggleKey1Col ?? 6;
+    if ($('tpAmToggleKey2Row')) $('tpAmToggleKey2Row').value = c.amToggleKey2Row ?? 4;
+    if ($('tpAmToggleKey2Col')) $('tpAmToggleKey2Col').value = c.amToggleKey2Col ?? 4;
+    if ($('tpAmToggleComboFields')) {
+      $('tpAmToggleComboFields').style.opacity = c.amToggleComboEnabled ? '1' : '0.45';
+    }
+  }
+
+  function scheduleLayerRgbSync() {
+    renderLayerRgbCard();
+    if (!hid.connected || !state.hasLayerRgb || !$('chkLiveSync').checked) return;
+    clearTimeout(state.lrgbSyncTimer);
+    state.lrgbSyncTimer = setTimeout(async () => {
+      try {
+        await hid.setLayerRgb(state.layerRgb, false);
+      } catch (err) {
+        showToast(`Live Layer RGB sync failed: ${err.message}`, 'error');
+      }
+    }, 80);
+  }
+
+  function renderLayerRgbCard() {
+    const lrgb = state.layerRgb || createDefaultLayerRgb();
+    if ($('lrgbEnabled')) $('lrgbEnabled').checked = Boolean(lrgb.enabled);
+    if ($('lrgbModeSelect')) $('lrgbModeSelect').value = lrgb.tintOnly ? 'tint' : 'solid';
+    if ($('lrgbUseGlobalVal')) $('lrgbUseGlobalVal').checked = lrgb.useGlobalBrightness !== false;
+
+    const grid = $('lrgbLayerGrid');
+    if (!grid) return;
+    grid.classList.toggle('disabled', !lrgb.enabled);
+    grid.innerHTML = '';
+    const count = Math.max(6, Math.min(8, state.layerCount || 6));
+
+    for (let i = 0; i < count; i++) {
+      const k = String(i);
+      lrgb.layers[k] = lrgb.layers[k] || { ...ERGOKEEB_LRGB_PALETTE[i] };
+      const entry = lrgb.layers[k];
+      const hex = hsv255ToHex(entry.h, entry.s, lrgb.useGlobalBrightness !== false ? 210 : entry.v);
+      const label = LAYER_NAMES[i] ? `L${i} · ${LAYER_NAMES[i]}` : `Layer ${i}`;
+
+      const row = document.createElement('div');
+      row.className = `layer-rgb-row ${entry.enabled ? 'active' : ''}`;
+      row.innerHTML = `
+        <label class="toggle-chip" style="min-width:130px;font-weight:600;">
+          <input type="checkbox" ${entry.enabled ? 'checked' : ''} />
+          <span>${label}</span>
+        </label>
+        <div class="lrgb-swatch" style="background:${hex};box-shadow:0 0 12px ${entry.enabled ? hex : 'transparent'};"></div>
+        <input type="color" class="lrgb-color-input" value="${hex}" title="Pick RGB color for ${label}" />
+        <span class="mono lrgb-hsv">H:${entry.h} S:${entry.s} V:${entry.v}</span>
+        <div class="lrgb-val-wrap ${lrgb.useGlobalBrightness !== false ? 'hidden' : ''}">
+          <input type="range" min="10" max="255" step="5" value="${entry.v}" title="Layer Brightness" />
+        </div>
+        <span class="pill ${entry.enabled ? 'pill-cyan' : 'pill-amber'}">${entry.enabled ? 'CUSTOM' : 'KEEP EFFECT'}</span>
+      `;
+      row.querySelector('input[type="checkbox"]').addEventListener('change', (e) => {
+        entry.enabled = e.target.checked;
+        scheduleLayerRgbSync();
+      });
+      row.querySelector('input[type="color"]').addEventListener('input', (e) => {
+        const hsv = hexToHsv255(e.target.value);
+        entry.h = hsv.h;
+        entry.s = hsv.s;
+        if (lrgb.useGlobalBrightness === false) entry.v = hsv.v;
+        entry.enabled = true;
+        scheduleLayerRgbSync();
+      });
+      row.querySelector('input[type="range"]')?.addEventListener('input', (e) => {
+        entry.v = Number(e.target.value);
+        scheduleLayerRgbSync();
+      });
+      grid.appendChild(row);
+    }
   }
 
   function scheduleLiveSync() {
@@ -364,6 +579,7 @@
         state.hasLeftTrackball = info.hasLeftTrackball !== false;
         state.hasRightTrackball = info.hasRightTrackball !== false;
         state.hasTrackpad = Boolean(info.hasTrackpad);
+        state.hasLayerRgb = Boolean(info.hasLayerRgb);
 
         const hasUrlCfg = new URLSearchParams(window.location.search).has('cfg');
         if (hasUrlCfg && confirm(`Connected to ${deviceName}!\n\nApply the shared trackball link configuration to your keyboard now? (Cancel to load the keyboard's existing settings instead.)`)) {
@@ -374,6 +590,16 @@
           const full = await hid.readFullConfig();
           state.config = { ...DEFAULT_CONFIG, ...full.config };
           state.dirtyEeprom = false;
+        }
+        if (state.hasLayerRgb) {
+          try {
+            state.layerRgb = await hid.getLayerRgb();
+          } catch {
+            state.hasLayerRgb = false;
+          }
+        }
+        if (state.hasTrackpad && state.activeTab === 'trackball') {
+          switchTab('trackpad');
         }
       }
 
@@ -472,6 +698,65 @@
     bind('tpCircularScroll', (el) => (state.config.trackpadCircularScroll = el.checked));
     bind('tpCursorGlide', (el) => (state.config.trackpadCursorGlide = el.checked));
 
+    // Separate Trackpad Tab bindings (shared state.config)
+    $('btnSwitchToTrackpadTab')?.addEventListener('click', () => switchTab('trackpad'));
+    $('tpLeftDefaultModeSelector')?.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => { state.config.leftDefaultMode = btn.dataset.mode; onConfigChanged(); });
+    });
+    $('tpRightDefaultModeSelector')?.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => { state.config.rightDefaultMode = btn.dataset.mode; onConfigChanged(); });
+    });
+    $('btnTpResetLeftLayers')?.addEventListener('click', () => {
+      state.config.leftLayerModes = {}; state.config.leftLayerOverridesEnable = false; onConfigChanged();
+    });
+    $('btnTpResetRightLayers')?.addEventListener('click', () => {
+      state.config.rightLayerModes = {}; state.config.rightLayerOverridesEnable = false; onConfigChanged();
+    });
+    bind('tpLeftLayerOverridesEnable', (el) => (state.config.leftLayerOverridesEnable = el.checked));
+    bind('tpLeftCpi', (el) => (state.config.leftCpi = Number(el.value)));
+    bind('tpScrollDivisorV', (el) => (state.config.scrollDivisorV = Number(el.value)));
+    bind('tpScrollInvertV', (el) => (state.config.scrollInvertV = el.checked));
+    bind('tpScrollAxisLock', (el) => (state.config.scrollAxisLock = el.checked));
+    bind('tpRightLayerOverridesEnable', (el) => (state.config.rightLayerOverridesEnable = el.checked));
+    bind('tpRightCpi', (el) => (state.config.rightCpi = Number(el.value)));
+    bind('tpRightScrollDivisorV', (el) => (state.config.rightScrollDivisorV = Number(el.value)));
+    bind('tpRightScrollInvertV', (el) => (state.config.rightScrollInvertV = el.checked));
+    bind('tpRightScrollAxisLock', (el) => (state.config.rightScrollAxisLock = el.checked));
+    bind('tpAmEnabled', (el) => (state.config.autoMouseEnabled = el.checked));
+    bind('tpAmLayer', (el) => (state.config.autoMouseLayer = Number(el.value)));
+    bind('tpAmTimeout', (el) => (state.config.autoMouseTimeoutMs = Number(el.value)));
+    bind('tpAmThreshold', (el) => (state.config.autoMouseThreshold = Number(el.value)));
+    bind('tpAmToggleComboEnabled', (el) => (state.config.amToggleComboEnabled = el.checked));
+    bind('tpAmToggleKey1Row', (el) => (state.config.amToggleKey1Row = Math.max(0, Math.min(15, Number(el.value) || 0))));
+    bind('tpAmToggleKey1Col', (el) => (state.config.amToggleKey1Col = Math.max(0, Math.min(15, Number(el.value) || 0))));
+    bind('tpAmToggleKey2Row', (el) => (state.config.amToggleKey2Row = Math.max(0, Math.min(15, Number(el.value) || 0))));
+    bind('tpAmToggleKey2Col', (el) => (state.config.amToggleKey2Col = Math.max(0, Math.min(15, Number(el.value) || 0))));
+    $('btnTpCopyShareLink')?.addEventListener('click', () => $('btnCopyShareLink')?.click());
+    $('btnTpExportJson')?.addEventListener('click', () => $('btnExportJson')?.click());
+    $('btnTpImportJson')?.addEventListener('click', () => $('btnImportJson')?.click());
+    $('btnTpSaveEeprom')?.addEventListener('click', () => $('btnSaveEeprom')?.click());
+    $('btnTpResetDefaults')?.addEventListener('click', () => $('btnResetDefaults')?.click());
+
+    // Per-Layer RGB bindings
+    $('lrgbEnabled')?.addEventListener('change', (e) => { state.layerRgb.enabled = e.target.checked; scheduleLayerRgbSync(); });
+    $('lrgbModeSelect')?.addEventListener('change', (e) => { state.layerRgb.tintOnly = e.target.value === 'tint'; scheduleLayerRgbSync(); });
+    $('lrgbUseGlobalVal')?.addEventListener('change', (e) => { state.layerRgb.useGlobalBrightness = e.target.checked; scheduleLayerRgbSync(); });
+    $('btnLrgbPreset')?.addEventListener('click', () => {
+      state.layerRgb = createDefaultLayerRgb();
+      state.layerRgb.enabled = true;
+      scheduleLayerRgbSync();
+      showToast('Applied ErgoKeeb layer RGB palette.', 'info');
+    });
+    $('btnLrgbSave')?.addEventListener('click', async () => {
+      if (!hid.connected || !state.hasLayerRgb) return;
+      try {
+        await hid.setLayerRgb(state.layerRgb, true);
+        showToast('Per-layer RGB settings saved permanently to EEPROM!', 'success');
+      } catch (err) {
+        showToast(`Save Layer RGB failed: ${err.message}`, 'error');
+      }
+    });
+
     // Presets
     document.querySelectorAll('.preset-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -493,6 +778,9 @@
       state.hasTrackballHid = false;
       state.hasLeftTrackball = true;
       state.hasRightTrackball = true;
+      state.hasTrackpad = false;
+      state.hasLayerRgb = false;
+      state.layerRgb = createDefaultLayerRgb();
       state.dirtyEeprom = false;
       updateConnectionUi();
       if (window.ErgoKeebVialUI) window.ErgoKeebVialUI.onDisconnect();
@@ -652,6 +940,8 @@
       applyTheme(next);
     });
   }
+
+  window.ErgoKeebApp = { switchTab, showToast, hid };
 
   window.addEventListener('DOMContentLoaded', () => {
     initTheme();

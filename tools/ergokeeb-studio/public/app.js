@@ -19,8 +19,10 @@ const BUILTIN_FEATURES = [
 
 const TAB_META = {
   trackball: { title: 'Trackball & Scroll', subtitle: 'Configure left scroll trackball, right cursor trackball, and auto-mouse behavior.' },
+  trackpad: { title: 'Trackpad (Cirque Pinnacle)', subtitle: 'Configure Cirque trackpad diameter, touch sensitivity, gestures, orientation, and speed.' },
   pins: { title: 'RP2040 MCU Pinout', subtitle: 'Assign peripheral & matrix GPIO pins with live conflict detection.' },
   display: { title: 'Display Content Manager', subtitle: 'Configure OLED or TFT LVGL screen text, widgets, layer labels, and orientation.' },
+  rgb: { title: 'RGB per Layer', subtitle: 'Automatically change RGB Matrix / RGBLight color when switching layers.' },
   layout: { title: 'Keyboard Layout & Keymap Editor', subtitle: 'Visually edit layers, QMK/Vial keycodes, macros, and physical switch geometry.' },
   features: { title: 'Features & Custom Modules', subtitle: 'Toggle built-in QMK/Vial features and add, edit, or manage custom firmware modules.' },
   board: { title: 'Board Identity & Presets', subtitle: 'Manage USB VID/PID, split handedness, Vial unlock combo, and customer build presets.' },
@@ -128,7 +130,7 @@ function renderBoardSelectors() {
   for (const b of Studio.boards) {
     const opt = document.createElement('option');
     opt.value = b.keyboard;
-    const tag = b.pointingType === 'dual_trackball' ? ' [Dual TB]' : b.displayType === 'tft_lvgl' ? ' [TFT]' : '';
+    const tag = b.pointingType === 'dual_trackball' ? ' [Dual TB]' : ['trackpad', 'dual_trackpad'].includes(b.pointingType) ? ' [Trackpad]' : b.displayType === 'tft_lvgl' ? ' [TFT]' : '';
     opt.textContent = `${b.slug}${tag}`;
     if (b.keyboard === Studio.keyboard) opt.selected = true;
     boardSel.appendChild(opt);
@@ -158,6 +160,10 @@ function renderBoardSelectors() {
       <span class="pill pill-amber">${b.displayType.toUpperCase()}</span>
     `;
     $('displayTypeBadge').textContent = b.displayType === 'tft_lvgl' ? 'TFT' : b.displayType === 'oled' ? 'OLED' : 'NONE';
+    const isTpBoard = ['trackpad', 'dual_trackpad'].includes(b.pointingType);
+    if ($('trackpadNavBadge')) {
+      $('trackpadNavBadge').textContent = isTpBoard ? 'CIRQUE' : '—';
+    }
   }
 
   const cmdEl = $('buildCmdPreview');
@@ -181,6 +187,12 @@ async function selectBoardAndKeymap(keyboard, keymap) {
     Studio.previews = res.previews;
     setDirty(false);
     renderBoardSelectors();
+    const isTpBoard = ['trackpad', 'dual_trackpad'].includes(Studio.activeBoardInfo?.pointingType);
+    if (Studio.activeTab === 'trackball' && isTpBoard) {
+      switchTab('trackpad');
+    } else if (Studio.activeTab === 'trackpad' && !isTpBoard) {
+      switchTab('trackball');
+    }
     renderAll();
 
     // Refresh sub-modules in background so badges and active tab stay fresh
@@ -397,31 +409,171 @@ function renderAll() {
     $('amToggleComboFields').style.opacity = am.toggleComboEnabled ? '1' : '0.45';
   }
 
-  // Cirque Pinnacle Trackpad card (only shown on trackpad boards)
-  const tpCard = $('trackpadSettingsCard');
-  const isTrackpad = ['trackpad', 'dual_trackpad'].includes(Studio.activeBoardInfo?.pointingType);
-  if (tpCard) {
-    tpCard.classList.toggle('hidden', !isTrackpad);
-    if (isTrackpad) {
-      Studio.settings.trackpad = Studio.settings.trackpad || {
-        diameterMm: 23,
-        attenuation: '4X',
-        tappingTerm: 200,
-        tapEnable: true,
-        secondaryTapEnable: true,
-        circularScrollEnable: true,
-        cursorGlideEnable: false,
-      };
-      const tp = Studio.settings.trackpad;
-      if ($('tpDiameterMm')) $('tpDiameterMm').value = String(tp.diameterMm || 23);
-      if ($('tpAttenuation')) $('tpAttenuation').value = tp.attenuation || '4X';
-      if ($('tpTappingTerm')) $('tpTappingTerm').value = tp.tappingTerm ?? 200;
-      if ($('tpTapEnable')) $('tpTapEnable').checked = tp.tapEnable !== false;
-      if ($('tpSecondaryTapEnable')) $('tpSecondaryTapEnable').checked = tp.secondaryTapEnable !== false;
-      if ($('tpCircularScrollEnable')) $('tpCircularScrollEnable').checked = tp.circularScrollEnable !== false;
-      if ($('tpCursorGlideEnable')) $('tpCursorGlideEnable').checked = Boolean(tp.cursorGlideEnable);
-    }
+const ERGOKEEB_LRGB_PALETTE = [
+  { enabled: false, h: 128, s: 255, v: 180 },
+  { enabled: true,  h: 128, s: 255, v: 180 },
+  { enabled: true,  h: 28,  s: 255, v: 180 },
+  { enabled: true,  h: 192, s: 255, v: 180 },
+  { enabled: true,  h: 85,  s: 255, v: 180 },
+  { enabled: true,  h: 240, s: 255, v: 180 },
+  { enabled: true,  h: 160, s: 255, v: 180 },
+  { enabled: true,  h: 0,   s: 0,   v: 180 },
+];
+
+function hsv255ToHex(h255, s255, v255) {
+  const h = ((h255 & 0xff) / 255) * 360;
+  const s = (s255 & 0xff) / 255;
+  const v = Math.max(0.15, (v255 & 0xff) / 255);
+  const c = v * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = v - c;
+  let r = 0, g = 0, b = 0;
+  if (h < 60) { r = c; g = x; }
+  else if (h < 120) { r = x; g = c; }
+  else if (h < 180) { g = c; b = x; }
+  else if (h < 240) { g = x; b = c; }
+  else if (h < 300) { r = x; b = c; }
+  else { r = c; b = x; }
+  const toHex = (n) => Math.max(0, Math.min(255, Math.round((n + m) * 255))).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function hexToHsv255(hex) {
+  const m = String(hex || '').match(/^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if (!m) return { h: 128, s: 255, v: 180 };
+  const r = parseInt(m[1], 16) / 255;
+  const g = parseInt(m[2], 16) / 255;
+  const b = parseInt(m[3], 16) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+    else if (max === g) h = ((b - r) / d + 2) / 6;
+    else h = ((r - g) / d + 4) / 6;
   }
+  const s = max === 0 ? 0 : d / max;
+  return { h: Math.round(h * 255), s: Math.round(s * 255), v: Math.round(max * 255) };
+}
+
+function renderLayerRgbSection(layerNames, layerCount) {
+  Studio.settings.layerRgb = Studio.settings.layerRgb || {
+    enabled: false,
+    tintOnly: false,
+    useGlobalBrightness: true,
+    layers: {},
+  };
+  const lrgb = Studio.settings.layerRgb;
+  const hasRgbHw = Boolean(Studio.settings.features?.rgbMatrix || Studio.settings.features?.vialRgb);
+  $('studioRgbNoHardwareBanner')?.classList.toggle('hidden', hasRgbHw);
+  if ($('rgbLayerNavBadge')) {
+    $('rgbLayerNavBadge').textContent = lrgb.enabled ? 'ON' : 'OFF';
+  }
+  if ($('lrgbEnabled')) $('lrgbEnabled').checked = Boolean(lrgb.enabled);
+  if ($('lrgbModeSelect')) $('lrgbModeSelect').value = lrgb.tintOnly ? 'tint' : 'solid';
+  if ($('lrgbUseGlobalVal')) $('lrgbUseGlobalVal').checked = lrgb.useGlobalBrightness !== false;
+
+  const grid = $('studioLayerRgbGrid');
+  if (!grid) return;
+  grid.classList.toggle('disabled', !lrgb.enabled);
+  grid.innerHTML = '';
+  const total = Math.max(6, Math.min(8, Number(layerCount) || 6));
+
+  for (let i = 0; i < total; i++) {
+    const k = String(i);
+    const fb = ERGOKEEB_LRGB_PALETTE[i] || ERGOKEEB_LRGB_PALETTE[0];
+    lrgb.layers[k] = lrgb.layers[k] || { ...fb };
+    const entry = lrgb.layers[k];
+    const hex = hsv255ToHex(entry.h, entry.s, lrgb.useGlobalBrightness !== false ? 210 : entry.v);
+    const name = layerNames[i] ? `L${i} · ${layerNames[i]}` : `Layer ${i}`;
+
+    const row = document.createElement('div');
+    row.className = `layer-rgb-row ${entry.enabled ? 'active' : ''}`;
+    row.innerHTML = `
+      <label class="toggle-chip" style="min-width:130px; color:var(--text); font-weight:600;">
+        <input type="checkbox" ${entry.enabled ? 'checked' : ''} />
+        <span>${escapeHtml(name)}</span>
+      </label>
+      <div class="lrgb-swatch" style="background:${hex}; box-shadow: 0 0 12px ${entry.enabled ? hex : 'transparent'};"></div>
+      <input type="color" class="lrgb-color-input" value="${hex}" title="Pick color for ${escapeHtml(name)}" />
+      <span class="mono-dim lrgb-hsv">H:${entry.h} S:${entry.s} V:${entry.v}</span>
+      <div class="lrgb-val-wrap ${lrgb.useGlobalBrightness !== false ? 'hidden' : ''}">
+        <input type="range" min="10" max="255" step="5" value="${entry.v}" title="Layer Brightness" />
+      </div>
+      <span class="pill ${entry.enabled ? 'pill-cyan' : 'pill-amber'}">${entry.enabled ? 'CUSTOM' : 'KEEP EFFECT'}</span>
+    `;
+
+    row.querySelector('input[type="checkbox"]').addEventListener('change', (e) => {
+      entry.enabled = e.target.checked;
+      renderLayerRgbSection(layerNames, layerCount);
+      setDirty(true);
+    });
+    row.querySelector('input[type="color"]').addEventListener('input', (e) => {
+      const hsv = hexToHsv255(e.target.value);
+      entry.h = hsv.h;
+      entry.s = hsv.s;
+      if (lrgb.useGlobalBrightness === false) entry.v = hsv.v;
+      entry.enabled = true;
+      renderLayerRgbSection(layerNames, layerCount);
+      setDirty(true);
+    });
+    row.querySelector('input[type="range"]')?.addEventListener('input', (e) => {
+      entry.v = Number(e.target.value);
+      renderLayerRgbSection(layerNames, layerCount);
+      setDirty(true);
+    });
+    grid.appendChild(row);
+  }
+}
+
+// Cirque Pinnacle Trackpad tab renderer (separated from Trackball)
+  // Separate Trackpad Tab (Cirque Pinnacle) + Redirect banner on Trackball tab
+  const isTrackpad = ['trackpad', 'dual_trackpad'].includes(Studio.activeBoardInfo?.pointingType);
+  const isRightOnlyTp = Studio.activeBoardInfo?.pointingType === 'trackpad';
+  $('tbTrackpadRedirectBanner')?.classList.toggle('hidden', !isTrackpad);
+  $('tpNonTrackpadBanner')?.classList.toggle('hidden', isTrackpad);
+  Studio.settings.trackpad = Studio.settings.trackpad || {
+    diameterMm: 23,
+    attenuation: '4X',
+    tappingTerm: 200,
+    tapEnable: true,
+    secondaryTapEnable: true,
+    circularScrollEnable: true,
+    cursorGlideEnable: false,
+  };
+  const tp = Studio.settings.trackpad;
+  if ($('tpHardwarePill')) {
+    $('tpHardwarePill').textContent = isTrackpad
+      ? (isRightOnlyTp ? 'RIGHT TRACKPAD ONLY' : 'DUAL TRACKPAD (L + R)')
+      : 'PREVIEW (NON-TRACKPAD BOARD)';
+  }
+  if ($('tpSumDiameter')) $('tpSumDiameter').textContent = `${tp.diameterMm || 23} mm`;
+  if ($('tpSumAtten')) $('tpSumAtten').textContent = tp.attenuation || '4X';
+  if ($('tpSumGestures')) $('tpSumGestures').textContent = `Tap ${tp.tapEnable !== false ? 'ON' : 'OFF'} · Scroll ${tp.circularScrollEnable !== false ? 'ON' : 'OFF'}`;
+  if ($('tpSumAutoMouse')) $('tpSumAutoMouse').textContent = am.enabled !== false ? `Layer ${am.defaultLayer ?? 4} · ${am.timeoutMs ?? 650}ms` : 'Disabled';
+  if ($('tpDiameterMm')) $('tpDiameterMm').value = String(tp.diameterMm || 23);
+  if ($('tpAttenuation')) $('tpAttenuation').value = tp.attenuation || '4X';
+  if ($('tpTappingTerm')) $('tpTappingTerm').value = tp.tappingTerm ?? 200;
+  if ($('tpTapEnable')) $('tpTapEnable').checked = tp.tapEnable !== false;
+  if ($('tpSecondaryTapEnable')) $('tpSecondaryTapEnable').checked = tp.secondaryTapEnable !== false;
+  if ($('tpCircularScrollEnable')) $('tpCircularScrollEnable').checked = tp.circularScrollEnable !== false;
+  if ($('tpCursorGlideEnable')) $('tpCursorGlideEnable').checked = Boolean(tp.cursorGlideEnable);
+  if ($('tpCursorCpi')) $('tpCursorCpi').value = tb.rightCpi ?? 1000;
+  if ($('valTpCursorCpi')) $('valTpCursorCpi').textContent = tb.rightCpi ?? 1000;
+  if ($('tpScrollDivisorV')) $('tpScrollDivisorV').value = tb.scrollDivisorV ?? 24;
+  if ($('valTpScrollDivisorV')) $('valTpScrollDivisorV').textContent = tb.scrollDivisorV ?? 24;
+  if ($('tpScrollInvertV')) $('tpScrollInvertV').checked = tb.scrollInvertV !== false;
+  if ($('tpLeftOrientRow')) $('tpLeftOrientRow').classList.toggle('hidden', isRightOnlyTp);
+  if ($('tpLeftRotation')) $('tpLeftRotation').value = String(tb.leftRotation ?? 0);
+  if ($('tpLeftInvertX')) $('tpLeftInvertX').checked = Boolean(tb.leftInvertX);
+  if ($('tpLeftInvertY')) $('tpLeftInvertY').checked = Boolean(tb.leftInvertY);
+  if ($('tpRightRotation')) $('tpRightRotation').value = String(tb.rightRotation ?? 180);
+  if ($('tpRightInvertX')) $('tpRightInvertX').checked = Boolean(tb.rightInvertX);
+  if ($('tpRightInvertY')) $('tpRightInvertY').checked = Boolean(tb.rightInvertY);
+  if ($('tpAmEnabled')) $('tpAmEnabled').checked = am.enabled !== false;
+  if ($('tpAmDefaultLayer')) $('tpAmDefaultLayer').value = am.defaultLayer ?? 4;
+  if ($('tpAmTimeoutMs')) $('tpAmTimeoutMs').value = am.timeoutMs ?? 650;
+
+  renderLayerRgbSection(layerNames, layerCount);
 
   // Simulator Layer Switcher Pills
   const simPills = $('simLayerPills');
@@ -747,6 +899,43 @@ function bindFormControls() {
   bind('tpSecondaryTapEnable', (el) => (ensureTp().secondaryTapEnable = el.checked));
   bind('tpCircularScrollEnable', (el) => (ensureTp().circularScrollEnable = el.checked));
   bind('tpCursorGlideEnable', (el) => (ensureTp().cursorGlideEnable = el.checked));
+  bind('tpCursorCpi', (el) => (Studio.settings.trackball.rightCpi = Number(el.value)));
+  bind('tpScrollDivisorV', (el) => (Studio.settings.trackball.scrollDivisorV = Number(el.value)));
+  bind('tpScrollInvertV', (el) => (Studio.settings.trackball.scrollInvertV = el.checked));
+  bind('tpLeftRotation', (el) => (Studio.settings.trackball.leftRotation = Number(el.value)));
+  bind('tpLeftInvertX', (el) => (Studio.settings.trackball.leftInvertX = el.checked));
+  bind('tpLeftInvertY', (el) => (Studio.settings.trackball.leftInvertY = el.checked));
+  bind('tpRightRotation', (el) => (Studio.settings.trackball.rightRotation = Number(el.value)));
+  bind('tpRightInvertX', (el) => (Studio.settings.trackball.rightInvertX = el.checked));
+  bind('tpRightInvertY', (el) => (Studio.settings.trackball.rightInvertY = el.checked));
+  bind('tpAmEnabled', (el) => (Studio.settings.autoMouse.enabled = el.checked));
+  bind('tpAmDefaultLayer', (el) => (Studio.settings.autoMouse.defaultLayer = Number(el.value)));
+  bind('tpAmTimeoutMs', (el) => (Studio.settings.autoMouse.timeoutMs = Number(el.value)));
+  $('btnGoToTrackpadTab')?.addEventListener('click', () => switchTab('trackpad'));
+
+  const ensureLrgb = () => {
+    Studio.settings.layerRgb = Studio.settings.layerRgb || { enabled: false, tintOnly: false, useGlobalBrightness: true, layers: {} };
+    return Studio.settings.layerRgb;
+  };
+  bind('lrgbEnabled', (el) => (ensureLrgb().enabled = el.checked));
+  bind('lrgbModeSelect', (el) => (ensureLrgb().tintOnly = el.value === 'tint'));
+  bind('lrgbUseGlobalVal', (el) => (ensureLrgb().useGlobalBrightness = el.checked));
+  $('btnStudioLrgbPalette')?.addEventListener('click', () => {
+    const lrgb = ensureLrgb();
+    ERGOKEEB_LRGB_PALETTE.forEach((p, idx) => { lrgb.layers[String(idx)] = { ...p }; });
+    lrgb.enabled = true;
+    renderAll();
+    setDirty(true);
+    showToast('Applied ErgoKeeb layer color palette.', 'info');
+  });
+  $('btnStudioLrgbClear')?.addEventListener('click', () => {
+    const lrgb = ensureLrgb();
+    for (let i = 0; i < 8; i++) {
+      lrgb.layers[String(i)] = { ...(lrgb.layers[String(i)] || ERGOKEEB_LRGB_PALETTE[i]), enabled: false };
+    }
+    renderAll();
+    setDirty(true);
+  });
 
   bind('mdKeyboardName', (el) => (Studio.settings.metadata.keyboardName = el.value));
   bind('mdManufacturer', (el) => (Studio.settings.metadata.manufacturer = el.value));

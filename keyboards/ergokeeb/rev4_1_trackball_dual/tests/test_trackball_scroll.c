@@ -687,6 +687,94 @@ static void test_webhid_trackpad_flags_roundtrip(void) {
     assert((tp_flags & ERGOKEEB_TPFLAG_CIRCULAR_SCROLL) != 0);
 }
 
+static ergokeeb_layer_rgb_eeprom_t g_mock_lrgb_eeprom;
+static int                         g_mock_lrgb_apply_count = 0;
+static int                         g_mock_lrgb_save_count  = 0;
+
+static void mock_apply_lrgb(void) { g_mock_lrgb_apply_count++; }
+static void mock_save_lrgb(const ergokeeb_layer_rgb_eeprom_t *lrgb) {
+    g_mock_lrgb_eeprom = *lrgb;
+    g_mock_lrgb_save_count++;
+}
+static void mock_load_lrgb_defaults(ergokeeb_layer_rgb_eeprom_t *lrgb) {
+    memset(lrgb, 0, sizeof(*lrgb));
+    lrgb->magic       = ERGOKEEB_LAYER_RGB_MAGIC;
+    lrgb->flags       = (uint8_t)(ERGOKEEB_LRGB_VALID | ERGOKEEB_LRGB_USE_GLOBAL_VAL);
+    lrgb->active_mask = 0x3E;
+    lrgb->hsv[1][0]   = 128; lrgb->hsv[1][1] = 255; lrgb->hsv[1][2] = 180;
+    lrgb->hsv[2][0]   = 28;  lrgb->hsv[2][1] = 255; lrgb->hsv[2][2] = 180;
+}
+
+static void test_webhid_layer_rgb_roundtrip_and_reset(void) {
+    ergokeeb_side_scroll_config_t   lcfg = default_cfg();
+    ergokeeb_side_scroll_config_t   rcfg = default_cfg();
+    ergokeeb_dual_trackball_state_t st   = default_state();
+    ergokeeb_layer_rgb_eeprom_t     lrgb;
+    mock_load_lrgb_defaults(&lrgb);
+
+    bool     am_en = true, sc_am = false;
+    uint8_t  am_layer = 4, am_thresh = 10;
+    uint16_t am_time = 650;
+    g_mock_lrgb_apply_count = 0;
+    g_mock_lrgb_save_count  = 0;
+
+    assert(sizeof(ergokeeb_layer_rgb_eeprom_t) == 28);
+    assert(ERGOKEEB_LAYER_RGB_EEPROM_OFFSET + sizeof(ergokeeb_layer_rgb_eeprom_t) <= 128);
+
+    ergokeeb_webhid_ctx_t ctx = {
+        .left_cfg = &lcfg, .right_cfg = &rcfg, .tb_state = &st,
+        .am_enabled = &am_en, .am_layer = &am_layer, .am_timeout_ms = &am_time,
+        .am_threshold = &am_thresh, .scroll_triggers_am = &sc_am,
+        .layer_count = 6, .model_name = "EKCorne TB",
+        .get_active_layer = mock_get_layer, .apply_hardware = mock_apply_hw,
+        .save_eeprom = mock_save_ee, .load_defaults = mock_load_defaults,
+        .layer_rgb = &lrgb, .capabilities_ext = ERGOKEEB_CAP2_LAYER_RGB,
+        .apply_layer_rgb = mock_apply_lrgb,
+        .save_layer_rgb_eeprom = mock_save_lrgb,
+        .load_layer_rgb_defaults = mock_load_lrgb_defaults,
+    };
+
+    // GET_INFO advertises ERGOKEEB_CAP2_LAYER_RGB in data[31]
+    uint8_t info_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_GET_INFO};
+    assert(ergokeeb_webhid_handle_packet(info_pkt, 32, &ctx) == true);
+    assert(info_pkt[2] == EK_HID_OK);
+    assert((info_pkt[31] & ERGOKEEB_CAP2_LAYER_RGB) != 0);
+
+    // SET_LAYER_RGB live + save
+    uint8_t set_pkt[32] = {0};
+    set_pkt[0] = ERGOKEEB_HID_CMD_ID;
+    set_pkt[1] = EK_HID_SET_LAYER_RGB;
+    set_pkt[2] = 1; // save to EEPROM
+    set_pkt[3] = (uint8_t)(ERGOKEEB_LRGB_ENABLED | ERGOKEEB_LRGB_TINT_ONLY);
+    set_pkt[4] = 0x2A; // layers 1, 3, 5
+    set_pkt[5 + 1 * 3 + 0] = 42;
+    set_pkt[5 + 1 * 3 + 1] = 200;
+    set_pkt[5 + 1 * 3 + 2] = 150;
+    assert(ergokeeb_webhid_handle_packet(set_pkt, 32, &ctx) == true);
+    assert(set_pkt[2] == EK_HID_OK);
+    assert(g_mock_lrgb_apply_count == 1);
+    assert(g_mock_lrgb_save_count == 1);
+    assert(ergokeeb_layer_rgb_is_valid(&g_mock_lrgb_eeprom));
+    assert(g_mock_lrgb_eeprom.active_mask == 0x2A);
+
+    // GET_LAYER_RGB roundtrip
+    uint8_t get_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_GET_LAYER_RGB};
+    assert(ergokeeb_webhid_handle_packet(get_pkt, 32, &ctx) == true);
+    assert(get_pkt[2] == EK_HID_OK);
+    assert((get_pkt[3] & (ERGOKEEB_LRGB_ENABLED | ERGOKEEB_LRGB_TINT_ONLY | ERGOKEEB_LRGB_VALID)) == (ERGOKEEB_LRGB_ENABLED | ERGOKEEB_LRGB_TINT_ONLY | ERGOKEEB_LRGB_VALID));
+    assert(get_pkt[4] == 0x2A);
+    assert(get_pkt[5 + 1 * 3 + 0] == 42 && get_pkt[5 + 1 * 3 + 1] == 200 && get_pkt[5 + 1 * 3 + 2] == 150);
+
+    // RESET_DEFAULTS restores layer RGB defaults too
+    uint8_t rst_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_RESET_DEFAULTS};
+    assert(ergokeeb_webhid_handle_packet(rst_pkt, 32, &ctx) == true);
+    assert((lrgb.flags & ERGOKEEB_LRGB_ENABLED) == 0);
+    assert(lrgb.active_mask == 0x3E);
+    assert(lrgb.hsv[1][0] == 128 && lrgb.hsv[2][0] == 28);
+    assert(g_mock_lrgb_apply_count == 2);
+    assert(g_mock_lrgb_save_count == 2);
+}
+
 int main(void) {
     printf("Running ErgoKeeb rev4_1_trackball_dual 4-mode & WebHID unit tests...\n");
     RUN_TEST(test_left_scroll_zeros_cursor_and_preserves_right);
@@ -710,6 +798,7 @@ int main(void) {
     RUN_TEST(test_am_two_key_toggle_state_machine);
     RUN_TEST(test_webhid_am_two_key_toggle_roundtrip);
     RUN_TEST(test_webhid_trackpad_flags_roundtrip);
+    RUN_TEST(test_webhid_layer_rgb_roundtrip_and_reset);
     printf("All %d tests passed!\n", tests_passed);
     return 0;
 }

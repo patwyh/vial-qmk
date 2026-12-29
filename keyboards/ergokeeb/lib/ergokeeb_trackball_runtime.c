@@ -19,6 +19,7 @@
 
 #include "trackball_scroll.h"
 #include "ergokeeb_webhid.h"
+#include "ergokeeb_layer_rgb.h"
 #include "ergokeeb_trackball_runtime.h"
 
 #if defined(POINTING_DEVICE_DRIVER_cirque_pinnacle_spi) || defined(POINTING_DEVICE_DRIVER_cirque_pinnacle_i2c)
@@ -244,6 +245,8 @@ static uint8_t                   g_trackpad_flags          = (uint8_t)(
 #else
 static uint8_t                   g_trackpad_flags          = 0;
 #endif
+static ergokeeb_layer_rgb_eeprom_t        g_layer_rgb;
+static ergokeeb_layer_rgb_runtime_state_t g_layer_rgb_rt = {0};
 
 static void ergokeeb_populate_factory_defaults(ergokeeb_eeprom_config_t *cfg) {
     static const uint8_t default_left_layers[ERGOKEEB_MAX_LAYERS]  = ERGOKEEB_LEFT_LAYER_MODES;
@@ -363,6 +366,23 @@ static void ergokeeb_save_eeprom_cb(const ergokeeb_eeprom_config_t *cfg) {
 #endif
 }
 
+static void ergokeeb_apply_layer_rgb_cb(void) {
+    uint8_t layer = get_highest_layer(layer_state | default_layer_state);
+    ergokeeb_layer_rgb_apply_for_layer(&g_layer_rgb_rt, &g_layer_rgb, layer);
+}
+
+static void ergokeeb_save_layer_rgb_eeprom_cb(const ergokeeb_layer_rgb_eeprom_t *lrgb) {
+#if defined(EECONFIG_USER_DATA_SIZE) && (EECONFIG_USER_DATA_SIZE) >= 96
+    eeconfig_update_user_datablock(lrgb, ERGOKEEB_LAYER_RGB_EEPROM_OFFSET, sizeof(ergokeeb_layer_rgb_eeprom_t));
+#else
+    (void)lrgb;
+#endif
+}
+
+static void ergokeeb_populate_layer_rgb_defaults_cb(ergokeeb_layer_rgb_eeprom_t *lrgb) {
+    ergokeeb_layer_rgb_populate_defaults(lrgb);
+}
+
 static const ergokeeb_webhid_ctx_t g_webhid_ctx = {
     .left_cfg           = &g_left_scroll_config,
     .right_cfg          = &g_right_scroll_config,
@@ -383,6 +403,11 @@ static const ergokeeb_webhid_ctx_t g_webhid_ctx = {
     .apply_hardware     = ergokeeb_apply_hardware_cb,
     .save_eeprom        = ergokeeb_save_eeprom_cb,
     .load_defaults      = ergokeeb_populate_factory_defaults,
+    .layer_rgb               = &g_layer_rgb,
+    .capabilities_ext        = ERGOKEEB_CAP2_LAYER_RGB,
+    .apply_layer_rgb         = ergokeeb_apply_layer_rgb_cb,
+    .save_layer_rgb_eeprom   = ergokeeb_save_layer_rgb_eeprom_cb,
+    .load_layer_rgb_defaults = ergokeeb_populate_layer_rgb_defaults_cb,
 };
 
 void ergokeeb_tb_runtime_init_eeprom(void) {
@@ -390,6 +415,9 @@ void ergokeeb_tb_runtime_init_eeprom(void) {
     ergokeeb_populate_factory_defaults(&defaults);
     ergokeeb_apply_eeprom_to_runtime(&defaults, &g_webhid_ctx);
     ergokeeb_save_eeprom_cb(&defaults);
+    ergokeeb_layer_rgb_populate_defaults(&g_layer_rgb);
+    ergokeeb_save_layer_rgb_eeprom_cb(&g_layer_rgb);
+    ergokeeb_apply_layer_rgb_cb();
 }
 
 void ergokeeb_tb_runtime_post_init(void) {
@@ -409,6 +437,26 @@ void ergokeeb_tb_runtime_post_init(void) {
 #else
     ergokeeb_apply_hardware_cb();
 #endif
+#if defined(EECONFIG_USER_DATA_SIZE) && (EECONFIG_USER_DATA_SIZE) >= 96
+    ergokeeb_layer_rgb_eeprom_t stored_lrgb;
+    memset(&stored_lrgb, 0, sizeof(stored_lrgb));
+    if (eeconfig_is_user_datablock_valid()) {
+        eeconfig_read_user_datablock(&stored_lrgb, ERGOKEEB_LAYER_RGB_EEPROM_OFFSET, sizeof(stored_lrgb));
+    }
+    if (ergokeeb_layer_rgb_is_valid(&stored_lrgb)) {
+        g_layer_rgb = stored_lrgb;
+    } else {
+        ergokeeb_layer_rgb_populate_defaults(&g_layer_rgb);
+        ergokeeb_save_layer_rgb_eeprom_cb(&g_layer_rgb);
+    }
+#else
+    ergokeeb_layer_rgb_populate_defaults(&g_layer_rgb);
+#endif
+    ergokeeb_apply_layer_rgb_cb();
+}
+
+void ergokeeb_tb_runtime_layer_state(layer_state_t state) {
+    ergokeeb_layer_rgb_apply_for_layer(&g_layer_rgb_rt, &g_layer_rgb, get_highest_layer(state | default_layer_state));
 }
 
 static void ergokeeb_process_report_side(bool is_left, report_mouse_t *rep, uint8_t active_layer) {
@@ -560,6 +608,18 @@ bool process_record_kb(uint16_t keycode, keyrecord_t *record) {
         return false;
     }
     return process_record_user(keycode, record);
+}
+
+layer_state_t layer_state_set_kb(layer_state_t state) {
+    state = layer_state_set_user(state);
+    ergokeeb_tb_runtime_layer_state(state);
+    return state;
+}
+
+layer_state_t default_layer_state_set_kb(layer_state_t state) {
+    state = default_layer_state_set_user(state);
+    ergokeeb_layer_rgb_apply_for_layer(&g_layer_rgb_rt, &g_layer_rgb, get_highest_layer(layer_state | state));
+    return state;
 }
 
 #    if defined(SPLIT_POINTING_ENABLE) && defined(POINTING_DEVICE_COMBINED)

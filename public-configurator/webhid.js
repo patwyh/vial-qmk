@@ -14,6 +14,8 @@
     SET_LAYER_MODES: 0x05,
     SAVE_EEPROM: 0x06,
     RESET_DEFAULTS: 0x07,
+    GET_LAYER_RGB: 0x08,
+    SET_LAYER_RGB: 0x09,
   };
 
   const MODE_TO_NUM = { cursor: 0, scroll: 1, both: 2, disabled: 3, inherit: 0xFF };
@@ -33,6 +35,12 @@
   const TPFLAG_CIRCULAR_SCROLL = 1 << 1;
   const TPFLAG_CURSOR_GLIDE = 1 << 2;
   const TPFLAG_VALID = 1 << 7;
+
+  const CAP2_LAYER_RGB = 1 << 0;
+  const LRGB_ENABLED = 1 << 0;
+  const LRGB_TINT_ONLY = 1 << 1;
+  const LRGB_USE_GLOBAL_VAL = 1 << 2;
+  const LRGB_VALID = 1 << 7;
 
   // Universal VIA / Vial Raw HID interface filter:
   // matches all ErgoKeeb VIDs (0x4653, 0x4622, etc.) AND any other Vial/QMK keyboard.
@@ -224,6 +232,7 @@
         autoMouseEnabled: (res[10] !== 0),
         hasAmToggleCombo: (caps & 0x40) !== 0,
         hasTrackpad: (caps & CAP_TRACKPAD) !== 0,
+        hasLayerRgb: (res[31] & CAP2_LAYER_RGB) !== 0,
         leftCpi: readU16LE(res, 11),
         rightCpi: readU16LE(res, 13),
         modelName: modelName || 'EKCorne TB',
@@ -383,6 +392,50 @@
       const res = await this._sendPacket(SUBCMD.RESET_DEFAULTS);
       if (res[2] !== 0) throw new Error(`RESET_DEFAULTS failed (status ${res[2]})`);
       return this.readFullConfig();
+    }
+
+    async getLayerRgb() {
+      const res = await this._sendPacket(SUBCMD.GET_LAYER_RGB);
+      if (res[2] !== 0) throw new Error(`GET_LAYER_RGB failed (status ${res[2]})`);
+      const flags = res[3];
+      const mask = res[4];
+      const layers = {};
+      for (let i = 0; i < 8; i++) {
+        layers[String(i)] = {
+          enabled: (mask & (1 << i)) !== 0,
+          h: res[5 + i * 3 + 0],
+          s: res[5 + i * 3 + 1],
+          v: res[5 + i * 3 + 2],
+        };
+      }
+      return {
+        enabled: (flags & LRGB_ENABLED) !== 0,
+        tintOnly: (flags & LRGB_TINT_ONLY) !== 0,
+        useGlobalBrightness: (flags & LRGB_VALID) !== 0 ? (flags & LRGB_USE_GLOBAL_VAL) !== 0 : true,
+        layers,
+      };
+    }
+
+    async setLayerRgb(cfg, saveToEeprom = false) {
+      const res = await this._sendPacket(SUBCMD.SET_LAYER_RGB, (p) => {
+        p[2] = saveToEeprom ? 1 : 0;
+        p[3] =
+          LRGB_VALID |
+          (cfg.enabled ? LRGB_ENABLED : 0) |
+          (cfg.tintOnly ? LRGB_TINT_ONLY : 0) |
+          (cfg.useGlobalBrightness !== false ? LRGB_USE_GLOBAL_VAL : 0);
+        let mask = 0;
+        for (let i = 0; i < 8; i++) {
+          const entry = cfg.layers?.[String(i)];
+          if (entry?.enabled) mask |= 1 << i;
+          p[5 + i * 3 + 0] = Math.max(0, Math.min(255, Math.round(entry?.h ?? 128)));
+          p[5 + i * 3 + 1] = Math.max(0, Math.min(255, Math.round(entry?.s ?? 255)));
+          p[5 + i * 3 + 2] = Math.max(0, Math.min(255, Math.round(entry?.v ?? 180)));
+        }
+        p[4] = mask;
+      });
+      if (res[2] !== 0) throw new Error(`SET_LAYER_RGB failed (status ${res[2]})`);
+      return true;
     }
   }
 

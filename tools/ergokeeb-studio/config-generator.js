@@ -100,6 +100,40 @@ function buildOrientationLines(tb, pointingMode = 'combined') {
     return lines;
 }
 
+function buildLayerRgbDefines(settings) {
+    const lrgb = settings?.layerRgb || {};
+    const layers = lrgb.layers && typeof lrgb.layers === 'object' ? lrgb.layers : {};
+    const defaults = [
+        [128, 255, 180],
+        [128, 255, 180],
+        [28, 255, 180],
+        [192, 255, 180],
+        [85, 255, 180],
+        [240, 255, 180],
+        [160, 255, 180],
+        [0, 0, 180],
+    ];
+    let mask = 0;
+    const tuples = [];
+    for (let i = 0; i < 8; i++) {
+        const entry = layers[String(i)] || layers[i];
+        const enabled = entry ? Boolean(entry.enabled) : i >= 1 && i <= 5;
+        if (enabled) mask |= 1 << i;
+        const h = clampInt(entry?.h, 0, 255, defaults[i][0]);
+        const s = clampInt(entry?.s, 0, 255, defaults[i][1]);
+        const v = clampInt(entry?.v, 0, 255, defaults[i][2]);
+        tuples.push(`{ ${h}, ${s}, ${v} }`);
+    }
+    const maskHex = `0x${mask.toString(16).toUpperCase().padStart(2, '0')}`;
+    return [
+        `#define ERGOKEEB_LAYER_RGB_ENABLE ${lrgb.enabled ? 1 : 0}`,
+        `#define ERGOKEEB_LAYER_RGB_TINT_ONLY ${lrgb.tintOnly ? 1 : 0}`,
+        `#define ERGOKEEB_LAYER_RGB_USE_GLOBAL_VAL ${lrgb.useGlobalBrightness !== false ? 1 : 0}`,
+        `#define ERGOKEEB_LAYER_RGB_ACTIVE_MASK ${maskHex}`,
+        `#define ERGOKEEB_LAYER_RGB_HSV_INIT { ${tuples.join(', ')} }`,
+    ];
+}
+
 function generateConfigHeader(settings, pointingMode = 'combined') {
     const tb = settings.trackball || {};
     const am = settings.autoMouse || {};
@@ -174,6 +208,8 @@ function generateConfigHeader(settings, pointingMode = 'combined') {
     lines.push(`#define ERGOKEEB_AM_TOGGLE_KEY1_COL ${clampInt(am.toggleKey1Col, 0, 15, 6)}`);
     lines.push(`#define ERGOKEEB_AM_TOGGLE_KEY2_ROW ${clampInt(am.toggleKey2Row, 0, 15, 4)}`);
     lines.push(`#define ERGOKEEB_AM_TOGGLE_KEY2_COL ${clampInt(am.toggleKey2Col, 0, 15, 4)}`);
+
+    lines.push('', '/* Per-Layer RGB Configuration */', ...buildLayerRgbDefines(settings));
 
     if (md.handednessMode === 'master_left') {
         lines.push('', '/* Split Handedness Override */', '#define MASTER_LEFT');
@@ -574,6 +610,57 @@ function syncTrackpadConfigInConfigH(configHPath, settings, rulesText = '') {
     }
 }
 
+function syncLayerRgbInConfigH(configHPath, settings) {
+    if (!fs.existsSync(configHPath)) return;
+    const raw = fs.readFileSync(configHPath, 'utf8');
+    const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+    const startMarker = '/* ErgoKeeb Studio Layer RGB */';
+    const endMarker = '/* End ErgoKeeb Studio Layer RGB */';
+
+    const rawLines = raw.split(/\r?\n/);
+    const strippedLines = [];
+    let inManagedBlock = false;
+    for (const line of rawLines) {
+        if (line.trim() === startMarker) {
+            inManagedBlock = true;
+            if (strippedLines.length && strippedLines[strippedLines.length - 1].trim() === '') {
+                strippedLines.pop();
+            }
+            continue;
+        }
+        if (inManagedBlock) {
+            if (line.trim() === endMarker) inManagedBlock = false;
+            continue;
+        }
+        strippedLines.push(line);
+    }
+
+    const activeRegex = /^(\s*)#define\s+(ERGOKEEB_LAYER_RGB_(?:ENABLE|TINT_ONLY|USE_GLOBAL_VAL|ACTIVE_MASK|HSV_INIT))\b(.*)$/;
+    const cleanedLines = strippedLines.map((line) => {
+        const m = line.match(activeRegex);
+        if (!m) return line;
+        return `${m[1]}//#define ${m[2]}${m[3]}`;
+    });
+
+    const blockLines = [startMarker, ...buildLayerRgbDefines(settings), endMarker];
+    const eeIdx = cleanedLines.findIndex((l) => /^\s*#define\s+EECONFIG_USER_DATA_SIZE\b/.test(l));
+    if (eeIdx >= 0) {
+        const needsLeadingBlank = eeIdx > 0 && cleanedLines[eeIdx - 1].trim() !== '';
+        const toInsert = needsLeadingBlank ? ['', ...blockLines, ''] : [...blockLines, ''];
+        cleanedLines.splice(eeIdx, 0, ...toInsert);
+    } else {
+        if (cleanedLines.length && cleanedLines[cleanedLines.length - 1].trim() !== '') {
+            cleanedLines.push('');
+        }
+        cleanedLines.push(...blockLines);
+    }
+
+    const next = cleanedLines.join(eol);
+    if (next !== raw) {
+        fs.writeFileSync(configHPath, next, 'utf8');
+    }
+}
+
 function applySettingsToKeyboard(repoRoot, keyboard, keymap, settings) {
     const paths = resolveKeyboardPaths(repoRoot, keyboard, keymap);
     const targetDir = paths.settingsDir;
@@ -679,6 +766,9 @@ function applySettingsToKeyboard(repoRoot, keyboard, keymap, settings) {
         const rulesTxt = fs.existsSync(paths.rulesMkPath) ? fs.readFileSync(paths.rulesMkPath, 'utf8') : '';
         syncTrackpadConfigInConfigH(paths.configHPath, settings, rulesTxt);
     }
+    if (!hasManagedInclude && settings.layerRgb) {
+        syncLayerRgbInConfigH(paths.configHPath, settings);
+    }
 
     // 4. Sync keymap vial.json (name, VID, PID, lighting) when local to keyboard
     if (fs.existsSync(paths.vialJsonPath) && paths.keymapDir.startsWith(paths.leafDir)) {
@@ -731,5 +821,6 @@ module.exports = {
     syncTrackballOrientationInConfigH,
     syncAutoMouseToggleInConfigH,
     syncTrackpadConfigInConfigH,
+    syncLayerRgbInConfigH,
     applySettingsToKeyboard,
 };

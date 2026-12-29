@@ -548,6 +548,62 @@ function loadOrSynthesizeSettings(repoRoot, keyboard, keymap) {
         }
     }
 
+    // Ensure layerRgb section always exists (hydrating from QMK defines if present)
+    const defaultLayerRgbPalette = {
+        '0': { enabled: false, h: 128, s: 255, v: 180 },
+        '1': { enabled: true,  h: 128, s: 255, v: 180 },
+        '2': { enabled: true,  h: 28,  s: 255, v: 180 },
+        '3': { enabled: true,  h: 192, s: 255, v: 180 },
+        '4': { enabled: true,  h: 85,  s: 255, v: 180 },
+        '5': { enabled: true,  h: 240, s: 255, v: 180 },
+        '6': { enabled: true,  h: 160, s: 255, v: 180 },
+        '7': { enabled: true,  h: 0,   s: 0,   v: 180 },
+    };
+    if (!settings.layerRgb || typeof settings.layerRgb !== 'object') {
+        const lrgbEn = parseActiveDefine(configText, 'ERGOKEEB_LAYER_RGB_ENABLE');
+        const lrgbTint = parseActiveDefine(configText, 'ERGOKEEB_LAYER_RGB_TINT_ONLY');
+        const lrgbGlob = parseActiveDefine(configText, 'ERGOKEEB_LAYER_RGB_USE_GLOBAL_VAL');
+        const lrgbMaskRaw = parseActiveDefine(configText, 'ERGOKEEB_LAYER_RGB_ACTIVE_MASK');
+        const lrgbMask = lrgbMaskRaw !== null && lrgbMaskRaw !== undefined ? Number(lrgbMaskRaw) : 0x3E;
+        const parsedLayers = JSON.parse(JSON.stringify(defaultLayerRgbPalette));
+        for (let i = 0; i < 8; i++) {
+            if (Number.isFinite(lrgbMask)) {
+                parsedLayers[String(i)].enabled = (lrgbMask & (1 << i)) !== 0;
+            }
+        }
+        const hsvInitRaw = parseActiveDefine(configText, 'ERGOKEEB_LAYER_RGB_HSV_INIT');
+        if (typeof hsvInitRaw === 'string') {
+            const tuples = [...hsvInitRaw.matchAll(/\{\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\}/g)];
+            tuples.slice(0, 8).forEach((m, idx) => {
+                parsedLayers[String(idx)].h = Math.max(0, Math.min(255, Number(m[1])));
+                parsedLayers[String(idx)].s = Math.max(0, Math.min(255, Number(m[2])));
+                parsedLayers[String(idx)].v = Math.max(0, Math.min(255, Number(m[3])));
+            });
+        }
+        settings.layerRgb = {
+            enabled: Number(lrgbEn) === 1,
+            tintOnly: Number(lrgbTint) === 1,
+            useGlobalBrightness: lrgbGlob === null || lrgbGlob === undefined ? true : Number(lrgbGlob) !== 0,
+            layers: parsedLayers,
+        };
+    } else {
+        settings.layerRgb.enabled = Boolean(settings.layerRgb.enabled);
+        settings.layerRgb.tintOnly = Boolean(settings.layerRgb.tintOnly);
+        settings.layerRgb.useGlobalBrightness = settings.layerRgb.useGlobalBrightness !== false;
+        settings.layerRgb.layers = settings.layerRgb.layers && typeof settings.layerRgb.layers === 'object' ? settings.layerRgb.layers : {};
+        for (let i = 0; i < 8; i++) {
+            const k = String(i);
+            const cur = settings.layerRgb.layers[k] || {};
+            const fb = defaultLayerRgbPalette[k];
+            settings.layerRgb.layers[k] = {
+                enabled: cur.enabled !== undefined ? Boolean(cur.enabled) : fb.enabled,
+                h: Number.isFinite(Number(cur.h)) ? Math.max(0, Math.min(255, Math.round(Number(cur.h)))) : fb.h,
+                s: Number.isFinite(Number(cur.s)) ? Math.max(0, Math.min(255, Math.round(Number(cur.s)))) : fb.s,
+                v: Number.isFinite(Number(cur.v)) ? Math.max(0, Math.min(255, Math.round(Number(cur.v)))) : fb.v,
+            };
+        }
+    }
+
     // Hydrate TFT parameters from config.h if TFT board
     if (displayType === 'tft_lvgl') {
         const parseNum = (macro, fb) => {

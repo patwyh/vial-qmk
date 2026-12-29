@@ -70,6 +70,7 @@
       layerCount: 6,
       activeLayer: 0,
       viewMode: 'visual', // 'visual' | 'matrix'
+      showCombosOnKeymap: true,
       selectedKey: { isEncoder: false, r: firstKey.r, c: firstKey.c, encIdx: -1, encDir: -1 },
       keymap: KC.buildDemoKeymap(layout.rows, layout.cols),
       encoders: [], // [layer][encIdx] = [ccwKc, cwKc]
@@ -80,8 +81,8 @@
       counts: { tapDance: 16, combo: 16, keyOverride: 16, altRepeat: 0, capsWord: true },
       combos: Array.from({ length: 16 }, (_, i) => ({
         index: i,
-        input: i === 0 ? [0x0014, 0x001A, 0, 0] : [0, 0, 0, 0],
-        output: i === 0 ? 0x0029 : 0,
+        input: i === 0 ? [0x0014, 0x001A, 0, 0] : i === 1 ? [0x000D, 0x000E, 0, 0] : [0, 0, 0, 0],
+        output: i === 0 ? 0x0029 : i === 1 ? 0x002A : 0,
       })),
       selectedCombo: 0,
 
@@ -496,7 +497,269 @@
     }
 
     // ==================== DYNAMIC KLE KEYBOARD RENDERER ====================
-    _renderKeyboard(container, { highlightSet = new Set(), pressedSet = new Set(), testedSet = new Set(), onClick = null, layerData = null, encoderLayerData = null, selectedKey = null } = {}) {
+    _keyVisualCenter(k, layout, unitPx, gap, pad) {
+      const w = Math.max(18, k.w * unitPx - gap);
+      const h = Math.max(18, k.h * unitPx - gap);
+      const leftPx = (k.x - layout.bounds.minX) * unitPx + pad;
+      const topPx = (k.y - layout.bounds.minY) * unitPx + pad;
+      let cx = leftPx + w / 2;
+      let cy = topPx + h / 2;
+      if (k.rot) {
+        const px = (k.rx - layout.bounds.minX) * unitPx + pad;
+        const py = (k.ry - layout.bounds.minY) * unitPx + pad;
+        const rad = (k.rot * Math.PI) / 180;
+        const dx = cx - px;
+        const dy = cy - py;
+        cx = px + dx * Math.cos(rad) - dy * Math.sin(rad);
+        cy = py + dx * Math.sin(rad) + dy * Math.cos(rad);
+      }
+      return { x: cx, y: cy };
+    }
+
+    _resolveKeymapCombos(keys, layerData) {
+      const s = this.state;
+      const physicalKeys = keys.filter((k) => !k.isEncoder);
+      const l0 = s.keymap[0] || [];
+      const active = (s.combos || []).filter((c) => c && c.output && Array.isArray(c.input) && c.input.filter(Boolean).length >= 2);
+      const resolved = [];
+
+      const effectiveKeycode = (k) => {
+        const code = layerData?.[k.r]?.[k.c] ?? 0;
+        if (code === 0x0001 && l0[k.r]?.[k.c]) return l0[k.r][k.c];
+        return code;
+      };
+
+      const findMatches = (kc) => physicalKeys.filter((k) => effectiveKeycode(k) === kc);
+
+      for (const combo of active) {
+        const triggers = combo.input.filter(Boolean);
+        const usedIds = new Set();
+        const matchedKeys = [];
+        let missing = false;
+
+        // First pick triggers with fewest candidates so ambiguous ones pick closest neighbor
+        const ordered = triggers.map((kc) => ({ kc, cands: findMatches(kc) })).sort((a, b) => a.cands.length - b.cands.length);
+        for (const item of ordered) {
+          const avail = item.cands.filter((k) => !usedIds.has(`${k.r},${k.c}`));
+          if (!avail.length) { missing = true; break; }
+          let chosen = avail[0];
+          if (avail.length > 1 && matchedKeys.length > 0) {
+            const ref = matchedKeys[matchedKeys.length - 1];
+            let bestDist = Infinity;
+            for (const cand of avail) {
+              const d = Math.hypot(cand.x - ref.x, cand.y - ref.y);
+              if (d < bestDist) { bestDist = d; chosen = cand; }
+            }
+          }
+          usedIds.add(`${chosen.r},${chosen.c}`);
+          matchedKeys.push(chosen);
+        }
+
+        resolved.push({
+          combo,
+          triggers,
+          keys: missing ? [] : matchedKeys,
+          onLayer: !missing,
+        });
+      }
+      return resolved;
+    }
+
+    _setHighlightedCombo(stage, legendEl, comboIdx) {
+      if (stage) {
+        stage.querySelectorAll('.kb-combo-group').forEach((g) => {
+          const match = comboIdx !== null && Number(g.dataset.comboIdx) === comboIdx;
+          g.classList.toggle('highlighted', match);
+          g.classList.toggle('dimmed', comboIdx !== null && !match);
+        });
+        stage.querySelectorAll('.kb-combo-pill').forEach((p) => {
+          const match = comboIdx !== null && Number(p.dataset.comboIdx) === comboIdx;
+          p.classList.toggle('highlighted', match);
+          p.classList.toggle('dimmed', comboIdx !== null && !match);
+        });
+        stage.querySelectorAll('.kb-key').forEach((btn) => {
+          const idxList = (btn.dataset.comboIndices || '').split(',').filter(Boolean).map(Number);
+          const match = comboIdx !== null && idxList.includes(comboIdx);
+          btn.classList.toggle('combo-hl', match);
+          if (match) {
+            const palette = ['#22d3ee', '#f59e0b', '#a78bfa', '#10b981', '#f43f5e', '#38bdf8', '#facc15', '#fb7185'];
+            btn.style.setProperty('--combo-hl-color', palette[comboIdx % palette.length]);
+          }
+        });
+      }
+      if (legendEl) {
+        legendEl.querySelectorAll('.combo-legend-chip').forEach((ch) => {
+          const match = comboIdx !== null && Number(ch.dataset.comboIdx) === comboIdx;
+          ch.classList.toggle('highlighted', match);
+        });
+      }
+    }
+
+    _renderComboOverlay(stage, keyBtnMap, keys, layerData, unitPx, gap, pad, layout) {
+      const palette = ['#22d3ee', '#f59e0b', '#a78bfa', '#10b981', '#f43f5e', '#38bdf8', '#facc15', '#fb7185'];
+      const resolved = this._resolveKeymapCombos(keys, layerData);
+      const legendEl = $('kmComboLegend');
+      const countEl = $('kmComboOverlayCount');
+      if (countEl) countEl.textContent = String(resolved.length);
+
+      const svgW = Math.ceil(layout.bounds.width * unitPx + pad * 2);
+      const svgH = Math.ceil(layout.bounds.height * unitPx + pad * 2);
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('class', 'kb-combo-svg');
+      svg.setAttribute('width', String(svgW));
+      svg.setAttribute('height', String(svgH));
+      svg.setAttribute('viewBox', `0 0 ${svgW} ${svgH}`);
+
+      const placedPills = [];
+      const openComboEditor = (idx) => {
+        this.state.selectedCombo = idx;
+        this.renderCombosTab();
+        global.ErgoKeebApp?.switchTab('combos');
+      };
+
+      for (const entry of resolved) {
+        if (!entry.onLayer) continue;
+        const idx = entry.combo.index;
+        const color = palette[idx % palette.length];
+        const pts = entry.keys.map((k) => this._keyVisualCenter(k, layout, unitPx, gap, pad));
+        const cx = pts.reduce((a, p) => a + p.x, 0) / pts.length;
+        const cy = pts.reduce((a, p) => a + p.y, 0) / pts.length;
+
+        const g = document.createElementNS(svgNS, 'g');
+        g.setAttribute('class', 'kb-combo-group');
+        g.dataset.comboIdx = String(idx);
+        g.style.color = color;
+
+        if (pts.length === 2) {
+          const [p1, p2] = pts;
+          const dx = p2.x - p1.x;
+          const dy = p2.y - p1.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const curveLift = Math.min(26, Math.max(10, dist * 0.22));
+          const nx = -dy / dist;
+          const ny = dx / dist;
+          // Arc upward relative to screen when horizontal
+          const sign = ny <= 0 ? 1 : -1;
+          const mx = (p1.x + p2.x) / 2 + nx * curveLift * sign;
+          const my = (p1.y + p2.y) / 2 + ny * curveLift * sign;
+
+          const path = document.createElementNS(svgNS, 'path');
+          path.setAttribute('d', `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`);
+          path.setAttribute('fill', 'none');
+          path.setAttribute('stroke', color);
+          path.setAttribute('stroke-width', '2.2');
+          path.setAttribute('stroke-linecap', 'round');
+          path.setAttribute('opacity', '0.88');
+          g.appendChild(path);
+
+          var pillX = 0.25 * p1.x + 0.5 * mx + 0.25 * p2.x;
+          var pillY = 0.25 * p1.y + 0.5 * my + 0.25 * p2.y;
+        } else {
+          for (const p of pts) {
+            const line = document.createElementNS(svgNS, 'line');
+            line.setAttribute('x1', p.x.toFixed(1));
+            line.setAttribute('y1', p.y.toFixed(1));
+            line.setAttribute('x2', cx.toFixed(1));
+            line.setAttribute('y2', cy.toFixed(1));
+            line.setAttribute('stroke', color);
+            line.setAttribute('stroke-width', '2.0');
+            line.setAttribute('stroke-dasharray', '4 2');
+            line.setAttribute('opacity', '0.85');
+            g.appendChild(line);
+          }
+          var pillX = cx;
+          var pillY = cy;
+        }
+
+        for (const p of pts) {
+          const c = document.createElementNS(svgNS, 'circle');
+          c.setAttribute('cx', p.x.toFixed(1));
+          c.setAttribute('cy', p.y.toFixed(1));
+          c.setAttribute('r', '3.5');
+          c.setAttribute('fill', color);
+          g.appendChild(c);
+        }
+        svg.appendChild(g);
+
+        // Mark participating key buttons with colored indicator dots
+        for (const k of entry.keys) {
+          const btn = keyBtnMap.get(`${k.r},${k.c}`);
+          if (!btn) continue;
+          const prev = btn.dataset.comboIndices ? btn.dataset.comboIndices.split(',') : [];
+          if (!prev.includes(String(idx))) prev.push(String(idx));
+          btn.dataset.comboIndices = prev.join(',');
+          let dots = btn.querySelector('.kb-key-combo-dots');
+          if (!dots) {
+            dots = document.createElement('span');
+            dots.className = 'kb-key-combo-dots';
+            btn.appendChild(dots);
+          }
+          const dot = document.createElement('span');
+          dot.className = 'kb-combo-dot';
+          dot.style.background = color;
+          dots.appendChild(dot);
+        }
+
+        // Light collision-avoidance nudge for overlapping badges
+        for (let tries = 0; tries < 6; tries++) {
+          const hit = placedPills.find((o) => Math.hypot(o.x - pillX, o.y - pillY) < 28);
+          if (!hit) break;
+          pillY -= 16;
+        }
+        placedPills.push({ x: pillX, y: pillY });
+
+        const outLabel = this.formatKcShort(entry.combo.output);
+        const trigLabels = entry.triggers.map((kc) => this.formatKcShort(kc)).join(' + ');
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'kb-combo-pill';
+        pill.dataset.comboIdx = String(idx);
+        pill.style.left = `${pillX.toFixed(1)}px`;
+        pill.style.top = `${pillY.toFixed(1)}px`;
+        pill.style.setProperty('--combo-color', color);
+        pill.textContent = outLabel;
+        pill.title = `Combo #${idx}: ${trigLabels} → ${outLabel} (Click to edit)`;
+        pill.addEventListener('mouseenter', () => this._setHighlightedCombo(stage, legendEl, idx));
+        pill.addEventListener('mouseleave', () => this._setHighlightedCombo(stage, legendEl, null));
+        pill.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openComboEditor(idx);
+        });
+        stage.appendChild(pill);
+      }
+
+      stage.appendChild(svg);
+
+      if (legendEl) {
+        if (!resolved.length) {
+          legendEl.classList.add('hidden');
+          legendEl.innerHTML = '';
+        } else {
+          legendEl.classList.remove('hidden');
+          legendEl.innerHTML = '<span class="half-meta" style="align-self:center;margin-right:4px;">Active Combos:</span>';
+          for (const entry of resolved) {
+            const idx = entry.combo.index;
+            const color = palette[idx % palette.length];
+            const trigLabels = entry.triggers.map((kc) => this.formatKcShort(kc)).join(' + ');
+            const outLabel = this.formatKcShort(entry.combo.output);
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = `combo-legend-chip ${entry.onLayer ? '' : 'off-layer'}`;
+            chip.dataset.comboIdx = String(idx);
+            chip.style.setProperty('--combo-color', color);
+            chip.innerHTML = `<span class="combo-legend-swatch" style="background:${color};"></span><span>#${idx}: ${escapeHtml(trigLabels)} → ${escapeHtml(outLabel)}${entry.onLayer ? '' : ' (off-layer)'}</span>`;
+            chip.title = entry.onLayer ? 'Hover to highlight, click to edit' : 'Trigger keys not on current layer — click to edit';
+            chip.addEventListener('mouseenter', () => this._setHighlightedCombo(stage, legendEl, idx));
+            chip.addEventListener('mouseleave', () => this._setHighlightedCombo(stage, legendEl, null));
+            chip.addEventListener('click', () => openComboEditor(idx));
+            legendEl.appendChild(chip);
+          }
+        }
+      }
+    }
+
+    _renderKeyboard(container, { highlightSet = new Set(), pressedSet = new Set(), testedSet = new Set(), onClick = null, layerData = null, encoderLayerData = null, selectedKey = null, showCombos = false } = {}) {
       if (!container) return;
       const s = this.state;
       const layout = s.layout;
@@ -520,6 +783,7 @@
       stage.className = 'kb-stage';
       stage.style.width = `${Math.ceil(layout.bounds.width * unitPx + pad * 2)}px`;
       stage.style.height = `${Math.ceil(layout.bounds.height * unitPx + pad * 2)}px`;
+      const keyBtnMap = new Map();
 
       for (const k of keys) {
         const w = Math.max(18, k.w * unitPx - gap);
@@ -578,7 +842,11 @@
         if (onClick) {
           btn.addEventListener('click', () => onClick(k));
         }
+        if (!k.isEncoder) keyBtnMap.set(keyId, btn);
         stage.appendChild(btn);
+      }
+      if (showCombos && !isMini && layerData) {
+        this._renderComboOverlay(stage, keyBtnMap, keys, layerData, unitPx, gap, pad, layout);
       }
       container.appendChild(stage);
     }
@@ -658,17 +926,24 @@
       const encoderLayerData = s.encoders[s.activeLayer] || [];
 
       if (canvasEl) {
+        const activeComboCount = (s.combos || []).filter((c) => c && c.output && Array.isArray(c.input) && c.input.filter(Boolean).length >= 2).length;
+        if ($('kmComboOverlayCount')) $('kmComboOverlayCount').textContent = String(activeComboCount);
+        if ($('chkKmShowCombos')) $('chkKmShowCombos').checked = s.showCombosOnKeymap !== false;
+
         if (s.viewMode === 'visual') {
           this._renderKeyboard(canvasEl, {
             layerData,
             encoderLayerData,
             selectedKey: s.selectedKey,
+            showCombos: s.showCombosOnKeymap !== false,
             onClick: (k) => {
               s.selectedKey = { isEncoder: k.isEncoder, r: k.r, c: k.c, encIdx: k.encIdx, encDir: k.encDir };
               this.renderKeymapTab();
             },
           });
         } else {
+          const leg = $('kmComboLegend');
+          if (leg) { leg.classList.add('hidden'); leg.innerHTML = ''; }
           canvasEl.innerHTML = '';
           const grid = document.createElement('div');
           grid.className = 'matrix-grid';
@@ -956,6 +1231,7 @@
           this.toast(`Updated Combo #${cur.index} (Demo Mode).`, 'info');
         }
         this.renderCombosTab();
+        this.renderKeymapTab();
       };
       $('btnComboSave').addEventListener('click', saveCombo);
       $('btnComboClear').addEventListener('click', () => {
@@ -1759,6 +2035,14 @@
       });
       $('kmPickerSearch')?.addEventListener('input', (e) => {
         this.state.pickerSearch = e.target.value;
+        this.renderKeymapTab();
+      });
+      $('chkKmShowCombos')?.addEventListener('change', (e) => {
+        this.state.showCombosOnKeymap = e.target.checked;
+        if (!e.target.checked) {
+          const leg = $('kmComboLegend');
+          if (leg) { leg.classList.add('hidden'); leg.innerHTML = ''; }
+        }
         this.renderKeymapTab();
       });
 

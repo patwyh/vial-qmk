@@ -45,6 +45,19 @@
 #define ERGOKEEB_TPFLAG_VALID           (1U << 7)
 #define ERGOKEEB_TPFLAG_MASK            (ERGOKEEB_TPFLAG_TAP_ENABLE | ERGOKEEB_TPFLAG_CIRCULAR_SCROLL | ERGOKEEB_TPFLAG_CURSOR_GLIDE | ERGOKEEB_TPFLAG_VALID)
 
+// Per-Layer RGB constants & flags (returned in GET_INFO data[31])
+#define ERGOKEEB_LAYER_RGB_MAX_LAYERS    8
+#define ERGOKEEB_LAYER_RGB_EEPROM_OFFSET 64
+#define ERGOKEEB_LAYER_RGB_MAGIC         0x4C52 // "LR"
+
+#define ERGOKEEB_CAP2_LAYER_RGB          (1U << 0)
+
+#define ERGOKEEB_LRGB_ENABLED            (1U << 0)
+#define ERGOKEEB_LRGB_TINT_ONLY          (1U << 1)
+#define ERGOKEEB_LRGB_USE_GLOBAL_VAL     (1U << 2)
+#define ERGOKEEB_LRGB_VALID              (1U << 7)
+#define ERGOKEEB_LRGB_FLAGS_MASK         (ERGOKEEB_LRGB_ENABLED | ERGOKEEB_LRGB_TINT_ONLY | ERGOKEEB_LRGB_USE_GLOBAL_VAL | ERGOKEEB_LRGB_VALID)
+
 // Packed matrix position helper (4-bit row [0..15] | 4-bit col [0..15])
 #define ERGOKEEB_PACK_KEYPOS(row, col) ((uint8_t)((((uint8_t)(row) & 0x0FU) << 4) | ((uint8_t)(col) & 0x0FU)))
 #define ERGOKEEB_KEYPOS_ROW(packed)    ((uint8_t)(((uint8_t)(packed) >> 4) & 0x0FU))
@@ -137,6 +150,8 @@ enum ergokeeb_hid_subcmd {
     EK_HID_SET_LAYER_MODES = 0x05,
     EK_HID_SAVE_EEPROM     = 0x06,
     EK_HID_RESET_DEFAULTS  = 0x07,
+    EK_HID_GET_LAYER_RGB   = 0x08,
+    EK_HID_SET_LAYER_RGB   = 0x09,
 };
 
 enum ergokeeb_hid_status {
@@ -177,6 +192,20 @@ typedef struct __attribute__((packed)) {
 
 _Static_assert(sizeof(ergokeeb_eeprom_config_t) <= 64, "ergokeeb_eeprom_config_t exceeds 64-byte EECONFIG_USER_DATA_SIZE");
 
+// Persistent 28-byte packed Per-Layer RGB block (stored at offset 64 inside EECONFIG_USER_DATA_SIZE >= 96)
+typedef struct __attribute__((packed)) {
+    uint16_t magic;
+    uint8_t  flags;
+    uint8_t  active_mask;
+    uint8_t  hsv[ERGOKEEB_LAYER_RGB_MAX_LAYERS][3];
+} ergokeeb_layer_rgb_eeprom_t;
+
+_Static_assert(sizeof(ergokeeb_layer_rgb_eeprom_t) == 28, "ergokeeb_layer_rgb_eeprom_t must be 28 bytes");
+
+static inline bool ergokeeb_layer_rgb_is_valid(const ergokeeb_layer_rgb_eeprom_t *lrgb) {
+    return lrgb && lrgb->magic == ERGOKEEB_LAYER_RGB_MAGIC && ((lrgb->flags & ERGOKEEB_LRGB_VALID) != 0);
+}
+
 typedef struct {
     ergokeeb_side_scroll_config_t   *left_cfg;
     ergokeeb_side_scroll_config_t   *right_cfg;
@@ -197,6 +226,11 @@ typedef struct {
     void (*apply_hardware)(void);
     void (*save_eeprom)(const ergokeeb_eeprom_config_t *cfg);
     void (*load_defaults)(ergokeeb_eeprom_config_t *cfg);
+    ergokeeb_layer_rgb_eeprom_t     *layer_rgb;
+    uint8_t                          capabilities_ext;
+    void (*apply_layer_rgb)(void);
+    void (*save_layer_rgb_eeprom)(const ergokeeb_layer_rgb_eeprom_t *lrgb);
+    void (*load_layer_rgb_defaults)(ergokeeb_layer_rgb_eeprom_t *lrgb);
 } ergokeeb_webhid_ctx_t;
 
 static inline uint8_t ergokeeb_clamp_u8(uint8_t v, uint8_t lo, uint8_t hi) {
@@ -387,6 +421,7 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
                     data[15 + i] = (uint8_t)ctx->model_name[i];
                 }
             }
+            data[31] = ctx->capabilities_ext;
             return true;
         }
 
@@ -496,6 +531,9 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
             if (ctx->save_eeprom) {
                 ctx->save_eeprom(&cfg);
             }
+            if (ctx->layer_rgb && ctx->save_layer_rgb_eeprom) {
+                ctx->save_layer_rgb_eeprom(ctx->layer_rgb);
+            }
             data[2] = EK_HID_OK;
             return true;
         }
@@ -508,6 +546,48 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
                 if (ctx->save_eeprom) {
                     ctx->save_eeprom(&cfg);
                 }
+            }
+            if (ctx->layer_rgb && ctx->load_layer_rgb_defaults) {
+                ctx->load_layer_rgb_defaults(ctx->layer_rgb);
+                if (ctx->apply_layer_rgb) {
+                    ctx->apply_layer_rgb();
+                }
+                if (ctx->save_layer_rgb_eeprom) {
+                    ctx->save_layer_rgb_eeprom(ctx->layer_rgb);
+                }
+            }
+            data[2] = EK_HID_OK;
+            return true;
+        }
+
+        case EK_HID_GET_LAYER_RGB: {
+            if (!ctx->layer_rgb) {
+                data[2] = EK_HID_ERR_SUBCMD;
+                return true;
+            }
+            memset(&data[2], 0, 30);
+            data[2] = EK_HID_OK;
+            data[3] = ctx->layer_rgb->flags;
+            data[4] = ctx->layer_rgb->active_mask;
+            memcpy(&data[5], ctx->layer_rgb->hsv, ERGOKEEB_LAYER_RGB_MAX_LAYERS * 3);
+            return true;
+        }
+
+        case EK_HID_SET_LAYER_RGB: {
+            if (!ctx->layer_rgb) {
+                data[2] = EK_HID_ERR_SUBCMD;
+                return true;
+            }
+            bool save_now              = (data[2] != 0);
+            ctx->layer_rgb->magic       = ERGOKEEB_LAYER_RGB_MAGIC;
+            ctx->layer_rgb->flags       = (uint8_t)((data[3] & ERGOKEEB_LRGB_FLAGS_MASK) | ERGOKEEB_LRGB_VALID);
+            ctx->layer_rgb->active_mask = data[4];
+            memcpy(ctx->layer_rgb->hsv, &data[5], ERGOKEEB_LAYER_RGB_MAX_LAYERS * 3);
+            if (ctx->apply_layer_rgb) {
+                ctx->apply_layer_rgb();
+            }
+            if (save_now && ctx->save_layer_rgb_eeprom) {
+                ctx->save_layer_rgb_eeprom(ctx->layer_rgb);
             }
             data[2] = EK_HID_OK;
             return true;

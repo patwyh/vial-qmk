@@ -46,14 +46,15 @@
     <!-- Top Navigation Tab Bar -->
     <nav class="main-tabs" id="mainTabBar" role="tablist">
       <button type="button" class="main-tab active" data-tab="keymap">Keymap</button>
-      <button type="button" class="main-tab" data-tab="trackball">Trackball &amp; Scroll</button>
+      <button type="button" class="main-tab" data-tab="trackball">Trackball</button>
+      <button type="button" class="main-tab" data-tab="trackpad" id="navTabTrackpad">Trackpad</button>
       <button type="button" class="main-tab" data-tab="combos">Combos</button>
       <button type="button" class="main-tab" data-tab="tapdance">Tap Dance</button>
       <button type="button" class="main-tab" data-tab="macros">Macros</button>
       <button type="button" class="main-tab" data-tab="keyoverrides">Key Overrides</button>
       <button type="button" class="main-tab" data-tab="lighting">Lighting (RGB)</button>
       <button type="button" class="main-tab" data-tab="qmksettings">QMK Settings</button>
-      <button type="button" class="main-tab" data-tab="tester">Matrix &amp; Trackball Tester</button>
+      <button type="button" class="main-tab" data-tab="tester">Matrix &amp; Pointing Tester</button>
     </nav>
 
     <!-- ==================== TAB: KEYMAP ==================== -->
@@ -91,6 +92,11 @@
             <p class="card-desc" style="margin-bottom:0;">Layout auto-loads from your keyboard's embedded Vial definition. Click any key or encoder, then pick a keycode below.</p>
           </div>
           <div class="km-sel-info">
+            <label class="toggle-chip" id="kmShowCombosWrap" title="Show active combos drawn over the keymap diagram">
+              <input type="checkbox" id="chkKmShowCombos" checked />
+              <span>Show Combos</span>
+              <span class="pill pill-violet" id="kmComboOverlayCount">0</span>
+            </label>
             <span class="pill pill-cyan" id="kmSelectedPos">L0 · Row 0, Col 1</span>
             <span class="pill pill-emerald" id="kmSelectedCode">KC_Q (0x0014)</span>
           </div>
@@ -98,6 +104,7 @@
         <div class="kb-canvas-scroll">
           <div id="kmKeyboardCanvas"></div>
         </div>
+        <div id="kmComboLegend" class="combo-legend-strip hidden"></div>
       </div>
 
       <div class="card">
@@ -156,6 +163,10 @@
 
     <!-- ==================== TAB: TRACKBALL & SCROLL ==================== -->
     <section id="tab-trackball" class="tab-panel hidden">
+      <div id="tbIsTrackpadBanner" class="banner banner-info hidden">
+        <span><strong>Trackpad keyboard connected.</strong> Dedicated Cirque Pinnacle gesture, speed, and scroll controls live in the <strong>Trackpad</strong> tab.</span>
+        <button type="button" id="btnSwitchToTrackpadTab" class="btn btn-xs btn-primary">Open Trackpad Tab</button>
+      </div>
       <div id="trackballUnsupportedBanner" class="banner banner-warn hidden">
         <span><strong>ErgoKeeb Live Trackball HID (0xE0) not detected on this keyboard.</strong> Standard Vial tabs (Keymap, Combos, Tap Dance, Macros, RGB, QMK Settings) work live; flash the ErgoKeeb Dual-Trackball firmware to tune trackballs here.</span>
       </div>
@@ -409,26 +420,218 @@
             </div>
             <p class="card-desc" style="margin-top:6px; font-size:11.5px;">Example: <code>(4, 6)</code> + <code>(4, 4)</code> on right side. Hover any key in the <strong>Keymap</strong> tab to see its <code>(Row, Col)</code> coordinate.</p>
           </div>
+        </div>
+      </section>
+    </section>
 
-          <!-- Cirque Pinnacle Trackpad Gestures (auto-shown on trackpad keyboards) -->
-          <div class="card hidden" id="trackpadGesturesCard">
+    <!-- ==================== TAB: TRACKPAD (CIRQUE PINNACLE) ==================== -->
+    <section id="tab-trackpad" class="tab-panel hidden">
+      <div id="trackpadUnsupportedBanner" class="banner banner-warn hidden">
+        <span><strong>This keyboard is not reporting a Cirque Pinnacle trackpad.</strong> Connect an ErgoKeeb trackpad keyboard (e.g. <code>rev4_1_trackpad</code> or <code>rev4_1_trackpad_rightonly</code>) to tune gestures live. You can still explore Demo Mode here.</span>
+      </div>
+
+      <section class="toolbar-card">
+        <div class="preset-strip">
+          <span class="half-meta">Trackpad Config (Cirque Pinnacle)</span>
+        </div>
+        <div class="toolbar-right">
+          <button type="button" id="btnTpCopyShareLink" class="btn btn-sm btn-ghost">Copy Share Link</button>
+          <button type="button" id="btnTpExportJson" class="btn btn-sm btn-ghost">Export JSON</button>
+          <button type="button" id="btnTpImportJson" class="btn btn-sm btn-ghost">Import JSON</button>
+          <button type="button" id="btnTpResetDefaults" class="btn btn-sm btn-danger" disabled>Factory Reset</button>
+          <button type="button" id="btnTpSaveEeprom" class="btn btn-sm btn-emerald" disabled>Save to Keyboard (EEPROM)</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header" style="margin-bottom:10px;">
+          <span class="half-meta">ACTIVE TRACKPAD HARDWARE</span>
+          <span class="pill pill-cyan" id="tpCapabilityPill">DUAL TRACKPAD (L + R)</span>
+        </div>
+        <div class="split-bar" id="tpSplitBar">
+          <div class="half-box" id="tpVisLeftBox">
+            <div>
+              <div class="half-meta" style="margin-bottom:4px;">LEFT TRACKPAD</div>
+              <span class="pill pill-cyan" id="tpVisLeftRole">LEFT · SCROLL (L0)</span>
+            </div>
+            <div style="text-align:right;">
+              <div class="mono" style="font-weight:700;" id="tpVisLeftCpi">800 CPI</div>
+              <div class="half-meta" id="tpVisLeftDiv">Div V:24 / H:24</div>
+            </div>
+          </div>
+
+          <div class="layer-preview-box">
+            <span class="layer-preview-label">PREVIEW LAYER</span>
+            <div class="sim-layer-pills" id="tpPreviewLayerPills"></div>
+          </div>
+
+          <div class="half-box" id="tpVisRightBox">
+            <div>
+              <div class="half-meta" style="margin-bottom:4px;">RIGHT TRACKPAD</div>
+              <span class="pill pill-emerald" id="tpVisRightRole">RIGHT · CURSOR (L0)</span>
+            </div>
+            <div style="text-align:right;">
+              <div class="mono" style="font-weight:700;" id="tpVisRightCpi">1000 CPI</div>
+              <div class="half-meta" id="tpVisRightMeta">AM L4</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid-2">
+        <div class="stack-col">
+          <div class="card" id="trackpadGesturesCard">
             <div class="card-header">
               <h2>Cirque Trackpad Gestures</h2>
               <span class="pill pill-cyan">LIVE WEBHID</span>
             </div>
-            <p class="card-desc">Toggle built-in Cirque Pinnacle trackpad gestures live. Click <strong>Save to Keyboard</strong> to keep after reboot.</p>
+            <p class="card-desc">Toggle built-in Cirque Pinnacle trackpad gestures live. Click <strong>Save to Keyboard (EEPROM)</strong> to keep after reboot.</p>
+            <div class="toggle-grid">
+              <label class="toggle-row">
+                <span>Tap-to-Click (Single Tap = Left Click)</span>
+                <input type="checkbox" id="tpTapEnable" />
+              </label>
+              <label class="toggle-row">
+                <span>Circular Edge Scroll Gesture</span>
+                <input type="checkbox" id="tpCircularScroll" />
+              </label>
+              <label class="toggle-row">
+                <span>Inertial Cursor Glide</span>
+                <input type="checkbox" id="tpCursorGlide" />
+              </label>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Trackpad Auto-Mouse Layer</h2>
+              <label class="toggle-chip">
+                <input type="checkbox" id="tpAmEnabled" />
+                <span>Enabled</span>
+              </label>
+            </div>
+            <div class="form-row-3">
+              <div class="form-group">
+                <label for="tpAmLayer">Target Layer</label>
+                <input type="number" id="tpAmLayer" min="0" max="15" />
+              </div>
+              <div class="form-group">
+                <label for="tpAmTimeout">Timeout (ms)</label>
+                <input type="number" id="tpAmTimeout" min="100" max="5000" step="50" />
+              </div>
+              <div class="form-group">
+                <label for="tpAmThreshold">Threshold</label>
+                <input type="number" id="tpAmThreshold" min="1" max="100" />
+              </div>
+            </div>
             <label class="toggle-row">
-              <span>Tap-to-Click (Single Tap = Left Click)</span>
-              <input type="checkbox" id="tpTapEnable" />
+              <span>Toggle Auto-Mouse Layer by Pressing 2 Keys</span>
+              <input type="checkbox" id="tpAmToggleComboEnabled" />
             </label>
-            <label class="toggle-row">
-              <span>Circular Edge Scroll Gesture</span>
-              <input type="checkbox" id="tpCircularScroll" />
-            </label>
-            <label class="toggle-row">
-              <span>Inertial Cursor Glide</span>
-              <input type="checkbox" id="tpCursorGlide" />
-            </label>
+            <div id="tpAmToggleComboFields" class="form-row-2" style="margin-top:8px;">
+              <div class="form-group">
+                <label>Key 1 (Row, Col)</label>
+                <div style="display:flex; gap:6px;">
+                  <input type="number" id="tpAmToggleKey1Row" min="0" max="15" placeholder="Row" />
+                  <input type="number" id="tpAmToggleKey1Col" min="0" max="15" placeholder="Col" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Key 2 (Row, Col)</label>
+                <div style="display:flex; gap:6px;">
+                  <input type="number" id="tpAmToggleKey2Row" min="0" max="15" placeholder="Row" />
+                  <input type="number" id="tpAmToggleKey2Col" min="0" max="15" placeholder="Col" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="stack-col">
+          <div class="card" id="tpLeftSideSection">
+            <div class="card-header">
+              <h2>Left Trackpad Mode &amp; Speed</h2>
+              <span class="pill pill-cyan" id="tpLeftModeBadge">SCROLL ONLY</span>
+            </div>
+            <div class="mode-selector" id="tpLeftDefaultModeSelector">
+              <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
+              <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
+              <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
+              <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
+            </div>
+            <div class="layer-box">
+              <div class="layer-head">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="tpLeftLayerOverridesEnable" />
+                  <span>Enable Per-Layer Overrides (Left)</span>
+                </label>
+                <button type="button" id="btnTpResetLeftLayers" class="btn btn-xs btn-ghost">Reset All</button>
+              </div>
+              <div class="layer-grid" id="tpLeftLayerGrid"></div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="tpLeftCpi">Left Sensitivity (CPI)</label>
+                  <span class="value-chip" id="valTpLeftCpi">800</span>
+                </div>
+                <input type="range" id="tpLeftCpi" min="100" max="4000" step="50" />
+              </div>
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="tpScrollDivisorV">Vertical Scroll Divisor</label>
+                  <span class="value-chip" id="valTpScrollDivisorV">24</span>
+                </div>
+                <input type="range" id="tpScrollDivisorV" min="4" max="64" step="1" />
+              </div>
+            </div>
+            <div class="toggle-grid">
+              <label class="toggle-row"><span>Invert Vertical Scroll</span><input type="checkbox" id="tpScrollInvertV" /></label>
+              <label class="toggle-row"><span>Axis Lock</span><input type="checkbox" id="tpScrollAxisLock" /></label>
+            </div>
+          </div>
+
+          <div class="card" id="tpRightSideSection">
+            <div class="card-header">
+              <h2>Right Trackpad Mode &amp; Speed</h2>
+              <span class="pill pill-emerald" id="tpRightModeBadge">CURSOR ONLY</span>
+            </div>
+            <div class="mode-selector" id="tpRightDefaultModeSelector">
+              <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
+              <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
+              <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
+              <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
+            </div>
+            <div class="layer-box">
+              <div class="layer-head">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="tpRightLayerOverridesEnable" />
+                  <span>Enable Per-Layer Overrides (Right)</span>
+                </label>
+                <button type="button" id="btnTpResetRightLayers" class="btn btn-xs btn-ghost">Reset All</button>
+              </div>
+              <div class="layer-grid" id="tpRightLayerGrid"></div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="tpRightCpi">Right Sensitivity (CPI)</label>
+                  <span class="value-chip" id="valTpRightCpi">1000</span>
+                </div>
+                <input type="range" id="tpRightCpi" min="100" max="4000" step="50" />
+              </div>
+              <div class="form-group">
+                <div class="label-row">
+                  <label for="tpRightScrollDivisorV">Vertical Scroll Divisor</label>
+                  <span class="value-chip" id="valTpRightScrollDivisorV">24</span>
+                </div>
+                <input type="range" id="tpRightScrollDivisorV" min="4" max="64" step="1" />
+              </div>
+            </div>
+            <div class="toggle-grid">
+              <label class="toggle-row"><span>Invert Vertical Scroll</span><input type="checkbox" id="tpRightScrollInvertV" /></label>
+              <label class="toggle-row"><span>Axis Lock</span><input type="checkbox" id="tpRightScrollAxisLock" /></label>
+            </div>
           </div>
         </div>
       </section>
@@ -558,6 +761,43 @@
             <div class="half-meta">Live HSV Color Preview</div>
           </div>
         </div>
+      </div>
+
+      <div id="layerRgbCard" class="card" style="margin-top:16px;">
+        <div class="card-header">
+          <div>
+            <h2>Change RGB per Layer</h2>
+            <p class="card-desc" style="margin-bottom:0;">Automatically switch your keyboard's RGB color when changing layers. Split halves stay synced automatically.</p>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label class="toggle-chip">
+              <input type="checkbox" id="lrgbEnabled" />
+              <span>Enable Per-Layer RGB</span>
+            </label>
+            <button type="button" id="btnLrgbPreset" class="btn btn-xs btn-secondary">Apply ErgoKeeb Palette</button>
+            <button type="button" id="btnLrgbSave" class="btn btn-sm btn-emerald" disabled>Save Layer RGB to EEPROM</button>
+          </div>
+        </div>
+
+        <div id="lrgbUnsupportedNote" class="banner banner-warn hidden" style="margin-bottom:12px;">
+          <span><strong>Update firmware to enable live Per-Layer RGB.</strong> Your connected keyboard does not yet advertise ErgoKeeb Layer RGB support (<code>0x08/0x09</code>). Preview settings below or rebuild in ErgoKeeb Firmware Studio.</span>
+        </div>
+
+        <div class="form-row-2" style="margin-bottom:12px; align-items:end;">
+          <div class="form-group">
+            <label for="lrgbModeSelect">Override Mode</label>
+            <select id="lrgbModeSelect">
+              <option value="solid">Solid Color on Active Layers</option>
+              <option value="tint">Tint Current VialRGB Animation</option>
+            </select>
+          </div>
+          <label class="toggle-row" style="height:40px;">
+            <span>Follow Global Brightness Slider</span>
+            <input type="checkbox" id="lrgbUseGlobalVal" />
+          </label>
+        </div>
+
+        <div id="lrgbLayerGrid" class="layer-rgb-grid"></div>
       </div>
     </section>
 
