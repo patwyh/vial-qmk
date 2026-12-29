@@ -18,6 +18,7 @@
     both: { label: 'BOTH (C+S)', short: 'BOTH', pill: 'pill-violet', color: '#a78bfa' },
     arrows: { label: 'ARROW KEYS', short: 'ARROWS', pill: 'pill-amber', color: '#f59e0b' },
     cad_orbit: { label: 'CAD ORBIT+ZOOM', short: 'ORBIT+ZM', pill: 'pill-cyan', color: '#38bdf8' },
+    cad_orbit_only: { label: 'CAD ORBIT ONLY', short: 'ORBIT', pill: 'pill-cyan', color: '#0ea5e9' },
     cad_pan: { label: 'CAD PAN', short: 'PAN', pill: 'pill-violet', color: '#c084fc' },
     disabled: { label: 'DISABLED', short: 'OFF', pill: 'pill-rose', color: '#f43f5e' },
   };
@@ -330,6 +331,7 @@
           <option value="both" ${cur === 'both' ? 'selected' : ''}>Both (C+S)</option>
           <option value="arrows" ${cur === 'arrows' ? 'selected' : ''}>Arrow Keys (↑↓←→)</option>
           <option value="cad_orbit" ${cur === 'cad_orbit' ? 'selected' : ''}>CAD Orbit+Zoom (L/R Orbit, U/D Zoom)</option>
+          <option value="cad_orbit_only" ${cur === 'cad_orbit_only' ? 'selected' : ''}>CAD Orbit Only (Full 2D)</option>
           <option value="cad_pan" ${cur === 'cad_pan' ? 'selected' : ''}>CAD Pan (Auto-Hold)</option>
           <option value="disabled" ${cur === 'disabled' ? 'selected' : ''}>Disabled</option>
         </select>

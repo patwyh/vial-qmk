@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 1,
-  "updatedAt": "2026-12-29T15:51:07.159Z",
+  "schemaVersion": 2,
+  "updatedAt": "2026-12-29T17:05:42.847Z",
   "releases": [
     {
       "id": "ergokeeb_rev4_1_trackpad_standard",
@@ -23,7 +23,53 @@
           "sha256": "267a41eb9d880c57f84232d242137adc4c838405697a2116e928e3a02ddc84ba",
           "sha256Short": "267a41eb9d88"
         }
-      ]
+      ],
+      "history": []
+    },
+    {
+      "id": "ergokeeb_ekbox",
+      "keyboard": "ergokeeb/ekbox",
+      "keymap": "vial_trackball_right",
+      "displayName": "EKBOX",
+      "version": "v2026.12.30",
+      "notes": "Support Scroll per layer\nAdd CAD trackball function\nRGB per layer",
+      "pointingType": "single_trackball",
+      "processor": "RP2040",
+      "eeHands": true,
+      "publishedAt": "2026-12-29T17:05:42.847Z",
+      "files": [
+        {
+          "filename": "ergokeeb_rev4_1_trackball_dual_default.uf2",
+          "relPath": "ergokeeb_rev4_1_trackball_dual_default.uf2",
+          "role": "standard",
+          "label": "Standard UF2",
+          "url": "./firmware/ergokeeb_rev4_1_trackball_dual_default.uf2",
+          "sizeBytes": 179200,
+          "sha256": "ee6513c186012c4a1dd0171662641a2d0c2269503168311e7379d2f6a8292025",
+          "sha256Short": "ee6513c18601"
+        },
+        {
+          "filename": "ergokeeb_rev4_1_trackball_dual_default_left.uf2",
+          "relPath": "ergokeeb_rev4_1_trackball_dual_default_left.uf2",
+          "role": "left",
+          "label": "Left Half (EE_HANDS)",
+          "url": "./firmware/ergokeeb_rev4_1_trackball_dual_default_left.uf2",
+          "sizeBytes": 172032,
+          "sha256": "755c6f8231270b0ef94a7305d4dc9233c9d3105fd68fd32bc711ad8cebc87977",
+          "sha256Short": "755c6f823127"
+        },
+        {
+          "filename": "ergokeeb_rev4_1_trackball_dual_default_right.uf2",
+          "relPath": "ergokeeb_rev4_1_trackball_dual_default_right.uf2",
+          "role": "right",
+          "label": "Right Half (EE_HANDS)",
+          "url": "./firmware/ergokeeb_rev4_1_trackball_dual_default_right.uf2",
+          "sizeBytes": 172032,
+          "sha256": "926ec7e9f4536068e0bb38634840b3b68cb693e8dbdcb8aa9dd8a68b4bfae9f4",
+          "sha256Short": "926ec7e9f453"
+        }
+      ],
+      "history": []
     },
     {
       "id": "ergokeeb_ekbox_tb_r",
@@ -64,7 +110,8 @@
           "sha256": "4feef1b97027167cfe30d2448e81208a8b4b8bc8613393cd61c2e5c67d007b01",
           "sha256Short": "4feef1b97027"
         }
-      ]
+      ],
+      "history": []
     },
     {
       "id": "ergokeeb_rev4_1_trackball_dual",
@@ -87,7 +134,8 @@
           "sha256": "c488ee0c7d9e3e7a492a5dc8206b986eedbe0e735d938716869e0ff41be759aa",
           "sha256Short": "c488ee0c7d9e"
         }
-      ]
+      ],
+      "history": []
     },
     {
       "id": "ergokeeb_rev4_1_trackball_rightonly_standard",
@@ -110,7 +158,8 @@
           "sha256": "b44e6e617f1129984f63bd6c4e4d874200f6c4ada281ea78444f1e1b222ad330",
           "sha256Short": "b44e6e617f11"
         }
-      ]
+      ],
+      "history": []
     }
   ]
 }

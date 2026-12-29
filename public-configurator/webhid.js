@@ -22,8 +22,8 @@
     SET_CAD_CONFIG: 0x0D,
   };
 
-  const MODE_TO_NUM = { cursor: 0, scroll: 1, both: 2, disabled: 3, arrows: 4, cad_orbit: 5, cad_pan: 6, inherit: 0xFF };
-  const NUM_TO_MODE = { 0: 'cursor', 1: 'scroll', 2: 'both', 3: 'disabled', 4: 'arrows', 5: 'cad_orbit', 6: 'cad_pan', 0xFF: 'inherit' };
+  const MODE_TO_NUM = { cursor: 0, scroll: 1, both: 2, disabled: 3, arrows: 4, cad_orbit: 5, cad_pan: 6, cad_orbit_only: 7, inherit: 0xFF };
+  const NUM_TO_MODE = { 0: 'cursor', 1: 'scroll', 2: 'both', 3: 'disabled', 4: 'arrows', 5: 'cad_orbit', 6: 'cad_pan', 7: 'cad_orbit_only', 0xFF: 'inherit' };
 
   const SFLAG_INVERT_V = 1 << 0;
   const SFLAG_INVERT_H = 1 << 1;
