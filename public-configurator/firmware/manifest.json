@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-29T17:05:42.847Z",
+  "updatedAt": "2026-12-29T17:06:33.229Z",
   "releases": [
     {
       "id": "ergokeeb_rev4_1_trackpad_standard",
@@ -118,24 +118,47 @@
       "keyboard": "ergokeeb/rev4_1_trackball_dual",
       "keymap": "default",
       "displayName": "EKCorne TB",
-      "version": "v2026.12.29",
-      "notes": "CAD Orbit+Zoom (dual-side), Per-Layer CPI & RGB, Arrows Mode, Full QMK Layer Keycodes",
+      "version": "v2026.12.30",
+      "notes": "",
       "pointingType": "dual_trackball",
       "processor": "RP2040",
       "eeHands": false,
-      "publishedAt": "2026-12-29T15:36:52.631Z",
+      "publishedAt": "2026-12-29T17:06:33.229Z",
       "files": [
         {
           "filename": "ergokeeb_rev4_1_trackball_dual_default.uf2",
+          "relPath": "ergokeeb_rev4_1_trackball_dual_default.uf2",
           "role": "standard",
           "label": "Standard UF2",
           "url": "./firmware/ergokeeb_rev4_1_trackball_dual_default.uf2",
           "sizeBytes": 179200,
-          "sha256": "c488ee0c7d9e3e7a492a5dc8206b986eedbe0e735d938716869e0ff41be759aa",
-          "sha256Short": "c488ee0c7d9e"
+          "sha256": "ee6513c186012c4a1dd0171662641a2d0c2269503168311e7379d2f6a8292025",
+          "sha256Short": "ee6513c18601"
         }
       ],
-      "history": []
+      "history": [
+        {
+          "historyId": "v2026.12.29-1798558612",
+          "version": "v2026.12.29",
+          "notes": "CAD Orbit+Zoom (dual-side), Per-Layer CPI & RGB, Arrows Mode, Full QMK Layer Keycodes",
+          "keymap": "default",
+          "eeHands": false,
+          "publishedAt": "2026-12-29T15:36:52.631Z",
+          "archivedAt": "2026-12-29T17:06:31.381Z",
+          "files": [
+            {
+              "filename": "ergokeeb_rev4_1_trackball_dual_default.uf2",
+              "relPath": "history/ergokeeb_rev4_1_trackball_dual/v2026.12.29-1798558612/ergokeeb_rev4_1_trackball_dual_default.uf2",
+              "role": "standard",
+              "label": "Standard UF2",
+              "url": "./firmware/history/ergokeeb_rev4_1_trackball_dual/v2026.12.29-1798558612/ergokeeb_rev4_1_trackball_dual_default.uf2",
+              "sizeBytes": 179200,
+              "sha256": "c488ee0c7d9e3e7a492a5dc8206b986eedbe0e735d938716869e0ff41be759aa",
+              "sha256Short": "c488ee0c7d9e"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "ergokeeb_rev4_1_trackball_rightonly_standard",
