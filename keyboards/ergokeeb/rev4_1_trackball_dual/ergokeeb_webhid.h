@@ -325,11 +325,11 @@ static inline uint16_t ergokeeb_clamp_u16(uint16_t v, uint16_t lo, uint16_t hi) 
 }
 
 static inline uint8_t ergokeeb_sanitize_mode(uint8_t m, uint8_t fallback) {
-    return (m <= ERGOKEEB_TB_MODE_CAD_PAN) ? m : fallback;
+    return (m <= ERGOKEEB_TB_MODE_CAD_ORBIT_ONLY) ? m : fallback;
 }
 
 static inline uint8_t ergokeeb_sanitize_layer_mode(uint8_t m) {
-    if (m == ERGOKEEB_TB_MODE_INHERIT || m <= ERGOKEEB_TB_MODE_CAD_PAN) {
+    if (m == ERGOKEEB_TB_MODE_INHERIT || m <= ERGOKEEB_TB_MODE_CAD_ORBIT_ONLY) {
         return m;
     }
     return ERGOKEEB_TB_MODE_INHERIT;

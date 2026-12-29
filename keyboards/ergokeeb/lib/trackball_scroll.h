@@ -16,10 +16,15 @@ typedef enum {
     ERGOKEEB_TB_MODE_BOTH      = 2,    // Both cursor movement and scroll simultaneously
     ERGOKEEB_TB_MODE_DISABLED  = 3,    // Trackball movement disabled (buttons preserved)
     ERGOKEEB_TB_MODE_ARROWS    = 4,    // Direction/Arrow keys mode (Left/Right/Up/Down taps)
-    ERGOKEEB_TB_MODE_CAD_ORBIT = 5,    // CAD 3D Orbit (L/R) + Zoom (U/D) auto-hold
-    ERGOKEEB_TB_MODE_CAD_PAN   = 6,    // CAD 3D Auto-Hold Pan drag
-    ERGOKEEB_TB_MODE_INHERIT   = 0xFF, // Layer table sentinel: inherit side's default mode
+    ERGOKEEB_TB_MODE_CAD_ORBIT      = 5,    // CAD 3D Orbit (L/R) + Zoom (U/D) auto-hold
+    ERGOKEEB_TB_MODE_CAD_PAN        = 6,    // CAD 3D Auto-Hold Pan drag
+    ERGOKEEB_TB_MODE_CAD_ORBIT_ONLY = 7,    // CAD 3D Full 2D Auto-Hold Orbit (no zoom)
+    ERGOKEEB_TB_MODE_INHERIT        = 0xFF, // Layer table sentinel: inherit side's default mode
 } ergokeeb_tb_mode_t;
+
+static inline bool ergokeeb_mode_is_cad(ergokeeb_tb_mode_t mode) {
+    return mode == ERGOKEEB_TB_MODE_CAD_ORBIT || mode == ERGOKEEB_TB_MODE_CAD_PAN || mode == ERGOKEEB_TB_MODE_CAD_ORBIT_ONLY;
+}
 
 // CAD mouse button bits (matches QMK report_mouse_t.buttons)
 #define ERGOKEEB_MBTN_LEFT   (1U << 0)
@@ -154,6 +159,7 @@ static inline ergokeeb_cad_drag_step_out_t ergokeeb_cad_drag_step(
     bool                       zoom_invert,
     bool                       cad_mode_active,
     bool                       is_pan_mode,
+    bool                       allow_zoom,
     int16_t                    dx,
     int16_t                    dy,
     bool                       interrupt_by_other_cursor,
@@ -192,10 +198,11 @@ static inline ergokeeb_cad_drag_step_out_t ergokeeb_cad_drag_step(
             return out;
         }
 
-        if (is_pan_mode) {
-            ergokeeb_cad_chord_t chord = ergokeeb_get_cad_chord(profile, true);
+        if (is_pan_mode || !allow_zoom) {
+            // CAD Pan or full-2D CAD Orbit Only: engage immediately on any motion
+            ergokeeb_cad_chord_t chord = ergokeeb_get_cad_chord(profile, is_pan_mode);
             st->active     = true;
-            st->gesture    = ERGOKEEB_CAD_GESTURE_PAN;
+            st->gesture    = is_pan_mode ? ERGOKEEB_CAD_GESTURE_PAN : ERGOKEEB_CAD_GESTURE_ORBIT;
             st->buttons    = chord.buttons;
             st->mods       = chord.mods;
             st->last_ms    = now_ms;
@@ -266,7 +273,7 @@ static inline ergokeeb_cad_drag_step_out_t ergokeeb_cad_drag_step(
     if (st->gesture == ERGOKEEB_CAD_GESTURE_ZOOM) {
         out.zero_xy      = true;
         out.hold_buttons = 0;
-        if (is_pan_mode) {
+        if (is_pan_mode || !allow_zoom) {
             ergokeeb_cad_state_clear(st);
             return out;
         }
@@ -485,7 +492,7 @@ static inline ergokeeb_tb_mode_t ergokeeb_get_effective_mode(const ergokeeb_side
     ergokeeb_tb_mode_t mode = side->base_mode;
     if (cfg->layer_overrides_enable && active_layer < ERGOKEEB_MAX_LAYERS) {
         uint8_t ov = cfg->layer_modes[active_layer];
-        if (ov != ERGOKEEB_TB_MODE_INHERIT && ov <= ERGOKEEB_TB_MODE_CAD_PAN) {
+        if (ov != ERGOKEEB_TB_MODE_INHERIT && ov <= ERGOKEEB_TB_MODE_CAD_ORBIT_ONLY) {
             mode = (ergokeeb_tb_mode_t)ov;
         }
     }
@@ -516,7 +523,7 @@ static inline void ergokeeb_process_trackball_side(ergokeeb_side_scroll_state_t 
         return;
     }
 
-    if (mode == ERGOKEEB_TB_MODE_CURSOR || mode == ERGOKEEB_TB_MODE_CAD_ORBIT || mode == ERGOKEEB_TB_MODE_CAD_PAN) {
+    if (mode == ERGOKEEB_TB_MODE_CURSOR || ergokeeb_mode_is_cad(mode)) {
         return;
     }
 

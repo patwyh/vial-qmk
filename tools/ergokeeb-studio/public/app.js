@@ -280,6 +280,7 @@ const MODE_META = {
   both: { label: 'BOTH (C+S)', short: 'BOTH', pill: 'pill-violet' },
   arrows: { label: 'ARROW KEYS', short: 'ARROWS', pill: 'pill-amber' },
   cad_orbit: { label: 'CAD ORBIT+ZOOM', short: 'ORBIT+ZM', pill: 'pill-cyan' },
+  cad_orbit_only: { label: 'CAD ORBIT ONLY', short: 'ORBIT', pill: 'pill-cyan' },
   cad_pan: { label: 'CAD PAN', short: 'PAN', pill: 'pill-violet' },
   disabled: { label: 'DISABLED', short: 'OFF', pill: 'pill-rose' },
 };
@@ -332,6 +333,7 @@ function renderLayerModeGrid(containerId, side, tb, layerCount, layerNames) {
         <option value="both" ${cur === 'both' ? 'selected' : ''}>Both (C+S)</option>
         <option value="arrows" ${cur === 'arrows' ? 'selected' : ''}>Arrow Keys (↑↓←→)</option>
         <option value="cad_orbit" ${cur === 'cad_orbit' ? 'selected' : ''}>CAD Orbit+Zoom (L/R Orbit, U/D Zoom)</option>
+        <option value="cad_orbit_only" ${cur === 'cad_orbit_only' ? 'selected' : ''}>CAD Orbit Only (Full 2D)</option>
         <option value="cad_pan" ${cur === 'cad_pan' ? 'selected' : ''}>CAD Pan (Auto-Hold)</option>
         <option value="disabled" ${cur === 'disabled' ? 'selected' : ''}>Disabled</option>
       </select>
@@ -1220,7 +1222,7 @@ function initScrollSimulator() {
       $('simLastDelta').textContent = `cursor x:${lx} y:${ly}`;
       return;
     }
-    if (effMode === 'cad_orbit' || effMode === 'cad_pan') {
+    if (effMode === 'cad_orbit' || effMode === 'cad_orbit_only' || effMode === 'cad_pan') {
       const p = CAD_PROFILES[Number(Studio.settings.cad?.profile) || 0] || CAD_PROFILES[0];
       if (effMode === 'cad_orbit') {
         if (Math.abs(ly) > Math.abs(lx)) {
@@ -1229,6 +1231,8 @@ function initScrollSimulator() {
         } else {
           $('simLastDelta').textContent = `ORBIT [${p.orbit}] x:${lx} · stop resets`;
         }
+      } else if (effMode === 'cad_orbit_only') {
+        $('simLastDelta').textContent = `ORBIT [${p.orbit}] x:${lx} y:${ly} · stop resets`;
       } else {
         $('simLastDelta').textContent = `PAN [${p.pan}] x:${lx} y:${ly}`;
       }

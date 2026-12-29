@@ -666,7 +666,11 @@ static void ergokeeb_process_report_side(bool is_left, report_mouse_t *rep, uint
     }
 }
 
-static void ergokeeb_apply_cad_for_report(report_mouse_t *rep, bool is_left, bool cad_active, bool is_pan, bool interrupt_by_other) {
+static void ergokeeb_apply_cad_for_report(report_mouse_t *rep, bool is_left, ergokeeb_tb_mode_t cad_mode, bool interrupt_by_other) {
+    bool cad_active = ergokeeb_mode_is_cad(cad_mode);
+    bool is_pan     = (cad_mode == ERGOKEEB_TB_MODE_CAD_PAN);
+    bool allow_zoom = (cad_mode == ERGOKEEB_TB_MODE_CAD_ORBIT);
+
     uint8_t *inj = is_left ? &g_cad_injected_buttons_l : &g_cad_injected_buttons_r;
     // Clear buttons injected by CAD on the previous tick (QMK preserves local_mouse_report.buttons)
     if (*inj != 0) {
@@ -683,6 +687,7 @@ static void ergokeeb_apply_cad_for_report(report_mouse_t *rep, bool is_left, boo
         scfg->invert_v,
         cad_active,
         is_pan,
+        allow_zoom,
         (int16_t)rep->x,
         (int16_t)rep->y,
         interrupt_by_other,
@@ -720,8 +725,7 @@ report_mouse_t ergokeeb_tb_runtime_task_single(report_mouse_t mouse_report) {
     ergokeeb_tb_mode_t mode    = ergokeeb_get_effective_mode(&g_scroll_state.right, &g_right_scroll_config, active_layer);
     ergokeeb_process_report_side(false, &mouse_report, active_layer);
 #endif
-    bool cad_active = (mode == ERGOKEEB_TB_MODE_CAD_ORBIT || mode == ERGOKEEB_TB_MODE_CAD_PAN);
-    ergokeeb_apply_cad_for_report(&mouse_report, is_left, cad_active, mode == ERGOKEEB_TB_MODE_CAD_PAN, false);
+    ergokeeb_apply_cad_for_report(&mouse_report, is_left, mode, false);
     return mouse_report;
 }
 
@@ -734,8 +738,8 @@ static void ergokeeb_process_combined_sides(report_mouse_t *left_report, report_
     ergokeeb_process_report_side(true, left_report, active_layer);
     ergokeeb_process_report_side(false, right_report, active_layer);
 
-    bool l_cad = (l_mode == ERGOKEEB_TB_MODE_CAD_ORBIT || l_mode == ERGOKEEB_TB_MODE_CAD_PAN);
-    bool r_cad = (r_mode == ERGOKEEB_TB_MODE_CAD_ORBIT || r_mode == ERGOKEEB_TB_MODE_CAD_PAN);
+    bool l_cad = ergokeeb_mode_is_cad(l_mode);
+    bool r_cad = ergokeeb_mode_is_cad(r_mode);
     if (l_cad && r_cad) {
         ergokeeb_cad_dual_action_t act = ergokeeb_cad_dual_arbitrate(
             &g_cad_active_side,
@@ -752,7 +756,7 @@ static void ergokeeb_process_combined_sides(report_mouse_t *left_report, report_
             }
             right_report->x = 0;
             right_report->y = 0;
-            ergokeeb_apply_cad_for_report(left_report, true, true, l_mode == ERGOKEEB_TB_MODE_CAD_PAN, false);
+            ergokeeb_apply_cad_for_report(left_report, true, l_mode, false);
         } else if (act == ERGOKEEB_CAD_DUAL_RUN_RIGHT) {
             if (g_cad_injected_buttons_l != 0) {
                 left_report->buttons &= (uint8_t)~g_cad_injected_buttons_l;
@@ -760,7 +764,7 @@ static void ergokeeb_process_combined_sides(report_mouse_t *left_report, report_
             }
             left_report->x = 0;
             left_report->y = 0;
-            ergokeeb_apply_cad_for_report(right_report, false, true, r_mode == ERGOKEEB_TB_MODE_CAD_PAN, false);
+            ergokeeb_apply_cad_for_report(right_report, false, r_mode, false);
         } else if (act == ERGOKEEB_CAD_DUAL_HANDOFF_R) {
             if (g_cad_injected_buttons_r != 0) {
                 right_report->buttons &= (uint8_t)~g_cad_injected_buttons_r;
@@ -768,7 +772,7 @@ static void ergokeeb_process_combined_sides(report_mouse_t *left_report, report_
             }
             right_report->x = 0;
             right_report->y = 0;
-            ergokeeb_apply_cad_for_report(left_report, true, true, l_mode == ERGOKEEB_TB_MODE_CAD_PAN, true);
+            ergokeeb_apply_cad_for_report(left_report, true, l_mode, true);
         } else if (act == ERGOKEEB_CAD_DUAL_HANDOFF_L) {
             if (g_cad_injected_buttons_l != 0) {
                 left_report->buttons &= (uint8_t)~g_cad_injected_buttons_l;
@@ -776,7 +780,7 @@ static void ergokeeb_process_combined_sides(report_mouse_t *left_report, report_
             }
             left_report->x = 0;
             left_report->y = 0;
-            ergokeeb_apply_cad_for_report(right_report, false, true, r_mode == ERGOKEEB_TB_MODE_CAD_PAN, true);
+            ergokeeb_apply_cad_for_report(right_report, false, r_mode, true);
         }
     } else if (l_cad) {
         g_cad_active_side = 0;
@@ -785,7 +789,7 @@ static void ergokeeb_process_combined_sides(report_mouse_t *left_report, report_
             g_cad_injected_buttons_r = 0;
         }
         bool other_cursor = (r_mode == ERGOKEEB_TB_MODE_CURSOR) && (abs(right_report->x) + abs(right_report->y) >= 2);
-        ergokeeb_apply_cad_for_report(left_report, true, true, l_mode == ERGOKEEB_TB_MODE_CAD_PAN, other_cursor);
+        ergokeeb_apply_cad_for_report(left_report, true, l_mode, other_cursor);
     } else if (r_cad) {
         g_cad_active_side = 1;
         if (g_cad_injected_buttons_l != 0) {
@@ -793,13 +797,13 @@ static void ergokeeb_process_combined_sides(report_mouse_t *left_report, report_
             g_cad_injected_buttons_l = 0;
         }
         bool other_cursor = (l_mode == ERGOKEEB_TB_MODE_CURSOR) && (abs(left_report->x) + abs(left_report->y) >= 2);
-        ergokeeb_apply_cad_for_report(right_report, false, true, r_mode == ERGOKEEB_TB_MODE_CAD_PAN, other_cursor);
+        ergokeeb_apply_cad_for_report(right_report, false, r_mode, other_cursor);
     } else {
         if (g_cad_injected_buttons_r != 0) {
             right_report->buttons &= (uint8_t)~g_cad_injected_buttons_r;
             g_cad_injected_buttons_r = 0;
         }
-        ergokeeb_apply_cad_for_report(left_report, true, false, false, false);
+        ergokeeb_apply_cad_for_report(left_report, true, ERGOKEEB_TB_MODE_CURSOR, false);
     }
 }
 

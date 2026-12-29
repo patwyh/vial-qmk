@@ -40,6 +40,8 @@ function modeToMacro(mode, fallback = 'ERGOKEEB_TB_MODE_CURSOR') {
             return 'ERGOKEEB_TB_MODE_CAD_ORBIT';
         case 'cad_pan':
             return 'ERGOKEEB_TB_MODE_CAD_PAN';
+        case 'cad_orbit_only':
+            return 'ERGOKEEB_TB_MODE_CAD_ORBIT_ONLY';
         case 'inherit':
             return 'ERGOKEEB_TB_MODE_INHERIT';
         default:

@@ -4,12 +4,12 @@
   "keymap": "default",
   "activePreset": "ErgoKeeb Default (Left Scroll)",
   "metadata": {
-    "keyboardName": "EKCorne TB",
+    "keyboardName": "EKCorne TB Dual",
     "manufacturer": "ergokeeb",
     "maintainer": "ergokeeb",
     "vid": "0x4653",
     "pid": "0x0004",
-    "deviceVersion": "4.1.0",
+    "deviceVersion": "4.1.2",
     "layerCount": 6,
     "rgbMaxBrightness": 50,
     "handednessMode": "pin",
@@ -36,8 +36,8 @@
     "rightScrollInvertH": false,
     "rightScrollHorizontalEnable": true,
     "rightScrollAxisLock": false,
-    "leftCpi": 800,
-    "rightCpi": 1000,
+    "leftCpi": 1300,
+    "rightCpi": 1300,
     "snipeCpi": 400,
     "cpiStep": 200,
     "scrollDivisorV": 24,
@@ -52,7 +52,11 @@
     "rightRotation": 270,
     "rightInvertX": false,
     "rightInvertY": true,
-    "hiresScrollEnable": false
+    "hiresScrollEnable": false,
+    "leftLayerCpiEnable": false,
+    "leftLayerCpis": {},
+    "rightLayerCpiEnable": false,
+    "rightLayerCpis": {}
   },
   "autoMouse": {
     "enabled": true,
@@ -234,5 +238,76 @@
         "scrollTriggersAutoMouse": false
       }
     }
-  ]
+  ],
+  "cad": {
+    "profile": 0,
+    "releaseMs": 140,
+    "invertOrbitY": false,
+    "invertOrbitX": false,
+    "invertPan": false
+  },
+  "layerRgb": {
+    "enabled": true,
+    "tintOnly": false,
+    "useGlobalBrightness": true,
+    "layers": {
+      "0": {
+        "enabled": false,
+        "h": 128,
+        "s": 255,
+        "v": 180
+      },
+      "1": {
+        "enabled": true,
+        "h": 128,
+        "s": 255,
+        "v": 180
+      },
+      "2": {
+        "enabled": true,
+        "h": 28,
+        "s": 255,
+        "v": 180
+      },
+      "3": {
+        "enabled": true,
+        "h": 192,
+        "s": 255,
+        "v": 180
+      },
+      "4": {
+        "enabled": true,
+        "h": 85,
+        "s": 255,
+        "v": 180
+      },
+      "5": {
+        "enabled": true,
+        "h": 240,
+        "s": 255,
+        "v": 180
+      },
+      "6": {
+        "enabled": false,
+        "h": 160,
+        "s": 255,
+        "v": 180
+      },
+      "7": {
+        "enabled": false,
+        "h": 0,
+        "s": 0,
+        "v": 180
+      }
+    }
+  },
+  "trackpad": {
+    "diameterMm": 23,
+    "attenuation": "4X",
+    "tappingTerm": 200,
+    "tapEnable": true,
+    "secondaryTapEnable": true,
+    "circularScrollEnable": true,
+    "cursorGlideEnable": false
+  }
 }
