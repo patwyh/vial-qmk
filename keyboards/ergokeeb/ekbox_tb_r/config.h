@@ -99,7 +99,6 @@
 #define OS_DETECTION_DEBUG_ENABLE
 
 /* ErgoKeeb Studio Trackball Orientation */
-#define POINTING_DEVICE_ROTATION_270
 #define POINTING_DEVICE_INVERT_Y
 /* End ErgoKeeb Studio Trackball Orientation */
 

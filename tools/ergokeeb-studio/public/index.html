@@ -452,6 +452,53 @@
                 </div>
                 <p class="card-desc" style="margin-top:4px; font-size:11.5px;">Example: <code>(4, 6)</code> + <code>(4, 4)</code> on right side.</p>
               </div>
+
+              <div class="card hidden" id="trackpadSettingsCard">
+                <div class="card-header">
+                  <h2>Cirque Pinnacle Trackpad Settings</h2>
+                  <span class="pill pill-cyan">CIRQUE SPI/I2C</span>
+                </div>
+                <p class="card-desc">Configure Cirque Pinnacle diameter, touch sensitivity attenuation, tap timing, and built-in hardware gestures.</p>
+                <div class="form-row-3">
+                  <div class="form-group">
+                    <label for="tpDiameterMm">Diameter (mm)</label>
+                    <select id="tpDiameterMm">
+                      <option value="23">23 mm</option>
+                      <option value="35">35 mm</option>
+                      <option value="40">40 mm</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="tpAttenuation">Sensitivity (Atten.)</label>
+                    <select id="tpAttenuation">
+                      <option value="4X">4X (Standard / Flat)</option>
+                      <option value="3X">3X (Medium-High)</option>
+                      <option value="2X">2X (High / Curved)</option>
+                      <option value="1X">1X (Max Sensitivity)</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="tpTappingTerm">Tap Term (ms)</label>
+                    <input type="number" id="tpTappingTerm" min="50" max="500" step="10" />
+                  </div>
+                </div>
+                <label class="toggle-row">
+                  <span>Tap-to-Click (Single Tap = Left Click)</span>
+                  <input type="checkbox" id="tpTapEnable" />
+                </label>
+                <label class="toggle-row">
+                  <span>Secondary Tap (Corner Tap = Right Click)</span>
+                  <input type="checkbox" id="tpSecondaryTapEnable" />
+                </label>
+                <label class="toggle-row">
+                  <span>Circular Edge Scroll Gesture</span>
+                  <input type="checkbox" id="tpCircularScrollEnable" />
+                </label>
+                <label class="toggle-row">
+                  <span>Inertial Cursor Glide</span>
+                  <input type="checkbox" id="tpCursorGlideEnable" />
+                </label>
+              </div>
             </div>
           </div>
         </section>

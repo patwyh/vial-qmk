@@ -28,6 +28,12 @@
   const AMFLAG_SCROLL_TRIG = 1 << 1;
   const AMFLAG_TOGGLE_COMBO = 1 << 2;
 
+  const CAP_TRACKPAD = 1 << 7;
+  const TPFLAG_TAP = 1 << 0;
+  const TPFLAG_CIRCULAR_SCROLL = 1 << 1;
+  const TPFLAG_CURSOR_GLIDE = 1 << 2;
+  const TPFLAG_VALID = 1 << 7;
+
   // Universal VIA / Vial Raw HID interface filter:
   // matches all ErgoKeeb VIDs (0x4653, 0x4622, etc.) AND any other Vial/QMK keyboard.
   const UNIVERSAL_VIAL_FILTERS = [
@@ -217,6 +223,7 @@
         snipeActive: res[9] !== 0,
         autoMouseEnabled: (res[10] !== 0),
         hasAmToggleCombo: (caps & 0x40) !== 0,
+        hasTrackpad: (caps & CAP_TRACKPAD) !== 0,
         leftCpi: readU16LE(res, 11),
         rightCpi: readU16LE(res, 13),
         modelName: modelName || 'EKCorne TB',
@@ -259,6 +266,9 @@
         amToggleKey1Col: (r[27] === 0 && r[28] === 0 && (amf & AMFLAG_TOGGLE_COMBO) === 0) ? 6 : r[27] & 0x0F,
         amToggleKey2Row: (r[27] === 0 && r[28] === 0 && (amf & AMFLAG_TOGGLE_COMBO) === 0) ? 4 : (r[28] >> 4) & 0x0F,
         amToggleKey2Col: (r[27] === 0 && r[28] === 0 && (amf & AMFLAG_TOGGLE_COMBO) === 0) ? 4 : r[28] & 0x0F,
+        trackpadTapEnable: (r[29] & TPFLAG_VALID) !== 0 ? (r[29] & TPFLAG_TAP) !== 0 : true,
+        trackpadCircularScroll: (r[29] & TPFLAG_VALID) !== 0 ? (r[29] & TPFLAG_CIRCULAR_SCROLL) !== 0 : true,
+        trackpadCursorGlide: (r[29] & TPFLAG_VALID) !== 0 ? (r[29] & TPFLAG_CURSOR_GLIDE) !== 0 : false,
         autoMouseLayer: r[22],
         autoMouseTimeoutMs: readU16LE(r, 23),
         autoMouseThreshold: r[25] || 10,
@@ -301,6 +311,11 @@
                  (Math.max(0, Math.min(15, Math.round(cfg.amToggleKey1Col ?? 6))) & 0x0F));
         p[28] = (((Math.max(0, Math.min(15, Math.round(cfg.amToggleKey2Row ?? 4))) & 0x0F) << 4) |
                  (Math.max(0, Math.min(15, Math.round(cfg.amToggleKey2Col ?? 4))) & 0x0F));
+        p[29] =
+          TPFLAG_VALID |
+          (cfg.trackpadTapEnable !== false ? TPFLAG_TAP : 0) |
+          (cfg.trackpadCircularScroll !== false ? TPFLAG_CIRCULAR_SCROLL : 0) |
+          (cfg.trackpadCursorGlide ? TPFLAG_CURSOR_GLIDE : 0);
       });
       if (res[2] !== 0) throw new Error(`SET_CORE_CONFIG failed (status ${res[2]})`);
       return true;

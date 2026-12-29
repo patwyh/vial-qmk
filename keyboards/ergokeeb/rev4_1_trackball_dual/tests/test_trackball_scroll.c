@@ -627,6 +627,66 @@ static void test_webhid_am_two_key_toggle_roundtrip(void) {
     assert(am_k2 == ERGOKEEB_PACK_KEYPOS(4, 4));
 }
 
+static void test_webhid_trackpad_flags_roundtrip(void) {
+    ergokeeb_side_scroll_config_t   lcfg = default_cfg();
+    ergokeeb_side_scroll_config_t   rcfg = default_cfg();
+    ergokeeb_dual_trackball_state_t st   = default_state();
+    bool     am_en = true, sc_am = false;
+    uint8_t  am_layer = 4, am_thresh = 10;
+    uint16_t am_time = 650;
+    uint8_t  tp_flags = (uint8_t)(ERGOKEEB_TPFLAG_VALID | ERGOKEEB_TPFLAG_TAP_ENABLE | ERGOKEEB_TPFLAG_CIRCULAR_SCROLL);
+
+    assert(sizeof(ergokeeb_eeprom_config_t) <= 64);
+
+    ergokeeb_webhid_ctx_t ctx = {
+        .left_cfg = &lcfg, .right_cfg = &rcfg, .tb_state = &st,
+        .am_enabled = &am_en, .am_layer = &am_layer, .am_timeout_ms = &am_time,
+        .am_threshold = &am_thresh, .scroll_triggers_am = &sc_am,
+        .trackpad_flags = &tp_flags,
+        .layer_count = 6, .capabilities = ERGOKEEB_CAP_TRACKPAD, .model_name = "Corne TP Dual",
+        .get_active_layer = mock_get_layer, .apply_hardware = mock_apply_hw,
+        .save_eeprom = mock_save_ee, .load_defaults = mock_load_defaults,
+    };
+
+    // GET_INFO advertises ERGOKEEB_CAP_TRACKPAD
+    uint8_t info_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_GET_INFO};
+    assert(ergokeeb_webhid_handle_packet(info_pkt, 32, &ctx) == true);
+    assert((info_pkt[4] & ERGOKEEB_CAP_TRACKPAD) != 0);
+
+    // SET_CORE_CONFIG updates trackpad_flags (Tap OFF, Circular Scroll ON, Cursor Glide ON)
+    uint8_t set_pkt[32] = {0};
+    set_pkt[0] = ERGOKEEB_HID_CMD_ID;
+    set_pkt[1] = EK_HID_SET_CORE_CONFIG;
+    set_pkt[15] = 24; set_pkt[16] = 24; set_pkt[18] = 24; set_pkt[19] = 24;
+    set_pkt[21] = ERGOKEEB_AMFLAG_ENABLED;
+    set_pkt[22] = 4;
+    ergokeeb_write_u16_le(&set_pkt[23], 650);
+    set_pkt[25] = 10;
+    set_pkt[26] = 1;
+    set_pkt[29] = (uint8_t)(ERGOKEEB_TPFLAG_VALID | ERGOKEEB_TPFLAG_CIRCULAR_SCROLL | ERGOKEEB_TPFLAG_CURSOR_GLIDE);
+    assert(ergokeeb_webhid_handle_packet(set_pkt, 32, &ctx) == true);
+    assert((tp_flags & ERGOKEEB_TPFLAG_TAP_ENABLE) == 0);
+    assert((tp_flags & ERGOKEEB_TPFLAG_CIRCULAR_SCROLL) != 0);
+    assert((tp_flags & ERGOKEEB_TPFLAG_CURSOR_GLIDE) != 0);
+
+    // GET_CORE_CONFIG returns byte 29 intact
+    uint8_t get_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_GET_CORE_CONFIG};
+    assert(ergokeeb_webhid_handle_packet(get_pkt, 32, &ctx) == true);
+    assert(get_pkt[29] == (uint8_t)(ERGOKEEB_TPFLAG_VALID | ERGOKEEB_TPFLAG_CIRCULAR_SCROLL | ERGOKEEB_TPFLAG_CURSOR_GLIDE));
+
+    // Legacy zero-byte packet (VALID=0) must NOT clobber trackpad_flags
+    uint8_t legacy_pkt[32] = {0};
+    legacy_pkt[0] = ERGOKEEB_HID_CMD_ID;
+    legacy_pkt[1] = EK_HID_SET_CORE_CONFIG;
+    legacy_pkt[21] = ERGOKEEB_AMFLAG_ENABLED;
+    legacy_pkt[22] = 4;
+    ergokeeb_write_u16_le(&legacy_pkt[23], 650);
+    legacy_pkt[25] = 10;
+    assert(ergokeeb_webhid_handle_packet(legacy_pkt, 32, &ctx) == true);
+    assert((tp_flags & ERGOKEEB_TPFLAG_CURSOR_GLIDE) != 0);
+    assert((tp_flags & ERGOKEEB_TPFLAG_CIRCULAR_SCROLL) != 0);
+}
+
 int main(void) {
     printf("Running ErgoKeeb rev4_1_trackball_dual 4-mode & WebHID unit tests...\n");
     RUN_TEST(test_left_scroll_zeros_cursor_and_preserves_right);
@@ -649,6 +709,7 @@ int main(void) {
     RUN_TEST(test_auto_mouse_layer_does_not_shadow_layer1_scroll);
     RUN_TEST(test_am_two_key_toggle_state_machine);
     RUN_TEST(test_webhid_am_two_key_toggle_roundtrip);
+    RUN_TEST(test_webhid_trackpad_flags_roundtrip);
     printf("All %d tests passed!\n", tests_passed);
     return 0;
 }

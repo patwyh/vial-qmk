@@ -469,6 +469,19 @@ function loadOrSynthesizeSettings(repoRoot, keyboard, keymap) {
                 toggleKey2Row: parseNum('ERGOKEEB_AM_TOGGLE_KEY2_ROW', 4),
                 toggleKey2Col: parseNum('ERGOKEEB_AM_TOGGLE_KEY2_COL', 4),
             },
+            trackpad: {
+                diameterMm: parseNum('CIRQUE_PINNACLE_DIAMETER_MM', 23),
+                tapEnable: Boolean(parseActiveDefine(configText, 'CIRQUE_PINNACLE_TAP_ENABLE')),
+                secondaryTapEnable: Boolean(parseActiveDefine(configText, 'CIRQUE_PINNACLE_SECONDARY_TAP_ENABLE')),
+                circularScrollEnable: Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_GESTURES_SCROLL_ENABLE')),
+                cursorGlideEnable: Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_GESTURES_CURSOR_GLIDE_ENABLE')),
+                attenuation: (() => {
+                    const m = String(parseActiveDefine(configText, 'CIRQUE_PINNACLE_ATTENUATION') || '').match(/ADC_ATTENUATE_([1-4]X)/);
+                    if (m) return m[1];
+                    return parseActiveDefine(configText, 'CIRQUE_PINNACLE_CURVED_OVERLAY') ? '2X' : '4X';
+                })(),
+                tappingTerm: parseNum('CIRQUE_PINNACLE_TAPPING_TERM', 200),
+            },
             features: {
                 vial: parseRuleYesNo(rulesText, 'VIAL_ENABLE', true),
                 via: parseRuleYesNo(rulesText, 'VIA_ENABLE', true),

@@ -397,6 +397,32 @@ function renderAll() {
     $('amToggleComboFields').style.opacity = am.toggleComboEnabled ? '1' : '0.45';
   }
 
+  // Cirque Pinnacle Trackpad card (only shown on trackpad boards)
+  const tpCard = $('trackpadSettingsCard');
+  const isTrackpad = ['trackpad', 'dual_trackpad'].includes(Studio.activeBoardInfo?.pointingType);
+  if (tpCard) {
+    tpCard.classList.toggle('hidden', !isTrackpad);
+    if (isTrackpad) {
+      Studio.settings.trackpad = Studio.settings.trackpad || {
+        diameterMm: 23,
+        attenuation: '4X',
+        tappingTerm: 200,
+        tapEnable: true,
+        secondaryTapEnable: true,
+        circularScrollEnable: true,
+        cursorGlideEnable: false,
+      };
+      const tp = Studio.settings.trackpad;
+      if ($('tpDiameterMm')) $('tpDiameterMm').value = String(tp.diameterMm || 23);
+      if ($('tpAttenuation')) $('tpAttenuation').value = tp.attenuation || '4X';
+      if ($('tpTappingTerm')) $('tpTappingTerm').value = tp.tappingTerm ?? 200;
+      if ($('tpTapEnable')) $('tpTapEnable').checked = tp.tapEnable !== false;
+      if ($('tpSecondaryTapEnable')) $('tpSecondaryTapEnable').checked = tp.secondaryTapEnable !== false;
+      if ($('tpCircularScrollEnable')) $('tpCircularScrollEnable').checked = tp.circularScrollEnable !== false;
+      if ($('tpCursorGlideEnable')) $('tpCursorGlideEnable').checked = Boolean(tp.cursorGlideEnable);
+    }
+  }
+
   // Simulator Layer Switcher Pills
   const simPills = $('simLayerPills');
   simPills.innerHTML = '';
@@ -709,6 +735,18 @@ function bindFormControls() {
   bind('amToggleKey1Col', (el) => (Studio.settings.autoMouse.toggleKey1Col = Math.max(0, Math.min(15, Number(el.value) || 0))));
   bind('amToggleKey2Row', (el) => (Studio.settings.autoMouse.toggleKey2Row = Math.max(0, Math.min(15, Number(el.value) || 0))));
   bind('amToggleKey2Col', (el) => (Studio.settings.autoMouse.toggleKey2Col = Math.max(0, Math.min(15, Number(el.value) || 0))));
+
+  const ensureTp = () => {
+    Studio.settings.trackpad = Studio.settings.trackpad || {};
+    return Studio.settings.trackpad;
+  };
+  bind('tpDiameterMm', (el) => (ensureTp().diameterMm = Number(el.value)));
+  bind('tpAttenuation', (el) => (ensureTp().attenuation = el.value));
+  bind('tpTappingTerm', (el) => (ensureTp().tappingTerm = Math.max(50, Math.min(500, Number(el.value) || 200))));
+  bind('tpTapEnable', (el) => (ensureTp().tapEnable = el.checked));
+  bind('tpSecondaryTapEnable', (el) => (ensureTp().secondaryTapEnable = el.checked));
+  bind('tpCircularScrollEnable', (el) => (ensureTp().circularScrollEnable = el.checked));
+  bind('tpCursorGlideEnable', (el) => (ensureTp().cursorGlideEnable = el.checked));
 
   bind('mdKeyboardName', (el) => (Studio.settings.metadata.keyboardName = el.value));
   bind('mdManufacturer', (el) => (Studio.settings.metadata.manufacturer = el.value));

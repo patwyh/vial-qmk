@@ -267,6 +267,7 @@ function startFirmwareBuild(keyboard, keymap, clean, eeHandsSide = 'standard') {
     const child = spawn(QMK_MSYS_BASH, ['-lc', cmd], {
         cwd: REPO_ROOT,
         env: { ...process.env, MSYSTEM: 'MINGW64', CHERE_INVOKING: '1' },
+        windowsHide: true,
     });
     buildState.process = child;
 
@@ -359,7 +360,7 @@ function runScrollUnitTests(keyboard, keymap) {
         execFile(
             MINGW_GCC,
             ['-Wall', '-Wextra', '-Werror', '-O2', testSrc, '-o', outExe, '-lm'],
-            { cwd: REPO_ROOT, env, timeout: 15000 },
+            { cwd: REPO_ROOT, env, timeout: 15000, windowsHide: true },
             (compileErr, cStdout, cStderr) => {
                 if (compileErr) {
                     return resolve({
@@ -371,7 +372,7 @@ function runScrollUnitTests(keyboard, keymap) {
                     });
                 }
 
-                execFile(outExe, [], { cwd: REPO_ROOT, env, timeout: 10000 }, (runErr, rStdout, rStderr) => {
+                execFile(outExe, [], { cwd: REPO_ROOT, env, timeout: 10000, windowsHide: true }, (runErr, rStdout, rStderr) => {
                     const combined = (rStdout + '\n' + rStderr).trim();
                     const tests = [];
                     for (const line of combined.split(/\r?\n/)) {

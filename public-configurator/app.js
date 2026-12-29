@@ -44,6 +44,9 @@
     amToggleKey1Col: 6,
     amToggleKey2Row: 4,
     amToggleKey2Col: 4,
+    trackpadTapEnable: true,
+    trackpadCircularScroll: true,
+    trackpadCursorGlide: false,
   };
 
   const PRESETS = {
@@ -91,6 +94,7 @@
     hasTrackballHid: false,
     hasLeftTrackball: true,
     hasRightTrackball: true,
+    hasTrackpad: false,
     dirtyEeprom: false,
     syncTimer: null,
     testV: 0,
@@ -205,15 +209,19 @@
     $('tbGrid').classList.toggle('single-side', isSingleSide);
 
     const capPill = $('tbCapabilityPill');
+    const devLabel = state.hasTrackpad ? 'TRACKPAD' : 'TRACKBALL';
     if (showLeft && showRight) {
-      capPill.textContent = 'DUAL TRACKBALL (L + R)';
+      capPill.textContent = `DUAL ${devLabel} (L + R)`;
       capPill.className = 'pill pill-cyan';
     } else if (showRight) {
-      capPill.textContent = 'RIGHT TRACKBALL ONLY';
+      capPill.textContent = `RIGHT ${devLabel} ONLY`;
       capPill.className = 'pill pill-emerald';
     } else if (showLeft) {
-      capPill.textContent = 'LEFT TRACKBALL ONLY';
+      capPill.textContent = `LEFT ${devLabel} ONLY`;
       capPill.className = 'pill pill-cyan';
+    }
+    if ($('trackpadGesturesCard')) {
+      $('trackpadGesturesCard').classList.toggle('hidden', !(tbConnected && state.hasTrackpad));
     }
 
     const pill = $('connPill');
@@ -319,6 +327,9 @@
     if ($('amToggleComboFields')) {
       $('amToggleComboFields').style.opacity = c.amToggleComboEnabled ? '1' : '0.45';
     }
+    if ($('tpTapEnable')) $('tpTapEnable').checked = c.trackpadTapEnable !== false;
+    if ($('tpCircularScroll')) $('tpCircularScroll').checked = c.trackpadCircularScroll !== false;
+    if ($('tpCursorGlide')) $('tpCursorGlide').checked = Boolean(c.trackpadCursorGlide);
 
     updateConnectionUi();
   }
@@ -352,6 +363,7 @@
         state.previewLayer = info.activeLayer || 0;
         state.hasLeftTrackball = info.hasLeftTrackball !== false;
         state.hasRightTrackball = info.hasRightTrackball !== false;
+        state.hasTrackpad = Boolean(info.hasTrackpad);
 
         const hasUrlCfg = new URLSearchParams(window.location.search).has('cfg');
         if (hasUrlCfg && confirm(`Connected to ${deviceName}!\n\nApply the shared trackball link configuration to your keyboard now? (Cancel to load the keyboard's existing settings instead.)`)) {
@@ -456,6 +468,9 @@
     bind('amToggleKey1Col', (el) => (state.config.amToggleKey1Col = Math.max(0, Math.min(15, Number(el.value) || 0))));
     bind('amToggleKey2Row', (el) => (state.config.amToggleKey2Row = Math.max(0, Math.min(15, Number(el.value) || 0))));
     bind('amToggleKey2Col', (el) => (state.config.amToggleKey2Col = Math.max(0, Math.min(15, Number(el.value) || 0))));
+    bind('tpTapEnable', (el) => (state.config.trackpadTapEnable = el.checked));
+    bind('tpCircularScroll', (el) => (state.config.trackpadCircularScroll = el.checked));
+    bind('tpCursorGlide', (el) => (state.config.trackpadCursorGlide = el.checked));
 
     // Presets
     document.querySelectorAll('.preset-btn').forEach((btn) => {

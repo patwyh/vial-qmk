@@ -409,6 +409,27 @@
             </div>
             <p class="card-desc" style="margin-top:6px; font-size:11.5px;">Example: <code>(4, 6)</code> + <code>(4, 4)</code> on right side. Hover any key in the <strong>Keymap</strong> tab to see its <code>(Row, Col)</code> coordinate.</p>
           </div>
+
+          <!-- Cirque Pinnacle Trackpad Gestures (auto-shown on trackpad keyboards) -->
+          <div class="card hidden" id="trackpadGesturesCard">
+            <div class="card-header">
+              <h2>Cirque Trackpad Gestures</h2>
+              <span class="pill pill-cyan">LIVE WEBHID</span>
+            </div>
+            <p class="card-desc">Toggle built-in Cirque Pinnacle trackpad gestures live. Click <strong>Save to Keyboard</strong> to keep after reboot.</p>
+            <label class="toggle-row">
+              <span>Tap-to-Click (Single Tap = Left Click)</span>
+              <input type="checkbox" id="tpTapEnable" />
+            </label>
+            <label class="toggle-row">
+              <span>Circular Edge Scroll Gesture</span>
+              <input type="checkbox" id="tpCircularScroll" />
+            </label>
+            <label class="toggle-row">
+              <span>Inertial Cursor Glide</span>
+              <input type="checkbox" id="tpCursorGlide" />
+            </label>
+          </div>
         </div>
       </section>
     </section>

@@ -494,6 +494,86 @@ function syncAutoMouseToggleInConfigH(configHPath, settings) {
     }
 }
 
+function isCirqueConfig(configText, rulesText = '') {
+    return /CIRQUE_PINNACLE_/i.test(String(configText || '')) || /cirque_pinnacle/i.test(String(rulesText || ''));
+}
+
+function syncTrackpadConfigInConfigH(configHPath, settings, rulesText = '') {
+    if (!fs.existsSync(configHPath)) return;
+    const raw = fs.readFileSync(configHPath, 'utf8');
+    if (!isCirqueConfig(raw, rulesText)) return;
+
+    const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+    const startMarker = '/* ErgoKeeb Studio Trackpad Config */';
+    const endMarker = '/* End ErgoKeeb Studio Trackpad Config */';
+
+    const rawLines = raw.split(/\r?\n/);
+    const strippedLines = [];
+    let inManagedBlock = false;
+    for (const line of rawLines) {
+        if (line.trim() === startMarker) {
+            inManagedBlock = true;
+            if (strippedLines.length && strippedLines[strippedLines.length - 1].trim() === '') {
+                strippedLines.pop();
+            }
+            continue;
+        }
+        if (inManagedBlock) {
+            if (line.trim() === endMarker) inManagedBlock = false;
+            continue;
+        }
+        strippedLines.push(line);
+    }
+
+    const activeRegex = /^(\s*)#define\s+(CIRQUE_PINNACLE_(?:DIAMETER_MM|TAP_ENABLE|SECONDARY_TAP_ENABLE|ATTENUATION|TAPPING_TERM)|POINTING_DEVICE_GESTURES_(?:SCROLL_ENABLE|CURSOR_GLIDE_ENABLE)|ERGOKEEB_TP_CURSOR_GLIDE_DEFAULT)\b(.*)$/;
+    const cleanedLines = strippedLines.map((line) => {
+        const m = line.match(activeRegex);
+        if (!m) return line;
+        return `${m[1]}//#define ${m[2]}${m[3]}`;
+    });
+
+    const tp = settings?.trackpad || {};
+    const diam = [23, 35, 40].includes(Number(tp.diameterMm)) ? Number(tp.diameterMm) : 23;
+    const atten = ['1X', '2X', '3X', '4X'].includes(String(tp.attenuation || '').toUpperCase())
+        ? String(tp.attenuation).toUpperCase()
+        : '4X';
+    const tapTerm = clampInt(tp.tappingTerm, 50, 500, 200);
+
+    const blockLines = [
+        startMarker,
+        `#define CIRQUE_PINNACLE_DIAMETER_MM ${diam}`,
+        `#define CIRQUE_PINNACLE_ATTENUATION EXTREG__TRACK_ADCCONFIG__ADC_ATTENUATE_${atten}`,
+        `#define CIRQUE_PINNACLE_TAPPING_TERM ${tapTerm}`,
+    ];
+    if (tp.tapEnable !== false) blockLines.push('#define CIRQUE_PINNACLE_TAP_ENABLE');
+    if (tp.secondaryTapEnable !== false) blockLines.push('#define CIRQUE_PINNACLE_SECONDARY_TAP_ENABLE');
+    if (tp.circularScrollEnable !== false) blockLines.push('#define POINTING_DEVICE_GESTURES_SCROLL_ENABLE');
+    if (tp.cursorGlideEnable) {
+        blockLines.push('#define POINTING_DEVICE_GESTURES_CURSOR_GLIDE_ENABLE');
+        blockLines.push('#define ERGOKEEB_TP_CURSOR_GLIDE_DEFAULT 1');
+    } else {
+        blockLines.push('#define ERGOKEEB_TP_CURSOR_GLIDE_DEFAULT 0');
+    }
+    blockLines.push(endMarker);
+
+    const eeIdx = cleanedLines.findIndex((l) => /^\s*#define\s+EECONFIG_USER_DATA_SIZE\b/.test(l));
+    if (eeIdx >= 0) {
+        const needsLeadingBlank = eeIdx > 0 && cleanedLines[eeIdx - 1].trim() !== '';
+        const toInsert = needsLeadingBlank ? ['', ...blockLines, ''] : [...blockLines, ''];
+        cleanedLines.splice(eeIdx, 0, ...toInsert);
+    } else {
+        if (cleanedLines.length && cleanedLines[cleanedLines.length - 1].trim() !== '') {
+            cleanedLines.push('');
+        }
+        cleanedLines.push(...blockLines);
+    }
+
+    const next = cleanedLines.join(eol);
+    if (next !== raw) {
+        fs.writeFileSync(configHPath, next, 'utf8');
+    }
+}
+
 function applySettingsToKeyboard(repoRoot, keyboard, keymap, settings) {
     const paths = resolveKeyboardPaths(repoRoot, keyboard, keymap);
     const targetDir = paths.settingsDir;
@@ -595,6 +675,10 @@ function applySettingsToKeyboard(repoRoot, keyboard, keymap, settings) {
     if (!hasManagedInclude && settings.autoMouse) {
         syncAutoMouseToggleInConfigH(paths.configHPath, settings);
     }
+    if (!hasManagedInclude && settings.trackpad) {
+        const rulesTxt = fs.existsSync(paths.rulesMkPath) ? fs.readFileSync(paths.rulesMkPath, 'utf8') : '';
+        syncTrackpadConfigInConfigH(paths.configHPath, settings, rulesTxt);
+    }
 
     // 4. Sync keymap vial.json (name, VID, PID, lighting) when local to keyboard
     if (fs.existsSync(paths.vialJsonPath) && paths.keymapDir.startsWith(paths.leafDir)) {
@@ -646,5 +730,6 @@ module.exports = {
     syncHandednessInConfigH,
     syncTrackballOrientationInConfigH,
     syncAutoMouseToggleInConfigH,
+    syncTrackpadConfigInConfigH,
     applySettingsToKeyboard,
 };

@@ -382,6 +382,13 @@ function extractKeyboardGuideSpec(repoRoot, keyboard, keymap) {
         pointingMode,
         sensor,
         hasLiveWebHid,
+        trackpad: /cirque/i.test(sensor) ? {
+            diameterMm: Number(settings.trackpad?.diameterMm ?? (configText.match(/^\s*#define\s+CIRQUE_PINNACLE_DIAMETER_MM\s+(\d+)/m)?.[1] || 23)),
+            tapEnable: settings.trackpad?.tapEnable ?? /^\s*#define\s+CIRQUE_PINNACLE_TAP_ENABLE\b/m.test(configText),
+            secondaryTapEnable: settings.trackpad?.secondaryTapEnable ?? /^\s*#define\s+CIRQUE_PINNACLE_SECONDARY_TAP_ENABLE\b/m.test(configText),
+            circularScrollEnable: settings.trackpad?.circularScrollEnable ?? /^\s*#define\s+POINTING_DEVICE_GESTURES_SCROLL_ENABLE\b/m.test(configText),
+            cursorGlideEnable: settings.trackpad?.cursorGlideEnable ?? /^\s*#define\s+POINTING_DEVICE_GESTURES_CURSOR_GLIDE_ENABLE\b/m.test(configText),
+        } : null,
         trackball: {
             leftEnabled: pointingMode === 'combined' || pointingMode === 'left_only',
             rightEnabled: pointingMode === 'combined' || pointingMode === 'right_only',
@@ -733,6 +740,18 @@ function generateLocalGuide(spec, options = {}) {
         if (spec.specialKeys.length) {
             const uniq = [...new Set(spec.specialKeys.map((sk) => `\`${sk.key}\` (L${sk.layer})`))];
             lines.push(`- **Built-in Trackball Keys:** ${uniq.join(', ')}`);
+        }
+        if (spec.trackpad) {
+            lines.push(
+                '',
+                '### Cirque Pinnacle Trackpad Gestures',
+                '',
+                `- **Sensor Diameter:** ${spec.trackpad.diameterMm} mm`,
+                `- **Tap-to-Click:** ${spec.trackpad.tapEnable ? 'Enabled (single tap = left click)' : 'Disabled'}`,
+                `- **Secondary Tap:** ${spec.trackpad.secondaryTapEnable ? 'Enabled (corner tap = right click)' : 'Disabled'}`,
+                `- **Circular Edge Scroll:** ${spec.trackpad.circularScrollEnable ? 'Enabled (slide along outer edge)' : 'Disabled'}`,
+                `- **Inertial Cursor Glide:** ${spec.trackpad.cursorGlideEnable ? 'Enabled' : 'Disabled'}`
+            );
         }
     }
 

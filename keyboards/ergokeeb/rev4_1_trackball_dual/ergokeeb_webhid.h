@@ -25,6 +25,7 @@
 #define ERGOKEEB_CAP_LEFT_TRACKBALL   (1U << 4)
 #define ERGOKEEB_CAP_RIGHT_TRACKBALL  (1U << 5)
 #define ERGOKEEB_CAP_AM_TOGGLE_COMBO  (1U << 6)
+#define ERGOKEEB_CAP_TRACKPAD         (1U << 7)
 
 // Scroll flags bitmask (used in left_flags / right_flags)
 #define ERGOKEEB_SFLAG_INVERT_V       (1U << 0)
@@ -36,6 +37,13 @@
 #define ERGOKEEB_AMFLAG_ENABLED       (1U << 0)
 #define ERGOKEEB_AMFLAG_SCROLL_TRIG   (1U << 1)
 #define ERGOKEEB_AMFLAG_TOGGLE_COMBO  (1U << 2)
+
+// Cirque Pinnacle trackpad gesture flags bitmask (bit 7 = valid sentinel)
+#define ERGOKEEB_TPFLAG_TAP_ENABLE      (1U << 0)
+#define ERGOKEEB_TPFLAG_CIRCULAR_SCROLL (1U << 1)
+#define ERGOKEEB_TPFLAG_CURSOR_GLIDE    (1U << 2)
+#define ERGOKEEB_TPFLAG_VALID           (1U << 7)
+#define ERGOKEEB_TPFLAG_MASK            (ERGOKEEB_TPFLAG_TAP_ENABLE | ERGOKEEB_TPFLAG_CIRCULAR_SCROLL | ERGOKEEB_TPFLAG_CURSOR_GLIDE | ERGOKEEB_TPFLAG_VALID)
 
 // Packed matrix position helper (4-bit row [0..15] | 4-bit col [0..15])
 #define ERGOKEEB_PACK_KEYPOS(row, col) ((uint8_t)((((uint8_t)(row) & 0x0FU) << 4) | ((uint8_t)(col) & 0x0FU)))
@@ -164,6 +172,7 @@ typedef struct __attribute__((packed)) {
     uint8_t  right_layer_modes[ERGOKEEB_MAX_LAYERS];
     uint8_t  am_toggle_key1;
     uint8_t  am_toggle_key2;
+    uint8_t  trackpad_flags;
 } ergokeeb_eeprom_config_t;
 
 _Static_assert(sizeof(ergokeeb_eeprom_config_t) <= 64, "ergokeeb_eeprom_config_t exceeds 64-byte EECONFIG_USER_DATA_SIZE");
@@ -180,6 +189,7 @@ typedef struct {
     bool                            *am_toggle_combo_enabled;
     uint8_t                         *am_toggle_key1;
     uint8_t                         *am_toggle_key2;
+    uint8_t                         *trackpad_flags;
     uint8_t                          layer_count;
     uint8_t                          capabilities;
     const char                      *model_name;
@@ -250,6 +260,7 @@ static inline void ergokeeb_sanitize_eeprom_config(ergokeeb_eeprom_config_t *cfg
         cfg->left_layer_modes[i]  = ergokeeb_sanitize_layer_mode(cfg->left_layer_modes[i]);
         cfg->right_layer_modes[i] = ergokeeb_sanitize_layer_mode(cfg->right_layer_modes[i]);
     }
+    cfg->trackpad_flags &= ERGOKEEB_TPFLAG_MASK;
 }
 
 static inline void ergokeeb_pack_runtime_to_eeprom(const ergokeeb_webhid_ctx_t *ctx, ergokeeb_eeprom_config_t *out) {
@@ -286,6 +297,7 @@ static inline void ergokeeb_pack_runtime_to_eeprom(const ergokeeb_webhid_ctx_t *
     memcpy(out->right_layer_modes, ctx->right_cfg->layer_modes, ERGOKEEB_MAX_LAYERS);
     out->am_toggle_key1               = ctx->am_toggle_key1 ? *ctx->am_toggle_key1 : ERGOKEEB_PACK_KEYPOS(4, 6);
     out->am_toggle_key2               = ctx->am_toggle_key2 ? *ctx->am_toggle_key2 : ERGOKEEB_PACK_KEYPOS(4, 4);
+    out->trackpad_flags               = ctx->trackpad_flags ? (*ctx->trackpad_flags | ERGOKEEB_TPFLAG_VALID) : 0;
 }
 
 static inline void ergokeeb_apply_eeprom_to_runtime(const ergokeeb_eeprom_config_t *in, const ergokeeb_webhid_ctx_t *ctx) {
@@ -328,6 +340,9 @@ static inline void ergokeeb_apply_eeprom_to_runtime(const ergokeeb_eeprom_config
         ((cfg.auto_mouse_flags & ERGOKEEB_AMFLAG_TOGGLE_COMBO) != 0 || cfg.am_toggle_key1 != 0 || cfg.am_toggle_key2 != 0)) {
         *ctx->am_toggle_key1 = cfg.am_toggle_key1;
         *ctx->am_toggle_key2 = cfg.am_toggle_key2;
+    }
+    if (ctx->trackpad_flags && (cfg.trackpad_flags & ERGOKEEB_TPFLAG_VALID) != 0) {
+        *ctx->trackpad_flags = (cfg.trackpad_flags & ERGOKEEB_TPFLAG_MASK);
     }
     *ctx->am_layer                            = cfg.auto_mouse_layer;
     *ctx->am_timeout_ms                       = cfg.auto_mouse_timeout_ms;
@@ -399,6 +414,7 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
             data[25] = cfg.auto_mouse_threshold;
             data[27] = cfg.am_toggle_key1;
             data[28] = cfg.am_toggle_key2;
+            data[29] = cfg.trackpad_flags;
             return true;
         }
 
@@ -425,6 +441,9 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
             if ((data[21] & ERGOKEEB_AMFLAG_TOGGLE_COMBO) != 0 || data[27] != 0 || data[28] != 0) {
                 cfg.am_toggle_key1 = data[27];
                 cfg.am_toggle_key2 = data[28];
+            }
+            if ((data[29] & ERGOKEEB_TPFLAG_VALID) != 0) {
+                cfg.trackpad_flags = (data[29] & ERGOKEEB_TPFLAG_MASK);
             }
             bool save_now                    = (data[26] != 0);
 

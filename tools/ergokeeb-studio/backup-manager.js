@@ -37,7 +37,7 @@ function savePrefs(patch) {
 
 function runCmd(cmd, args, cwd, timeout = 30000) {
     return new Promise((resolve) => {
-        execFile(cmd, args, { cwd, timeout, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+        execFile(cmd, args, { cwd, timeout, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
             resolve({
                 ok: !err,
                 code: err && typeof err.code === 'number' ? err.code : err ? 1 : 0,

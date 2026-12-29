@@ -38,7 +38,7 @@
     "leftRotation": 90,
     "leftInvertX": false,
     "leftInvertY": true,
-    "rightRotation": 270,
+    "rightRotation": 0,
     "rightInvertX": false,
     "rightInvertY": true,
     "hiresScrollEnable": false,

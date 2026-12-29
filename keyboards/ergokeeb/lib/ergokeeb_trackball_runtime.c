@@ -21,6 +21,18 @@
 #include "ergokeeb_webhid.h"
 #include "ergokeeb_trackball_runtime.h"
 
+#if defined(POINTING_DEVICE_DRIVER_cirque_pinnacle_spi) || defined(POINTING_DEVICE_DRIVER_cirque_pinnacle_i2c)
+#    include "../../../drivers/sensors/cirque_pinnacle_gestures.h"
+#    define ERGOKEEB_IS_CIRQUE_TRACKPAD 1
+#    define ERGOKEEB_RT_TP_CAP ERGOKEEB_CAP_TRACKPAD
+#else
+#    define ERGOKEEB_RT_TP_CAP 0U
+#endif
+
+#ifndef ERGOKEEB_TP_CURSOR_GLIDE_DEFAULT
+#    define ERGOKEEB_TP_CURSOR_GLIDE_DEFAULT 0
+#endif
+
 /* Fallback defaults (can be overridden per keyboard in config.h) */
 #ifndef ERGOKEEB_MODEL_NAME
 #    define ERGOKEEB_MODEL_NAME "ErgoKeeb TB"
@@ -216,6 +228,22 @@ static bool                      g_am_toggle_combo_enabled = (ERGOKEEB_AM_TOGGLE
 static uint8_t                   g_am_toggle_key1          = ERGOKEEB_PACK_KEYPOS(ERGOKEEB_AM_TOGGLE_KEY1_ROW, ERGOKEEB_AM_TOGGLE_KEY1_COL);
 static uint8_t                   g_am_toggle_key2          = ERGOKEEB_PACK_KEYPOS(ERGOKEEB_AM_TOGGLE_KEY2_ROW, ERGOKEEB_AM_TOGGLE_KEY2_COL);
 static ergokeeb_am_combo_state_t g_am_combo_state          = {0};
+#ifdef ERGOKEEB_IS_CIRQUE_TRACKPAD
+static uint8_t                   g_trackpad_flags          = (uint8_t)(
+    ERGOKEEB_TPFLAG_VALID
+#    ifdef CIRQUE_PINNACLE_TAP_ENABLE
+    | ERGOKEEB_TPFLAG_TAP_ENABLE
+#    endif
+#    ifdef POINTING_DEVICE_GESTURES_SCROLL_ENABLE
+    | ERGOKEEB_TPFLAG_CIRCULAR_SCROLL
+#    endif
+#    if ERGOKEEB_TP_CURSOR_GLIDE_DEFAULT != 0
+    | ERGOKEEB_TPFLAG_CURSOR_GLIDE
+#    endif
+);
+#else
+static uint8_t                   g_trackpad_flags          = 0;
+#endif
 
 static void ergokeeb_populate_factory_defaults(ergokeeb_eeprom_config_t *cfg) {
     static const uint8_t default_left_layers[ERGOKEEB_MAX_LAYERS]  = ERGOKEEB_LEFT_LAYER_MODES;
@@ -255,6 +283,22 @@ static void ergokeeb_populate_factory_defaults(ergokeeb_eeprom_config_t *cfg) {
     cfg->auto_mouse_threshold  = AUTO_MOUSE_THRESHOLD;
     cfg->am_toggle_key1        = ERGOKEEB_PACK_KEYPOS(ERGOKEEB_AM_TOGGLE_KEY1_ROW, ERGOKEEB_AM_TOGGLE_KEY1_COL);
     cfg->am_toggle_key2        = ERGOKEEB_PACK_KEYPOS(ERGOKEEB_AM_TOGGLE_KEY2_ROW, ERGOKEEB_AM_TOGGLE_KEY2_COL);
+#ifdef ERGOKEEB_IS_CIRQUE_TRACKPAD
+    cfg->trackpad_flags        = (uint8_t)(
+        ERGOKEEB_TPFLAG_VALID
+#    ifdef CIRQUE_PINNACLE_TAP_ENABLE
+        | ERGOKEEB_TPFLAG_TAP_ENABLE
+#    endif
+#    ifdef POINTING_DEVICE_GESTURES_SCROLL_ENABLE
+        | ERGOKEEB_TPFLAG_CIRCULAR_SCROLL
+#    endif
+#    if ERGOKEEB_TP_CURSOR_GLIDE_DEFAULT != 0
+        | ERGOKEEB_TPFLAG_CURSOR_GLIDE
+#    endif
+    );
+#else
+    cfg->trackpad_flags        = 0;
+#endif
     memcpy(cfg->left_layer_modes, default_left_layers, ERGOKEEB_MAX_LAYERS);
     memcpy(cfg->right_layer_modes, default_right_layers, ERGOKEEB_MAX_LAYERS);
 }
@@ -298,6 +342,17 @@ static void ergokeeb_apply_hardware_cb(void) {
     set_auto_mouse_timeout(g_am_timeout_ms);
     set_auto_mouse_enable(g_am_enabled);
 #endif
+#ifdef ERGOKEEB_IS_CIRQUE_TRACKPAD
+#    if defined(CIRQUE_PINNACLE_TAP_ENABLE) && CIRQUE_PINNACLE_POSITION_MODE
+    cirque_pinnacle_enable_tap((g_trackpad_flags & ERGOKEEB_TPFLAG_TAP_ENABLE) != 0);
+#    endif
+#    ifdef CIRQUE_PINNACLE_CIRCULAR_SCROLL_ENABLE
+    cirque_pinnacle_enable_circular_scroll((g_trackpad_flags & ERGOKEEB_TPFLAG_CIRCULAR_SCROLL) != 0);
+#    endif
+#    ifdef POINTING_DEVICE_GESTURES_CURSOR_GLIDE_ENABLE
+    cirque_pinnacle_enable_cursor_glide((g_trackpad_flags & ERGOKEEB_TPFLAG_CURSOR_GLIDE) != 0);
+#    endif
+#endif
 }
 
 static void ergokeeb_save_eeprom_cb(const ergokeeb_eeprom_config_t *cfg) {
@@ -320,8 +375,9 @@ static const ergokeeb_webhid_ctx_t g_webhid_ctx = {
     .am_toggle_combo_enabled = &g_am_toggle_combo_enabled,
     .am_toggle_key1          = &g_am_toggle_key1,
     .am_toggle_key2          = &g_am_toggle_key2,
+    .trackpad_flags          = &g_trackpad_flags,
     .layer_count             = ERGOKEEB_RT_LAYER_COUNT,
-    .capabilities            = (uint8_t)(ERGOKEEB_RT_SIDE_CAPS | ERGOKEEB_CAP_PER_LAYER_4MODE | ERGOKEEB_RT_AM_CAP | ERGOKEEB_RT_EE_CAP | ERGOKEEB_CAP_AM_TOGGLE_COMBO),
+    .capabilities            = (uint8_t)(ERGOKEEB_RT_SIDE_CAPS | ERGOKEEB_CAP_PER_LAYER_4MODE | ERGOKEEB_RT_AM_CAP | ERGOKEEB_RT_EE_CAP | ERGOKEEB_CAP_AM_TOGGLE_COMBO | ERGOKEEB_RT_TP_CAP),
     .model_name         = ERGOKEEB_MODEL_NAME,
     .get_active_layer   = ergokeeb_get_active_layer_cb,
     .apply_hardware     = ergokeeb_apply_hardware_cb,
@@ -435,7 +491,7 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
 }
 #endif
 
-#if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
+#if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE) && !(defined(ERGOKEEB_IS_CIRQUE_TRACKPAD) && CIRQUE_PINNACLE_POSITION_MODE)
 bool auto_mouse_activation(report_mouse_t mouse_report) {
     static int16_t accum_x = 0;
     static int16_t accum_y = 0;
