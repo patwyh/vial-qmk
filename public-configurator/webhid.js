@@ -20,6 +20,8 @@
     SET_LAYER_CPI: 0x0B,
     GET_CAD_CONFIG: 0x0C,
     SET_CAD_CONFIG: 0x0D,
+    GET_ORIENT: 0x0E,
+    SET_ORIENT: 0x0F,
   };
 
   const MODE_TO_NUM = { cursor: 0, scroll: 1, both: 2, disabled: 3, arrows: 4, cad_orbit: 5, cad_pan: 6, cad_orbit_only: 7, inherit: 0xFF };
@@ -44,6 +46,11 @@
   const CAP2_LAYER_CPI = 1 << 1;
   const CAP2_ARROW_MODE = 1 << 2;
   const CAP2_CAD_MODE = 1 << 3;
+  const CAP2_SENSOR_ORIENT = 1 << 4;
+  const ORIENT_ROT_MASK = 0x03;
+  const ORIENT_INV_X = 1 << 2;
+  const ORIENT_INV_Y = 1 << 3;
+  const ORIENT_VALID = 1 << 7;
   const CADFLAG_INVERT_ORBIT_Y = 1 << 0;
   const CADFLAG_INVERT_ORBIT_X = 1 << 1;
   const CADFLAG_INVERT_PAN = 1 << 2;
@@ -250,6 +257,7 @@
         hasLayerCpi: (res[31] & CAP2_LAYER_CPI) !== 0,
         hasArrowMode: (res[31] & CAP2_ARROW_MODE) !== 0,
         hasCadMode: (res[31] & CAP2_CAD_MODE) !== 0,
+        hasSensorOrient: (res[31] & CAP2_SENSOR_ORIENT) !== 0,
         leftCpi: readU16LE(res, 11),
         rightCpi: readU16LE(res, 13),
         modelName: modelName || 'EKCorne TB',
@@ -409,6 +417,14 @@
           // Older firmware fallback
         }
       }
+      let orientCfg = {};
+      if (info.hasSensorOrient) {
+        try {
+          orientCfg = await this.getOrientConfig();
+        } catch {
+          // Older firmware fallback
+        }
+      }
       return {
         info,
         config: {
@@ -417,6 +433,7 @@
           rightLayerModes,
           ...layerCpi,
           ...cadCfg,
+          ...orientCfg,
         },
       };
     }
@@ -431,10 +448,45 @@
         // Older firmware without GET/SET_LAYER_CPI
       }
       try {
-        await this.setCadConfig(config, saveToEeprom);
+        await this.setCadConfig(config, false);
       } catch {
-        if (saveToEeprom) await this.saveEeprom();
+        // Older firmware without GET/SET_CAD_CONFIG
       }
+      try {
+        await this.setOrientConfig(config, false);
+      } catch {
+        // Older firmware without GET/SET_ORIENT
+      }
+      if (saveToEeprom) await this.saveEeprom();
+      return true;
+    }
+
+    async getOrientConfig() {
+      const res = await this._sendPacket(SUBCMD.GET_ORIENT);
+      if (res[2] !== 0) throw new Error(`GET_ORIENT failed (status ${res[2]})`);
+      const lb = res[3];
+      const rb = res[4];
+      return {
+        leftRotation: (lb & ORIENT_ROT_MASK) * 90,
+        leftInvertX: (lb & ORIENT_INV_X) !== 0,
+        leftInvertY: (lb & ORIENT_INV_Y) !== 0,
+        rightRotation: (rb & ORIENT_ROT_MASK) * 90,
+        rightInvertX: (rb & ORIENT_INV_X) !== 0,
+        rightInvertY: (rb & ORIENT_INV_Y) !== 0,
+      };
+    }
+
+    async setOrientConfig(cfg, saveToEeprom = false) {
+      const pack = (deg, invX, invY) => {
+        const q = Math.round((((Number(deg) || 0) % 360) + 360) % 360 / 90) & ORIENT_ROT_MASK;
+        return ORIENT_VALID | q | (invX ? ORIENT_INV_X : 0) | (invY ? ORIENT_INV_Y : 0);
+      };
+      const res = await this._sendPacket(SUBCMD.SET_ORIENT, (p) => {
+        p[2] = saveToEeprom ? 1 : 0;
+        p[3] = pack(cfg.leftRotation, cfg.leftInvertX, cfg.leftInvertY);
+        p[4] = pack(cfg.rightRotation, cfg.rightInvertX, cfg.rightInvertY);
+      });
+      if (res[2] !== 0) throw new Error(`SET_ORIENT failed (status ${res[2]})`);
       return true;
     }
 

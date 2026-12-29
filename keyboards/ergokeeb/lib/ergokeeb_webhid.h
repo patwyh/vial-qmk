@@ -56,6 +56,11 @@
 #define ERGOKEEB_CAP2_LAYER_CPI          (1U << 1)
 #define ERGOKEEB_CAP2_ARROW_MODE         (1U << 2)
 #define ERGOKEEB_CAP2_CAD_MODE           (1U << 3)
+#define ERGOKEEB_CAP2_SENSOR_ORIENT      (1U << 4)
+
+// Sensor Orientation EEPROM block (stored at offset 122 inside EECONFIG_USER_DATA_SIZE >= 126)
+#define ERGOKEEB_ORIENT_EEPROM_OFFSET    122
+#define ERGOKEEB_ORIENT_MAGIC            0x454FU // "EO"
 
 // CAD 3D Navigation EEPROM block (stored at offset 116 inside EECONFIG_USER_DATA_SIZE >= 122)
 #define ERGOKEEB_CAD_EEPROM_OFFSET       116
@@ -175,6 +180,8 @@ enum ergokeeb_hid_subcmd {
     EK_HID_SET_LAYER_CPI   = 0x0B,
     EK_HID_GET_CAD_CONFIG  = 0x0C,
     EK_HID_SET_CAD_CONFIG  = 0x0D,
+    EK_HID_GET_ORIENT      = 0x0E,
+    EK_HID_SET_ORIENT      = 0x0F,
 };
 
 enum ergokeeb_hid_status {
@@ -259,6 +266,22 @@ static inline bool ergokeeb_cad_config_is_valid(const ergokeeb_cad_config_eeprom
     return cad && cad->magic == ERGOKEEB_CAD_MAGIC && ((cad->flags & ERGOKEEB_CADFLAG_VALID) != 0);
 }
 
+// Persistent 4-byte packed Sensor Orientation block (stored at offset 122 inside EECONFIG_USER_DATA_SIZE >= 126)
+typedef struct __attribute__((packed)) {
+    uint16_t magic;
+    uint8_t  left_orient;
+    uint8_t  right_orient;
+} ergokeeb_orient_eeprom_t;
+
+_Static_assert(sizeof(ergokeeb_orient_eeprom_t) == 4, "ergokeeb_orient_eeprom_t must be 4 bytes");
+_Static_assert(ERGOKEEB_ORIENT_EEPROM_OFFSET + sizeof(ergokeeb_orient_eeprom_t) <= 128, "Orientation config exceeds 128-byte EECONFIG_USER_DATA_SIZE");
+
+static inline bool ergokeeb_orient_is_valid(const ergokeeb_orient_eeprom_t *orient) {
+    return orient && orient->magic == ERGOKEEB_ORIENT_MAGIC &&
+           ((orient->left_orient & ERGOKEEB_ORIENT_VALID) != 0) &&
+           ((orient->right_orient & ERGOKEEB_ORIENT_VALID) != 0);
+}
+
 static inline uint16_t ergokeeb_resolve_layer_cpi(
     const ergokeeb_layer_cpi_eeprom_t *lcpi,
     bool                               is_left,
@@ -310,6 +333,9 @@ typedef struct {
     ergokeeb_cad_config_eeprom_t    *cad_cfg;
     void (*save_cad_eeprom)(const ergokeeb_cad_config_eeprom_t *cad);
     void (*load_cad_defaults)(ergokeeb_cad_config_eeprom_t *cad);
+    ergokeeb_orient_eeprom_t        *orient_cfg;
+    void (*save_orient_eeprom)(const ergokeeb_orient_eeprom_t *orient);
+    void (*load_orient_defaults)(ergokeeb_orient_eeprom_t *orient);
 } ergokeeb_webhid_ctx_t;
 
 static inline uint8_t ergokeeb_clamp_u8(uint8_t v, uint8_t lo, uint8_t hi) {
@@ -619,6 +645,9 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
             if (ctx->cad_cfg && ctx->save_cad_eeprom) {
                 ctx->save_cad_eeprom(ctx->cad_cfg);
             }
+            if (ctx->orient_cfg && ctx->save_orient_eeprom) {
+                ctx->save_orient_eeprom(ctx->orient_cfg);
+            }
             data[2] = EK_HID_OK;
             return true;
         }
@@ -654,6 +683,12 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
                 ctx->load_cad_defaults(ctx->cad_cfg);
                 if (ctx->save_cad_eeprom) {
                     ctx->save_cad_eeprom(ctx->cad_cfg);
+                }
+            }
+            if (ctx->orient_cfg && ctx->load_orient_defaults) {
+                ctx->load_orient_defaults(ctx->orient_cfg);
+                if (ctx->save_orient_eeprom) {
+                    ctx->save_orient_eeprom(ctx->orient_cfg);
                 }
             }
             data[2] = EK_HID_OK;
@@ -753,6 +788,34 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
             ctx->cad_cfg->release_ms = ergokeeb_clamp_u16(ergokeeb_read_u16_le(&data[5]), 40, 1000);
             if (save_now && ctx->save_cad_eeprom) {
                 ctx->save_cad_eeprom(ctx->cad_cfg);
+            }
+            data[2] = EK_HID_OK;
+            return true;
+        }
+
+        case EK_HID_GET_ORIENT: {
+            if (!ctx->orient_cfg) {
+                data[2] = EK_HID_ERR_SUBCMD;
+                return true;
+            }
+            memset(&data[2], 0, 30);
+            data[2] = EK_HID_OK;
+            data[3] = ctx->orient_cfg->left_orient;
+            data[4] = ctx->orient_cfg->right_orient;
+            return true;
+        }
+
+        case EK_HID_SET_ORIENT: {
+            if (!ctx->orient_cfg) {
+                data[2] = EK_HID_ERR_SUBCMD;
+                return true;
+            }
+            bool save_now                 = (data[2] != 0);
+            ctx->orient_cfg->magic        = ERGOKEEB_ORIENT_MAGIC;
+            ctx->orient_cfg->left_orient  = (uint8_t)((data[3] & 0x0FU) | ERGOKEEB_ORIENT_VALID);
+            ctx->orient_cfg->right_orient = (uint8_t)((data[4] & 0x0FU) | ERGOKEEB_ORIENT_VALID);
+            if (save_now && ctx->save_orient_eeprom) {
+                ctx->save_orient_eeprom(ctx->orient_cfg);
             }
             data[2] = EK_HID_OK;
             return true;

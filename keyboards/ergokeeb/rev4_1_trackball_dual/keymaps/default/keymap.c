@@ -535,6 +535,74 @@ static void ergokeeb_populate_cad_defaults_cb(ergokeeb_cad_config_eeprom_t *cad)
     ergokeeb_populate_cad_defaults(cad);
 }
 
+static ergokeeb_orient_eeprom_t g_orient_cfg;
+
+static uint8_t ergokeeb_baked_left_orient(void) {
+    uint8_t rot = 0;
+#    if defined(POINTING_DEVICE_ROTATION_90)
+    rot = 1;
+#    elif defined(POINTING_DEVICE_ROTATION_180)
+    rot = 2;
+#    elif defined(POINTING_DEVICE_ROTATION_270)
+    rot = 3;
+#    endif
+    bool inv_x =
+#    if defined(POINTING_DEVICE_INVERT_X)
+        true;
+#    else
+        false;
+#    endif
+    bool inv_y =
+#    if defined(POINTING_DEVICE_INVERT_Y)
+        true;
+#    else
+        false;
+#    endif
+    return ergokeeb_pack_orient(rot, inv_x, inv_y);
+}
+
+static uint8_t ergokeeb_baked_right_orient(void) {
+    uint8_t rot = 0;
+#    if defined(POINTING_DEVICE_ROTATION_90_RIGHT)
+    rot = 1;
+#    elif defined(POINTING_DEVICE_ROTATION_180_RIGHT)
+    rot = 2;
+#    elif defined(POINTING_DEVICE_ROTATION_270_RIGHT)
+    rot = 3;
+#    endif
+    bool inv_x =
+#    if defined(POINTING_DEVICE_INVERT_X_RIGHT)
+        true;
+#    else
+        false;
+#    endif
+    bool inv_y =
+#    if defined(POINTING_DEVICE_INVERT_Y_RIGHT)
+        true;
+#    else
+        false;
+#    endif
+    return ergokeeb_pack_orient(rot, inv_x, inv_y);
+}
+
+static void ergokeeb_populate_orient_defaults(ergokeeb_orient_eeprom_t *orient) {
+    orient->magic        = ERGOKEEB_ORIENT_MAGIC;
+    orient->left_orient  = ergokeeb_baked_left_orient();
+    orient->right_orient = ergokeeb_baked_right_orient();
+}
+
+static void ergokeeb_save_orient_eeprom_cb(const ergokeeb_orient_eeprom_t *orient) {
+#    if (EECONFIG_USER_DATA_SIZE) >= 126
+    eeconfig_update_user_datablock(orient, ERGOKEEB_ORIENT_EEPROM_OFFSET, sizeof(ergokeeb_orient_eeprom_t));
+#    else
+    (void)orient;
+#    endif
+}
+
+static void ergokeeb_populate_orient_defaults_cb(ergokeeb_orient_eeprom_t *orient) {
+    ergokeeb_populate_orient_defaults(orient);
+}
+
 static const ergokeeb_webhid_ctx_t g_webhid_ctx = {
     .left_cfg           = &g_left_scroll_config,
     .right_cfg          = &g_right_scroll_config,
@@ -555,7 +623,7 @@ static const ergokeeb_webhid_ctx_t g_webhid_ctx = {
     .save_eeprom        = ergokeeb_save_eeprom_cb,
     .load_defaults      = ergokeeb_populate_factory_defaults,
     .layer_rgb               = &g_layer_rgb,
-    .capabilities_ext        = (uint8_t)(ERGOKEEB_CAP2_LAYER_RGB | ERGOKEEB_CAP2_LAYER_CPI | ERGOKEEB_CAP2_ARROW_MODE | ERGOKEEB_CAP2_CAD_MODE),
+    .capabilities_ext        = (uint8_t)(ERGOKEEB_CAP2_LAYER_RGB | ERGOKEEB_CAP2_LAYER_CPI | ERGOKEEB_CAP2_ARROW_MODE | ERGOKEEB_CAP2_CAD_MODE | ERGOKEEB_CAP2_SENSOR_ORIENT),
     .apply_layer_rgb         = ergokeeb_apply_layer_rgb_cb,
     .save_layer_rgb_eeprom   = ergokeeb_save_layer_rgb_eeprom_cb,
     .load_layer_rgb_defaults = ergokeeb_populate_layer_rgb_defaults_cb,
@@ -565,9 +633,14 @@ static const ergokeeb_webhid_ctx_t g_webhid_ctx = {
     .cad_cfg                 = &g_cad_cfg,
     .save_cad_eeprom         = ergokeeb_save_cad_eeprom_cb,
     .load_cad_defaults       = ergokeeb_populate_cad_defaults_cb,
+    .orient_cfg              = &g_orient_cfg,
+    .save_orient_eeprom      = ergokeeb_save_orient_eeprom_cb,
+    .load_orient_defaults    = ergokeeb_populate_orient_defaults_cb,
 };
 
 void eeconfig_init_user(void) {
+    ergokeeb_populate_orient_defaults(&g_orient_cfg);
+    ergokeeb_save_orient_eeprom_cb(&g_orient_cfg);
     ergokeeb_populate_cad_defaults(&g_cad_cfg);
     ergokeeb_save_cad_eeprom_cb(&g_cad_cfg);
     ergokeeb_populate_layer_cpi_defaults(&g_layer_cpi);
@@ -588,6 +661,21 @@ void pointing_device_init_user(void) {
 }
 
 void keyboard_post_init_user(void) {
+#    if (EECONFIG_USER_DATA_SIZE) >= 126
+    ergokeeb_orient_eeprom_t stored_orient;
+    memset(&stored_orient, 0, sizeof(stored_orient));
+    if (eeconfig_is_user_datablock_valid()) {
+        eeconfig_read_user_datablock(&stored_orient, ERGOKEEB_ORIENT_EEPROM_OFFSET, sizeof(stored_orient));
+    }
+    if (ergokeeb_orient_is_valid(&stored_orient)) {
+        g_orient_cfg = stored_orient;
+    } else {
+        ergokeeb_populate_orient_defaults(&g_orient_cfg);
+        ergokeeb_save_orient_eeprom_cb(&g_orient_cfg);
+    }
+#    else
+    ergokeeb_populate_orient_defaults(&g_orient_cfg);
+#    endif
 #    if (EECONFIG_USER_DATA_SIZE) >= 122
     ergokeeb_cad_config_eeprom_t stored_cad;
     memset(&stored_cad, 0, sizeof(stored_cad));
@@ -694,6 +782,9 @@ report_mouse_t pointing_device_task_combined_user(report_mouse_t left_report, re
         .arrow_y = 0,
         .buttons = right_report.buttons,
     };
+
+    ergokeeb_apply_sensor_orient(&left_d.x, &left_d.y, ergokeeb_baked_left_orient(), g_orient_cfg.left_orient);
+    ergokeeb_apply_sensor_orient(&right_d.x, &right_d.y, ergokeeb_baked_right_orient(), g_orient_cfg.right_orient);
 
     ergokeeb_process_trackball_side(&g_scroll_state.left, &g_left_scroll_config, &left_d, active_layer);
     ergokeeb_process_trackball_side(&g_scroll_state.right, &g_right_scroll_config, &right_d, active_layer);

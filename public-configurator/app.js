@@ -70,6 +70,12 @@
     cadInvertOrbitX: false,
     cadInvertOrbitY: false,
     cadInvertPan: false,
+    leftRotation: 90,
+    leftInvertX: false,
+    leftInvertY: true,
+    rightRotation: 270,
+    rightInvertX: false,
+    rightInvertY: true,
   };
 
   const ERGOKEEB_LRGB_PALETTE = [
@@ -483,6 +489,9 @@
     $('tbScrollInvertH').checked = Boolean(c.scrollInvertH);
     $('tbScrollHorizontalEnable').checked = Boolean(c.scrollHorizontalEnable);
     $('tbScrollAxisLock').checked = Boolean(c.scrollAxisLock);
+    if ($('tbLeftRotation')) $('tbLeftRotation').value = String(c.leftRotation ?? 90);
+    if ($('tbLeftInvertX')) $('tbLeftInvertX').checked = Boolean(c.leftInvertX);
+    if ($('tbLeftInvertY')) $('tbLeftInvertY').checked = Boolean(c.leftInvertY);
 
     // Right controls
     renderModeSelector('rightDefaultModeSelector', c.rightDefaultMode);
@@ -506,6 +515,9 @@
     $('tbRightScrollInvertH').checked = Boolean(c.rightScrollInvertH);
     $('tbRightScrollHorizontalEnable').checked = Boolean(c.rightScrollHorizontalEnable);
     $('tbRightScrollAxisLock').checked = Boolean(c.rightScrollAxisLock);
+    if ($('tbRightRotation')) $('tbRightRotation').value = String(c.rightRotation ?? 270);
+    if ($('tbRightInvertX')) $('tbRightInvertX').checked = Boolean(c.rightInvertX);
+    if ($('tbRightInvertY')) $('tbRightInvertY').checked = Boolean(c.rightInvertY);
 
     // Auto-Mouse
     $('amEnabled').checked = Boolean(c.autoMouseEnabled);
@@ -586,6 +598,9 @@
     if ($('tpScrollInvertH')) $('tpScrollInvertH').checked = Boolean(c.scrollInvertH);
     if ($('tpScrollHorizontalEnable')) $('tpScrollHorizontalEnable').checked = Boolean(c.scrollHorizontalEnable);
     if ($('tpScrollAxisLock')) $('tpScrollAxisLock').checked = Boolean(c.scrollAxisLock);
+    if ($('tpLeftRotation')) $('tpLeftRotation').value = String(c.leftRotation ?? 90);
+    if ($('tpLeftInvertX')) $('tpLeftInvertX').checked = Boolean(c.leftInvertX);
+    if ($('tpLeftInvertY')) $('tpLeftInvertY').checked = Boolean(c.leftInvertY);
 
     if ($('tpRightDefaultModeSelector')) renderModeSelector('tpRightDefaultModeSelector', c.rightDefaultMode);
     if ($('tpRightModeBadge')) {
@@ -606,6 +621,9 @@
     if ($('tpRightScrollInvertH')) $('tpRightScrollInvertH').checked = Boolean(c.rightScrollInvertH);
     if ($('tpRightScrollHorizontalEnable')) $('tpRightScrollHorizontalEnable').checked = Boolean(c.rightScrollHorizontalEnable);
     if ($('tpRightScrollAxisLock')) $('tpRightScrollAxisLock').checked = Boolean(c.rightScrollAxisLock);
+    if ($('tpRightRotation')) $('tpRightRotation').value = String(c.rightRotation ?? 270);
+    if ($('tpRightInvertX')) $('tpRightInvertX').checked = Boolean(c.rightInvertX);
+    if ($('tpRightInvertY')) $('tpRightInvertY').checked = Boolean(c.rightInvertY);
 
     const tpCadProf = CAD_PROFILES[Number(c.cadProfile) || 0] || CAD_PROFILES[0];
     if ($('tpCadProfileSelect')) $('tpCadProfileSelect').value = String(tpCadProf.id);
@@ -837,6 +855,9 @@
     bind('tbScrollInvertH', (el) => (state.config.scrollInvertH = el.checked));
     bind('tbScrollHorizontalEnable', (el) => (state.config.scrollHorizontalEnable = el.checked));
     bind('tbScrollAxisLock', (el) => (state.config.scrollAxisLock = el.checked));
+    bind('tbLeftRotation', (el) => (state.config.leftRotation = Number(el.value) || 0));
+    bind('tbLeftInvertX', (el) => (state.config.leftInvertX = el.checked));
+    bind('tbLeftInvertY', (el) => (state.config.leftInvertY = el.checked));
 
     bind('tbRightLayerOverridesEnable', (el) => (state.config.rightLayerOverridesEnable = el.checked));
     bind('tbRightCpi', (el) => (state.config.rightCpi = Number(el.value)));
@@ -848,6 +869,9 @@
     bind('tbRightScrollInvertH', (el) => (state.config.rightScrollInvertH = el.checked));
     bind('tbRightScrollHorizontalEnable', (el) => (state.config.rightScrollHorizontalEnable = el.checked));
     bind('tbRightScrollAxisLock', (el) => (state.config.rightScrollAxisLock = el.checked));
+    bind('tbRightRotation', (el) => (state.config.rightRotation = Number(el.value) || 0));
+    bind('tbRightInvertX', (el) => (state.config.rightInvertX = el.checked));
+    bind('tbRightInvertY', (el) => (state.config.rightInvertY = el.checked));
 
     bind('amEnabled', (el) => (state.config.autoMouseEnabled = el.checked));
     bind('amLayer', (el) => (state.config.autoMouseLayer = Number(el.value)));
@@ -890,6 +914,9 @@
     bind('tpScrollInvertH', (el) => (state.config.scrollInvertH = el.checked));
     bind('tpScrollHorizontalEnable', (el) => (state.config.scrollHorizontalEnable = el.checked));
     bind('tpScrollAxisLock', (el) => (state.config.scrollAxisLock = el.checked));
+    bind('tpLeftRotation', (el) => (state.config.leftRotation = Number(el.value) || 0));
+    bind('tpLeftInvertX', (el) => (state.config.leftInvertX = el.checked));
+    bind('tpLeftInvertY', (el) => (state.config.leftInvertY = el.checked));
     bind('tpRightLayerOverridesEnable', (el) => (state.config.rightLayerOverridesEnable = el.checked));
     bind('tpRightCpi', (el) => (state.config.rightCpi = Number(el.value)));
     bind('tpRightScrollDivisorV', (el) => (state.config.rightScrollDivisorV = Number(el.value)));
@@ -898,6 +925,9 @@
     bind('tpRightScrollInvertH', (el) => (state.config.rightScrollInvertH = el.checked));
     bind('tpRightScrollHorizontalEnable', (el) => (state.config.rightScrollHorizontalEnable = el.checked));
     bind('tpRightScrollAxisLock', (el) => (state.config.rightScrollAxisLock = el.checked));
+    bind('tpRightRotation', (el) => (state.config.rightRotation = Number(el.value) || 0));
+    bind('tpRightInvertX', (el) => (state.config.rightInvertX = el.checked));
+    bind('tpRightInvertY', (el) => (state.config.rightInvertY = el.checked));
     bind('tpCadProfileSelect', (el) => (state.config.cadProfile = Number(el.value) || 0));
     bind('tpCadReleaseMs', (el) => (state.config.cadReleaseMs = Number(el.value) || 140));
     bind('tpCadInvertOrbitX', (el) => (state.config.cadInvertOrbitX = el.checked));

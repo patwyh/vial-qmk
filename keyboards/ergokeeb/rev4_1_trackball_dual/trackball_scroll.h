@@ -617,4 +617,61 @@ static inline ergokeeb_trackball_deltas_t ergokeeb_combine_reports(ergokeeb_trac
     out.buttons = left.buttons | right.buttons;
     return out;
 }
+
+// Runtime sensor orientation byte:
+//   bits 0..1: rotation quarter-turns (0=0°, 1=90°, 2=180°, 3=270°)
+//   bit 2:     invert X
+//   bit 3:     invert Y
+//   bit 7:     valid sentinel
+#define ERGOKEEB_ORIENT_ROT_MASK 0x03U
+#define ERGOKEEB_ORIENT_INV_X    (1U << 2)
+#define ERGOKEEB_ORIENT_INV_Y    (1U << 3)
+#define ERGOKEEB_ORIENT_VALID    (1U << 7)
+#define ERGOKEEB_ORIENT_MASK     (ERGOKEEB_ORIENT_ROT_MASK | ERGOKEEB_ORIENT_INV_X | ERGOKEEB_ORIENT_INV_Y | ERGOKEEB_ORIENT_VALID)
+
+static inline uint8_t ergokeeb_pack_orient(uint8_t rot_quarter, bool inv_x, bool inv_y) {
+    return (uint8_t)((rot_quarter & ERGOKEEB_ORIENT_ROT_MASK) | (inv_x ? ERGOKEEB_ORIENT_INV_X : 0) | (inv_y ? ERGOKEEB_ORIENT_INV_Y : 0) | ERGOKEEB_ORIENT_VALID);
+}
+
+/**
+ * Transform (x, y) from QMK's compile-time baked orientation to the user's live target orientation.
+ * Mirrors QMK pointing_device_adjust_by_defines(): rotate first (90=(y,-x), 180=(-x,-y), 270=(-y,x)), then invert X/Y.
+ * When target == baked (ignoring VALID bit), this is a zero-cost no-op.
+ */
+static inline void ergokeeb_apply_sensor_orient(int16_t *x, int16_t *y, uint8_t baked_orient, uint8_t target_orient) {
+    uint8_t b = (uint8_t)(baked_orient & 0x0FU);
+    uint8_t t = (uint8_t)(target_orient & 0x0FU);
+    if (b == t) {
+        return;
+    }
+    int16_t vx = *x;
+    int16_t vy = *y;
+
+    // 1. Undo QMK's baked transform in reverse order: undo invert X/Y, then undo rotation
+    if (b & ERGOKEEB_ORIENT_INV_X) vx = (int16_t)-vx;
+    if (b & ERGOKEEB_ORIENT_INV_Y) vy = (int16_t)-vy;
+    uint8_t inv_rot = (uint8_t)((4U - (b & ERGOKEEB_ORIENT_ROT_MASK)) & 3U);
+    if (inv_rot == 1U) {
+        int16_t tmp = vx; vx = vy; vy = (int16_t)-tmp;
+    } else if (inv_rot == 2U) {
+        vx = (int16_t)-vx; vy = (int16_t)-vy;
+    } else if (inv_rot == 3U) {
+        int16_t tmp = vx; vx = (int16_t)-vy; vy = tmp;
+    }
+
+    // 2. Apply live target transform in QMK order: rotate first, then invert X/Y
+    uint8_t trot = (uint8_t)(t & ERGOKEEB_ORIENT_ROT_MASK);
+    if (trot == 1U) {
+        int16_t tmp = vx; vx = vy; vy = (int16_t)-tmp;
+    } else if (trot == 2U) {
+        vx = (int16_t)-vx; vy = (int16_t)-vy;
+    } else if (trot == 3U) {
+        int16_t tmp = vx; vx = (int16_t)-vy; vy = tmp;
+    }
+    if (t & ERGOKEEB_ORIENT_INV_X) vx = (int16_t)-vx;
+    if (t & ERGOKEEB_ORIENT_INV_Y) vy = (int16_t)-vy;
+
+    *x = ergokeeb_clamp_i16(vx, -127, 127);
+    *y = ergokeeb_clamp_i16(vy, -127, 127);
+}
 #endif // ERGOKEEB_TRACKBALL_SCROLL_H

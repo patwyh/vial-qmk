@@ -1172,6 +1172,104 @@ static void test_webhid_cad_config_roundtrip_and_reset(void) {
     assert(cad.profile == 0 && cad.release_ms == 140 && g_mock_cad_save_count == 2);
 }
 
+static ergokeeb_orient_eeprom_t g_mock_orient_eeprom;
+static int                      g_mock_orient_save_count = 0;
+
+static void mock_save_orient(const ergokeeb_orient_eeprom_t *o) {
+    g_mock_orient_eeprom = *o;
+    g_mock_orient_save_count++;
+}
+static void mock_load_orient_defaults(ergokeeb_orient_eeprom_t *o) {
+    o->magic        = ERGOKEEB_ORIENT_MAGIC;
+    o->left_orient  = ergokeeb_pack_orient(1, false, true);  // 90° + Invert Y
+    o->right_orient = ergokeeb_pack_orient(3, false, true);  // 270° + Invert Y
+}
+
+static void test_sensor_orient_transform_and_webhid(void) {
+    // 1. Identity fast-path (target == baked) leaves (x, y) untouched
+    int16_t x = 15, y = -23;
+    uint8_t baked_90y = ergokeeb_pack_orient(1, false, true);
+    ergokeeb_apply_sensor_orient(&x, &y, baked_90y, baked_90y);
+    assert(x == 15 && y == -23);
+
+    // 2. Roundtrip every (baked -> raw -> target) pair across all 4 rotations & inv flags
+    for (uint8_t br = 0; br < 4; br++) {
+        for (uint8_t bi = 0; bi < 4; bi++) {
+            uint8_t b = ergokeeb_pack_orient(br, (bi & 1) != 0, (bi & 2) != 0);
+            // Compute QMK baked output from raw (11, -7)
+            int16_t rx = 11, ry = -7;
+            int16_t bx = rx, by = ry;
+            ergokeeb_apply_sensor_orient(&bx, &by, ergokeeb_pack_orient(0, false, false), b);
+            // Undoing baked back to 0° must recover exact raw (11, -7)
+            int16_t ux = bx, uy = by;
+            ergokeeb_apply_sensor_orient(&ux, &uy, b, ergokeeb_pack_orient(0, false, false));
+            assert(ux == rx && uy == ry);
+        }
+    }
+
+    // 3. Changing from baked 90°+InvY to 270°+InvX matches direct raw->270°+InvX
+    int16_t a_x = 13, a_y = -5;
+    uint8_t target = ergokeeb_pack_orient(3, true, false);
+    ergokeeb_apply_sensor_orient(&a_x, &a_y, ergokeeb_pack_orient(0, false, false), baked_90y);
+    ergokeeb_apply_sensor_orient(&a_x, &a_y, baked_90y, target);
+    int16_t d_x = 13, d_y = -5;
+    ergokeeb_apply_sensor_orient(&d_x, &d_y, ergokeeb_pack_orient(0, false, false), target);
+    assert(a_x == d_x && a_y == d_y);
+
+    // 4. Clamping safety on -128 inversion
+    int16_t cx = -128, cy = -128;
+    ergokeeb_apply_sensor_orient(&cx, &cy, ergokeeb_pack_orient(0, false, false), ergokeeb_pack_orient(0, true, true));
+    assert(cx == 127 && cy == 127);
+
+    // 5. WebHID GET_INFO, SET_ORIENT, GET_ORIENT, RESET_DEFAULTS, & EEPROM bounds
+    assert(sizeof(ergokeeb_orient_eeprom_t) == 4);
+    assert(ERGOKEEB_ORIENT_EEPROM_OFFSET + sizeof(ergokeeb_orient_eeprom_t) <= 128);
+
+    ergokeeb_side_scroll_config_t   lcfg = default_cfg();
+    ergokeeb_side_scroll_config_t   rcfg = default_cfg();
+    ergokeeb_dual_trackball_state_t st   = default_state();
+    ergokeeb_orient_eeprom_t        ori;
+    mock_load_orient_defaults(&ori);
+    bool     am_en = true, sc_am = false;
+    uint8_t  am_layer = 4, am_thresh = 10;
+    uint16_t am_time = 650;
+    g_mock_orient_save_count = 0;
+
+    ergokeeb_webhid_ctx_t ctx = {
+        .left_cfg = &lcfg, .right_cfg = &rcfg, .tb_state = &st,
+        .am_enabled = &am_en, .am_layer = &am_layer, .am_timeout_ms = &am_time,
+        .am_threshold = &am_thresh, .scroll_triggers_am = &sc_am,
+        .layer_count = 6, .model_name = "EKCorne TB",
+        .get_active_layer = mock_get_layer, .apply_hardware = mock_apply_hw,
+        .save_eeprom = mock_save_ee, .load_defaults = mock_load_defaults,
+        .capabilities_ext = ERGOKEEB_CAP2_SENSOR_ORIENT,
+        .orient_cfg = &ori,
+        .save_orient_eeprom = mock_save_orient,
+        .load_orient_defaults = mock_load_orient_defaults,
+    };
+
+    uint8_t info_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_GET_INFO};
+    assert(ergokeeb_webhid_handle_packet(info_pkt, 32, &ctx) == true);
+    assert((info_pkt[31] & ERGOKEEB_CAP2_SENSOR_ORIENT) != 0);
+
+    uint8_t set_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_SET_ORIENT, 1, ergokeeb_pack_orient(2, true, false), ergokeeb_pack_orient(0, false, true)};
+    assert(ergokeeb_webhid_handle_packet(set_pkt, 32, &ctx) == true);
+    assert(set_pkt[2] == EK_HID_OK && g_mock_orient_save_count == 1);
+    assert(ergokeeb_orient_is_valid(&g_mock_orient_eeprom));
+
+    uint8_t get_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_GET_ORIENT};
+    assert(ergokeeb_webhid_handle_packet(get_pkt, 32, &ctx) == true);
+    assert(get_pkt[2] == EK_HID_OK);
+    assert(get_pkt[3] == ergokeeb_pack_orient(2, true, false));
+    assert(get_pkt[4] == ergokeeb_pack_orient(0, false, true));
+
+    uint8_t rst_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_RESET_DEFAULTS};
+    assert(ergokeeb_webhid_handle_packet(rst_pkt, 32, &ctx) == true);
+    assert(ori.left_orient == ergokeeb_pack_orient(1, false, true));
+    assert(ori.right_orient == ergokeeb_pack_orient(3, false, true));
+    assert(g_mock_orient_save_count == 2);
+}
+
 int main(void) {
     printf("Running ErgoKeeb rev4_1_trackball_dual 4-mode & WebHID unit tests...\n");
     RUN_TEST(test_left_scroll_zeros_cursor_and_preserves_right);
@@ -1204,6 +1302,7 @@ int main(void) {
     RUN_TEST(test_cad_both_sides_orbit_zoom_arbitration);
     RUN_TEST(test_cad_orbit_only_mode);
     RUN_TEST(test_webhid_cad_config_roundtrip_and_reset);
+    RUN_TEST(test_sensor_orient_transform_and_webhid);
     printf("All %d tests passed!\n", tests_passed);
     return 0;
 }
