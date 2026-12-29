@@ -151,6 +151,18 @@
 #ifndef ERGOKEEB_AM_TOGGLE_KEY2_COL
 #    define ERGOKEEB_AM_TOGGLE_KEY2_COL 4
 #endif
+#ifndef ERGOKEEB_LEFT_LAYER_CPI_ENABLE
+#    define ERGOKEEB_LEFT_LAYER_CPI_ENABLE 0
+#endif
+#ifndef ERGOKEEB_RIGHT_LAYER_CPI_ENABLE
+#    define ERGOKEEB_RIGHT_LAYER_CPI_ENABLE 0
+#endif
+#ifndef ERGOKEEB_LEFT_LAYER_CPIS
+#    define ERGOKEEB_LEFT_LAYER_CPIS { 0, 0, 0, 0, 0, 0, 0, 0 }
+#endif
+#ifndef ERGOKEEB_RIGHT_LAYER_CPIS
+#    define ERGOKEEB_RIGHT_LAYER_CPIS { 0, 0, 0, 0, 0, 0, 0, 0 }
+#endif
 
 #ifdef DYNAMIC_KEYMAP_LAYER_COUNT
 #    define ERGOKEEB_RT_LAYER_COUNT DYNAMIC_KEYMAP_LAYER_COUNT
@@ -247,6 +259,81 @@ static uint8_t                   g_trackpad_flags          = 0;
 #endif
 static ergokeeb_layer_rgb_eeprom_t        g_layer_rgb;
 static ergokeeb_layer_rgb_runtime_state_t g_layer_rgb_rt = {0};
+static ergokeeb_layer_cpi_eeprom_t        g_layer_cpi;
+#if (defined(SPLIT_POINTING_ENABLE) && defined(POINTING_DEVICE_COMBINED)) || defined(POINTING_DEVICE_LEFT)
+static uint16_t                           g_applied_left_cpi  = 0;
+#endif
+#if (defined(SPLIT_POINTING_ENABLE) && defined(POINTING_DEVICE_COMBINED)) || !defined(POINTING_DEVICE_LEFT)
+static uint16_t                           g_applied_right_cpi = 0;
+#endif
+
+static void ergokeeb_populate_layer_cpi_defaults(ergokeeb_layer_cpi_eeprom_t *lcpi) {
+    static const uint16_t def_left[ERGOKEEB_LAYER_CPI_MAX_LAYERS]  = ERGOKEEB_LEFT_LAYER_CPIS;
+    static const uint16_t def_right[ERGOKEEB_LAYER_CPI_MAX_LAYERS] = ERGOKEEB_RIGHT_LAYER_CPIS;
+    memset(lcpi, 0, sizeof(*lcpi));
+    lcpi->magic = ERGOKEEB_LAYER_CPI_MAGIC;
+    lcpi->flags = (uint8_t)(
+        ERGOKEEB_LCPI_VALID |
+        ((ERGOKEEB_LEFT_LAYER_CPI_ENABLE != 0) ? ERGOKEEB_LCPI_LEFT_ENABLE : 0) |
+        ((ERGOKEEB_RIGHT_LAYER_CPI_ENABLE != 0) ? ERGOKEEB_LCPI_RIGHT_ENABLE : 0)
+    );
+    for (uint8_t i = 0; i < ERGOKEEB_LAYER_CPI_MAX_LAYERS; i++) {
+        lcpi->left_cpi_div50[i]  = def_left[i]  > 0 ? (uint8_t)ergokeeb_clamp_u16(ergokeeb_clamp_cpi(def_left[i]) / 50, 2, 255) : 0;
+        lcpi->right_cpi_div50[i] = def_right[i] > 0 ? (uint8_t)ergokeeb_clamp_u16(ergokeeb_clamp_cpi(def_right[i]) / 50, 2, 255) : 0;
+    }
+}
+
+static void ergokeeb_sync_active_cpi(uint8_t active_layer, bool force) {
+#if defined(SPLIT_POINTING_ENABLE) && defined(POINTING_DEVICE_COMBINED)
+    uint16_t target_l = ergokeeb_resolve_layer_cpi(&g_layer_cpi, true, active_layer, g_scroll_state.left_cpi);
+    uint16_t target_r = g_scroll_state.snipe_active
+                            ? g_scroll_state.snipe_cpi
+                            : ergokeeb_resolve_layer_cpi(&g_layer_cpi, false, active_layer, g_scroll_state.right_cpi);
+    if (force || target_l != g_applied_left_cpi) {
+        pointing_device_set_cpi_on_side(true, target_l);
+        g_applied_left_cpi = target_l;
+    }
+    if (force || target_r != g_applied_right_cpi) {
+        pointing_device_set_cpi_on_side(false, target_r);
+        g_applied_right_cpi = target_r;
+    }
+#elif defined(POINTING_DEVICE_LEFT)
+    uint16_t target_s = g_scroll_state.snipe_active
+                            ? g_scroll_state.snipe_cpi
+                            : ergokeeb_resolve_layer_cpi(&g_layer_cpi, true, active_layer, g_scroll_state.left_cpi);
+    if (force || target_s != g_applied_left_cpi) {
+        pointing_device_set_cpi(target_s);
+        g_applied_left_cpi = target_s;
+    }
+#else
+    uint16_t target_r = g_scroll_state.snipe_active
+                            ? g_scroll_state.snipe_cpi
+                            : ergokeeb_resolve_layer_cpi(&g_layer_cpi, false, active_layer, g_scroll_state.right_cpi);
+    if (force || target_r != g_applied_right_cpi) {
+        pointing_device_set_cpi(target_r);
+        g_applied_right_cpi = target_r;
+    }
+#endif
+}
+
+static void ergokeeb_emit_arrow_taps(int8_t ax, int8_t ay) {
+    while (ax > 0) {
+        tap_code(KC_RGHT);
+        ax--;
+    }
+    while (ax < 0) {
+        tap_code(KC_LEFT);
+        ax++;
+    }
+    while (ay > 0) {
+        tap_code(KC_DOWN);
+        ay--;
+    }
+    while (ay < 0) {
+        tap_code(KC_UP);
+        ay++;
+    }
+}
 
 static void ergokeeb_populate_factory_defaults(ergokeeb_eeprom_config_t *cfg) {
     static const uint8_t default_left_layers[ERGOKEEB_MAX_LAYERS]  = ERGOKEEB_LEFT_LAYER_MODES;
@@ -331,14 +418,7 @@ static uint8_t ergokeeb_get_active_layer_cb(void) {
 }
 
 static void ergokeeb_apply_hardware_cb(void) {
-#if defined(SPLIT_POINTING_ENABLE) && defined(POINTING_DEVICE_COMBINED)
-    pointing_device_set_cpi_on_side(true, g_scroll_state.left_cpi);
-    pointing_device_set_cpi_on_side(false, g_scroll_state.snipe_active ? g_scroll_state.snipe_cpi : g_scroll_state.right_cpi);
-#elif defined(POINTING_DEVICE_LEFT)
-    pointing_device_set_cpi(g_scroll_state.snipe_active ? g_scroll_state.snipe_cpi : g_scroll_state.left_cpi);
-#else
-    pointing_device_set_cpi(g_scroll_state.snipe_active ? g_scroll_state.snipe_cpi : g_scroll_state.right_cpi);
-#endif
+    ergokeeb_sync_active_cpi(ergokeeb_get_effective_active_layer(false), true);
 #ifdef POINTING_DEVICE_AUTO_MOUSE_ENABLE
     auto_mouse_layer_off();
     set_auto_mouse_layer(g_am_layer);
@@ -383,6 +463,18 @@ static void ergokeeb_populate_layer_rgb_defaults_cb(ergokeeb_layer_rgb_eeprom_t 
     ergokeeb_layer_rgb_populate_defaults(lrgb);
 }
 
+static void ergokeeb_save_layer_cpi_eeprom_cb(const ergokeeb_layer_cpi_eeprom_t *lcpi) {
+#if defined(EECONFIG_USER_DATA_SIZE) && (EECONFIG_USER_DATA_SIZE) >= 120
+    eeconfig_update_user_datablock(lcpi, ERGOKEEB_LAYER_CPI_EEPROM_OFFSET, sizeof(ergokeeb_layer_cpi_eeprom_t));
+#else
+    (void)lcpi;
+#endif
+}
+
+static void ergokeeb_populate_layer_cpi_defaults_cb(ergokeeb_layer_cpi_eeprom_t *lcpi) {
+    ergokeeb_populate_layer_cpi_defaults(lcpi);
+}
+
 static const ergokeeb_webhid_ctx_t g_webhid_ctx = {
     .left_cfg           = &g_left_scroll_config,
     .right_cfg          = &g_right_scroll_config,
@@ -404,13 +496,18 @@ static const ergokeeb_webhid_ctx_t g_webhid_ctx = {
     .save_eeprom        = ergokeeb_save_eeprom_cb,
     .load_defaults      = ergokeeb_populate_factory_defaults,
     .layer_rgb               = &g_layer_rgb,
-    .capabilities_ext        = ERGOKEEB_CAP2_LAYER_RGB,
+    .capabilities_ext        = (uint8_t)(ERGOKEEB_CAP2_LAYER_RGB | ERGOKEEB_CAP2_LAYER_CPI | ERGOKEEB_CAP2_ARROW_MODE),
     .apply_layer_rgb         = ergokeeb_apply_layer_rgb_cb,
     .save_layer_rgb_eeprom   = ergokeeb_save_layer_rgb_eeprom_cb,
     .load_layer_rgb_defaults = ergokeeb_populate_layer_rgb_defaults_cb,
+    .layer_cpi               = &g_layer_cpi,
+    .save_layer_cpi_eeprom   = ergokeeb_save_layer_cpi_eeprom_cb,
+    .load_layer_cpi_defaults = ergokeeb_populate_layer_cpi_defaults_cb,
 };
 
 void ergokeeb_tb_runtime_init_eeprom(void) {
+    ergokeeb_populate_layer_cpi_defaults(&g_layer_cpi);
+    ergokeeb_save_layer_cpi_eeprom_cb(&g_layer_cpi);
     ergokeeb_eeprom_config_t defaults;
     ergokeeb_populate_factory_defaults(&defaults);
     ergokeeb_apply_eeprom_to_runtime(&defaults, &g_webhid_ctx);
@@ -421,6 +518,21 @@ void ergokeeb_tb_runtime_init_eeprom(void) {
 }
 
 void ergokeeb_tb_runtime_post_init(void) {
+#if defined(EECONFIG_USER_DATA_SIZE) && (EECONFIG_USER_DATA_SIZE) >= 120
+    ergokeeb_layer_cpi_eeprom_t stored_lcpi;
+    memset(&stored_lcpi, 0, sizeof(stored_lcpi));
+    if (eeconfig_is_user_datablock_valid()) {
+        eeconfig_read_user_datablock(&stored_lcpi, ERGOKEEB_LAYER_CPI_EEPROM_OFFSET, sizeof(stored_lcpi));
+    }
+    if (ergokeeb_layer_cpi_is_valid(&stored_lcpi)) {
+        g_layer_cpi = stored_lcpi;
+    } else {
+        ergokeeb_populate_layer_cpi_defaults(&g_layer_cpi);
+        ergokeeb_save_layer_cpi_eeprom_cb(&g_layer_cpi);
+    }
+#else
+    ergokeeb_populate_layer_cpi_defaults(&g_layer_cpi);
+#endif
 #if defined(EECONFIG_USER_DATA_SIZE) && (EECONFIG_USER_DATA_SIZE) >= 64
     ergokeeb_eeprom_config_t stored;
     memset(&stored, 0, sizeof(stored));
@@ -456,7 +568,9 @@ void ergokeeb_tb_runtime_post_init(void) {
 }
 
 void ergokeeb_tb_runtime_layer_state(layer_state_t state) {
-    ergokeeb_layer_rgb_apply_for_layer(&g_layer_rgb_rt, &g_layer_rgb, get_highest_layer(state | default_layer_state));
+    uint8_t top = get_highest_layer(state | default_layer_state);
+    ergokeeb_layer_rgb_apply_for_layer(&g_layer_rgb_rt, &g_layer_rgb, top);
+    ergokeeb_sync_active_cpi(ergokeeb_resolve_active_layer((uint32_t)state, (uint32_t)default_layer_state, g_am_layer, ergokeeb_is_am_auto_active()), false);
 }
 
 static void ergokeeb_process_report_side(bool is_left, report_mouse_t *rep, uint8_t active_layer) {
@@ -465,6 +579,8 @@ static void ergokeeb_process_report_side(bool is_left, report_mouse_t *rep, uint
         .y       = rep->y,
         .h       = rep->h,
         .v       = rep->v,
+        .arrow_x = 0,
+        .arrow_y = 0,
         .buttons = rep->buttons,
     };
     if (is_left) {
@@ -476,10 +592,14 @@ static void ergokeeb_process_report_side(bool is_left, report_mouse_t *rep, uint
     rep->y = (mouse_xy_report_t)d.y;
     rep->h = (mouse_hv_report_t)d.h;
     rep->v = (mouse_hv_report_t)d.v;
+    if (d.arrow_x != 0 || d.arrow_y != 0) {
+        ergokeeb_emit_arrow_taps(d.arrow_x, d.arrow_y);
+    }
 }
 
 report_mouse_t ergokeeb_tb_runtime_task_single(report_mouse_t mouse_report) {
     uint8_t active_layer = ergokeeb_get_effective_active_layer(true);
+    ergokeeb_sync_active_cpi(active_layer, false);
 #if defined(POINTING_DEVICE_LEFT)
     ergokeeb_process_report_side(true, &mouse_report, active_layer);
 #else
@@ -491,6 +611,7 @@ report_mouse_t ergokeeb_tb_runtime_task_single(report_mouse_t mouse_report) {
 #if defined(SPLIT_POINTING_ENABLE) && defined(POINTING_DEVICE_COMBINED)
 report_mouse_t ergokeeb_tb_runtime_task_combined(report_mouse_t left_report, report_mouse_t right_report) {
     uint8_t active_layer = ergokeeb_get_effective_active_layer(true);
+    ergokeeb_sync_active_cpi(active_layer, false);
     ergokeeb_process_report_side(true, &left_report, active_layer);
     ergokeeb_process_report_side(false, &right_report, active_layer);
     return pointing_device_combine_reports(left_report, right_report);

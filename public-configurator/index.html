@@ -66,6 +66,7 @@
             <span class="half-meta">Demo Board:</span>
             <select id="kmDemoBoardSelect">
               <option value="ekcorne_tb">EKCorne TB (Dual Trackball)</option>
+              <option value="corne_dual_tp">Corne v4 (Dual Trackpad)</option>
               <option value="corne_right_tb">Corne v4 (Right Trackball · 44-Key)</option>
               <option value="ekbox_3x5">EKBOX (3×5+3 Split)</option>
             </select>
@@ -178,6 +179,7 @@
           <button class="btn btn-xs btn-secondary preset-btn" data-preset="default">ErgoKeeb Default</button>
           <button class="btn btn-xs btn-secondary preset-btn" data-preset="macos">macOS Natural</button>
           <button class="btn btn-xs btn-secondary preset-btn" data-preset="right_drag">Right Scroll (L1)</button>
+          <button class="btn btn-xs btn-secondary preset-btn" data-preset="coding_arrows">Coding Arrows (L1)</button>
           <button class="btn btn-xs btn-secondary preset-btn" data-preset="left_handed">Left-Handed</button>
           <button class="btn btn-xs btn-secondary preset-btn" data-preset="high_cpi">4K Precision</button>
         </div>
@@ -243,6 +245,7 @@
             <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
             <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
             <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
+            <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
             <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
           </div>
 
@@ -263,6 +266,17 @@
               <span class="value-chip" id="valLeftCpi">800</span>
             </div>
             <input type="range" id="tbLeftCpi" min="100" max="4000" step="50" />
+          </div>
+
+          <div class="layer-box">
+            <div class="layer-head">
+              <label class="toggle-chip">
+                <input type="checkbox" id="tbLeftLayerCpiEnable" />
+                <span>Enable Per-Layer CPI (Left)</span>
+              </label>
+              <button type="button" id="btnResetLeftLayerCpis" class="btn btn-xs btn-ghost">Reset All</button>
+            </div>
+            <div class="layer-grid" id="leftLayerCpiGrid"></div>
           </div>
 
           <div class="form-row-2">
@@ -305,6 +319,7 @@
               <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
               <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
               <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
+              <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
               <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
             </div>
 
@@ -325,6 +340,17 @@
                 <span class="value-chip" id="valRightCpi">1000</span>
               </div>
               <input type="range" id="tbRightCpi" min="100" max="4000" step="50" />
+            </div>
+
+            <div class="layer-box">
+              <div class="layer-head">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="tbRightLayerCpiEnable" />
+                  <span>Enable Per-Layer CPI (Right)</span>
+                </label>
+                <button type="button" id="btnResetRightLayerCpis" class="btn btn-xs btn-ghost">Reset All</button>
+              </div>
+              <div class="layer-grid" id="rightLayerCpiGrid"></div>
             </div>
 
             <div class="form-row-2">
@@ -557,6 +583,7 @@
               <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
               <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
               <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
+              <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
               <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
             </div>
             <div class="layer-box">
@@ -589,6 +616,16 @@
               <label class="toggle-row"><span>Invert Vertical Scroll</span><input type="checkbox" id="tpScrollInvertV" /></label>
               <label class="toggle-row"><span>Axis Lock</span><input type="checkbox" id="tpScrollAxisLock" /></label>
             </div>
+            <div class="layer-box" style="margin-top:10px;">
+              <div class="layer-head">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="tpLeftLayerCpiEnable" />
+                  <span>Enable Per-Layer CPI (Left)</span>
+                </label>
+                <button type="button" id="btnTpResetLeftLayerCpis" class="btn btn-xs btn-ghost">Reset All</button>
+              </div>
+              <div class="layer-grid" id="tpLeftLayerCpiGrid"></div>
+            </div>
           </div>
 
           <div class="card" id="tpRightSideSection">
@@ -600,6 +637,7 @@
               <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
               <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
               <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
+              <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
               <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
             </div>
             <div class="layer-box">
@@ -631,6 +669,16 @@
             <div class="toggle-grid">
               <label class="toggle-row"><span>Invert Vertical Scroll</span><input type="checkbox" id="tpRightScrollInvertV" /></label>
               <label class="toggle-row"><span>Axis Lock</span><input type="checkbox" id="tpRightScrollAxisLock" /></label>
+            </div>
+            <div class="layer-box" style="margin-top:10px;">
+              <div class="layer-head">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="tpRightLayerCpiEnable" />
+                  <span>Enable Per-Layer CPI (Right)</span>
+                </label>
+                <button type="button" id="btnTpResetRightLayerCpis" class="btn btn-xs btn-ghost">Reset All</button>
+              </div>
+              <div class="layer-grid" id="tpRightLayerCpiGrid"></div>
             </div>
           </div>
         </div>

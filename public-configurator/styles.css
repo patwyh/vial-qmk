@@ -597,6 +597,7 @@ code, .mono { font-family: var(--font-mono); }
 .mode-btn.active-scroll { background: rgba(34, 211, 238, 0.16); border-color: var(--cyan); color: #67e8f9; }
 .mode-btn.active-both { background: rgba(167, 139, 250, 0.18); border-color: var(--violet); color: #ddd6fe; }
 .mode-btn.active-disabled { background: rgba(244, 63, 94, 0.16); border-color: var(--rose); color: #fda4af; }
+.mode-btn.active-arrows { background: rgba(245, 158, 11, 0.18); border-color: var(--amber); color: #fcd34d; }
 
 .layer-box {
   background: rgba(8, 11, 17, 0.65); border: 1px solid var(--border);
@@ -613,6 +614,7 @@ code, .mono { font-family: var(--font-mono); }
 .layer-row.ov-scroll { border-left: 3px solid var(--cyan); }
 .layer-row.ov-both { border-left: 3px solid var(--violet); }
 .layer-row.ov-disabled { border-left: 3px solid var(--rose); }
+.layer-row.ov-arrows { border-left: 3px solid var(--amber); }
 .layer-lbl { font-family: var(--font-mono); font-size: 11px; font-weight: 600; }
 
 /* Form Inputs */
@@ -816,6 +818,7 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
 [data-theme="light"] .mode-btn.active-scroll { background: #e0f2fe; border-color: #0284c7; color: #0c4a6e; }
 [data-theme="light"] .mode-btn.active-both { background: #ede9fe; border-color: #7c3aed; color: #5b21b6; }
 [data-theme="light"] .mode-btn.active-disabled { background: #ffe4e6; border-color: #e11d48; color: #9f1239; }
+[data-theme="light"] .mode-btn.active-arrows { background: #fef3c7; border-color: #d97706; color: #92400e; }
 [data-theme="light"] input[type="text"],
 [data-theme="light"] input[type="number"],
 [data-theme="light"] select {
@@ -845,4 +848,84 @@ input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
   border-color: var(--border);
   color: #0f172a;
 }
+/* Visual Trackball / Trackpad Widgets on Keymap Canvas */
+.kb-pointing-widget {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  z-index: 5;
+  background: transparent;
+  border: none;
+  padding: 2px;
+  transition: transform 0.14s ease;
+}
+.kb-pointing-widget:hover { transform: translate(-50%, -50%) scale(1.06); }
+.kb-tb-sphere {
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.55) 0%, rgba(56, 189, 248, 0.35) 26%, #0f172a 76%),
+    #020617;
+  border: 2px solid var(--pt-color, #22d3ee);
+  box-shadow:
+    inset -6px -8px 16px rgba(0, 0, 0, 0.65),
+    0 6px 16px rgba(0, 0, 0, 0.45),
+    0 0 12px color-mix(in srgb, var(--pt-color, #22d3ee) 38%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #f8fafc;
+  font-family: var(--font-mono);
+}
+.kb-tp-disc {
+  border-radius: 50%;
+  background: radial-gradient(circle at center, #1e293b 0%, #0f172a 68%, #020617 100%);
+  border: 2px solid var(--pt-color, #22d3ee);
+  box-shadow:
+    inset 0 0 0 5px rgba(255, 255, 255, 0.05),
+    inset 0 0 0 11px rgba(34, 211, 238, 0.08),
+    0 6px 16px rgba(0, 0, 0, 0.42);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #f8fafc;
+  font-family: var(--font-mono);
+}
+.kb-pt-side { font-size: 9px; font-weight: 700; opacity: 0.85; letter-spacing: 0.06em; line-height: 1; }
+.kb-pt-mode { font-size: 8.5px; font-weight: 800; letter-spacing: 0.04em; line-height: 1.15; color: var(--pt-color, #22d3ee); }
+.kb-pt-cpi {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: rgba(11, 16, 26, 0.82);
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.kb-pt-cpi.is-override {
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.55);
+}
+[data-theme="light"] .kb-pt-cpi {
+  background: #ffffff;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+[data-theme="light"] .kb-pt-cpi.is-override {
+  color: #92400e;
+  background: #fef3c7;
+  border-color: #d97706;
+}
+[data-theme="light"] .kb-tp-disc {
+  background: radial-gradient(circle at center, #f1f5f9 0%, #e2e8f0 70%, #cbd5e1 100%);
+  color: #0f172a;
+}
+
 [data-theme="light"] .kb-combo-dot { border-color: rgba(255, 255, 255, 0.85); }

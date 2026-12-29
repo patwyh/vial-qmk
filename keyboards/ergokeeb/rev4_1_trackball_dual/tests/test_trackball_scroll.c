@@ -775,6 +775,122 @@ static void test_webhid_layer_rgb_roundtrip_and_reset(void) {
     assert(g_mock_lrgb_save_count == 2);
 }
 
+static ergokeeb_layer_cpi_eeprom_t g_mock_lcpi_eeprom;
+static int                         g_mock_lcpi_save_count = 0;
+
+static void mock_save_lcpi(const ergokeeb_layer_cpi_eeprom_t *lcpi) {
+    g_mock_lcpi_eeprom = *lcpi;
+    g_mock_lcpi_save_count++;
+}
+static void mock_load_lcpi_defaults(ergokeeb_layer_cpi_eeprom_t *lcpi) {
+    memset(lcpi, 0, sizeof(*lcpi));
+    lcpi->magic = ERGOKEEB_LAYER_CPI_MAGIC;
+    lcpi->flags = ERGOKEEB_LCPI_VALID;
+}
+
+static void test_arrow_keys_mode_and_clamping(void) {
+    ergokeeb_side_scroll_config_t cfg = default_cfg();
+    cfg.divisor_h = 20.0f;
+    cfg.divisor_v = 20.0f;
+    cfg.axis_lock = false;
+    cfg.layer_overrides_enable = true;
+    cfg.layer_modes[1] = ERGOKEEB_TB_MODE_ARROWS;
+    ergokeeb_dual_trackball_state_t st = default_state();
+
+    // Fractional accumulation on L1: +10 doesn't trigger yet, another +15 triggers +1 Right (remainder 0.25)
+    ergokeeb_trackball_deltas_t d1 = {.x = 10, .y = 0, .buttons = 0x02};
+    ergokeeb_process_trackball_side(&st.right, &cfg, &d1, 1);
+    assert(d1.x == 0 && d1.y == 0 && d1.h == 0 && d1.v == 0);
+    assert(d1.arrow_x == 0 && d1.arrow_y == 0 && d1.buttons == 0x02);
+
+    ergokeeb_trackball_deltas_t d2 = {.x = 15, .y = -45};
+    ergokeeb_process_trackball_side(&st.right, &cfg, &d2, 1);
+    assert(d2.x == 0 && d2.y == 0 && d2.h == 0 && d2.v == 0);
+    assert(d2.arrow_x == 1 && d2.arrow_y == -2);
+
+    // Axis lock drops smaller axis
+    cfg.axis_lock = true;
+    ergokeeb_side_reset_accum(&st.right);
+    ergokeeb_trackball_deltas_t d3 = {.x = -40, .y = 30};
+    ergokeeb_process_trackball_side(&st.right, &cfg, &d3, 1);
+    assert(d3.arrow_x == -2 && d3.arrow_y == 0);
+
+    // Extreme bursts clamp to [-4, 4]
+    ergokeeb_side_reset_accum(&st.right);
+    ergokeeb_trackball_deltas_t d4 = {.x = 400, .y = -400};
+    cfg.axis_lock = false;
+    ergokeeb_process_trackball_side(&st.right, &cfg, &d4, 1);
+    assert(d4.arrow_x == 4 && d4.arrow_y == -4);
+
+    // Switching back to L0 cursor clears arrow accum and outputs zero arrows
+    ergokeeb_trackball_deltas_t d5 = {.x = 12, .y = -8};
+    ergokeeb_process_trackball_side(&st.right, &cfg, &d5, 0);
+    assert(d5.x == 12 && d5.y == -8 && d5.arrow_x == 0 && d5.arrow_y == 0);
+}
+
+static void test_webhid_layer_cpi_roundtrip_and_reset(void) {
+    ergokeeb_side_scroll_config_t   lcfg = default_cfg();
+    ergokeeb_side_scroll_config_t   rcfg = default_cfg();
+    ergokeeb_dual_trackball_state_t st   = default_state();
+    ergokeeb_layer_cpi_eeprom_t     lcpi;
+    mock_load_lcpi_defaults(&lcpi);
+
+    bool     am_en = true, sc_am = false;
+    uint8_t  am_layer = 4, am_thresh = 10;
+    uint16_t am_time = 650;
+    g_mock_apply_count = 0;
+    g_mock_lcpi_save_count = 0;
+
+    assert(sizeof(ergokeeb_layer_cpi_eeprom_t) == 19);
+    assert(ERGOKEEB_LAYER_CPI_EEPROM_OFFSET + sizeof(ergokeeb_layer_cpi_eeprom_t) <= 128);
+
+    ergokeeb_webhid_ctx_t ctx = {
+        .left_cfg = &lcfg, .right_cfg = &rcfg, .tb_state = &st,
+        .am_enabled = &am_en, .am_layer = &am_layer, .am_timeout_ms = &am_time,
+        .am_threshold = &am_thresh, .scroll_triggers_am = &sc_am,
+        .layer_count = 6, .model_name = "EKCorne TB",
+        .get_active_layer = mock_get_layer, .apply_hardware = mock_apply_hw,
+        .save_eeprom = mock_save_ee, .load_defaults = mock_load_defaults,
+        .capabilities_ext = (uint8_t)(ERGOKEEB_CAP2_LAYER_RGB | ERGOKEEB_CAP2_LAYER_CPI | ERGOKEEB_CAP2_ARROW_MODE),
+        .layer_cpi = &lcpi,
+        .save_layer_cpi_eeprom = mock_save_lcpi,
+        .load_layer_cpi_defaults = mock_load_lcpi_defaults,
+    };
+
+    // GET_INFO advertises LAYER_CPI and ARROW_MODE
+    uint8_t info_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_GET_INFO};
+    assert(ergokeeb_webhid_handle_packet(info_pkt, 32, &ctx) == true);
+    assert((info_pkt[31] & ERGOKEEB_CAP2_LAYER_CPI) != 0);
+    assert((info_pkt[31] & ERGOKEEB_CAP2_ARROW_MODE) != 0);
+
+    // SET_LAYER_CPI: Left L2=600 (12*50), Right L4=450 (9*50)
+    uint8_t set_pkt[32] = {0};
+    set_pkt[0] = ERGOKEEB_HID_CMD_ID;
+    set_pkt[1] = EK_HID_SET_LAYER_CPI;
+    set_pkt[2] = 1; // save
+    set_pkt[3] = (uint8_t)(ERGOKEEB_LCPI_LEFT_ENABLE | ERGOKEEB_LCPI_RIGHT_ENABLE);
+    set_pkt[4 + 2]  = 12;
+    set_pkt[12 + 4] = 9;
+    assert(ergokeeb_webhid_handle_packet(set_pkt, 32, &ctx) == true);
+    assert(set_pkt[2] == EK_HID_OK);
+    assert(g_mock_apply_count == 1 && g_mock_lcpi_save_count == 1);
+    assert(ergokeeb_resolve_layer_cpi(&lcpi, true, 2, 800) == 600);
+    assert(ergokeeb_resolve_layer_cpi(&lcpi, true, 0, 800) == 800);
+    assert(ergokeeb_resolve_layer_cpi(&lcpi, false, 4, 1000) == 450);
+
+    // GET_LAYER_CPI roundtrip
+    uint8_t get_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_GET_LAYER_CPI};
+    assert(ergokeeb_webhid_handle_packet(get_pkt, 32, &ctx) == true);
+    assert(get_pkt[2] == EK_HID_OK);
+    assert(get_pkt[4 + 2] == 12 && get_pkt[12 + 4] == 9);
+
+    // RESET_DEFAULTS clears overrides
+    uint8_t rst_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_RESET_DEFAULTS};
+    assert(ergokeeb_webhid_handle_packet(rst_pkt, 32, &ctx) == true);
+    assert(ergokeeb_resolve_layer_cpi(&lcpi, false, 4, 1000) == 1000);
+    assert(g_mock_lcpi_save_count == 2);
+}
+
 int main(void) {
     printf("Running ErgoKeeb rev4_1_trackball_dual 4-mode & WebHID unit tests...\n");
     RUN_TEST(test_left_scroll_zeros_cursor_and_preserves_right);
@@ -799,6 +915,8 @@ int main(void) {
     RUN_TEST(test_webhid_am_two_key_toggle_roundtrip);
     RUN_TEST(test_webhid_trackpad_flags_roundtrip);
     RUN_TEST(test_webhid_layer_rgb_roundtrip_and_reset);
+    RUN_TEST(test_arrow_keys_mode_and_clamping);
+    RUN_TEST(test_webhid_layer_cpi_roundtrip_and_reset);
     printf("All %d tests passed!\n", tests_passed);
     return 0;
 }

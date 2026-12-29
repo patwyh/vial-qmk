@@ -375,6 +375,7 @@
       name: 'EKCorne TB (Dual Trackball)',
       matrix: { rows: 8, cols: 7 },
       lighting: 'vialrgb',
+      pointing: { left: true, right: true, isTrackpad: false },
       customKeycodes: DEFAULT_CUSTOM_KEYCODES,
       layouts: {
         keymap: [
@@ -402,6 +403,7 @@
       name: 'Corne v4 (Right Trackball · 44-Key)',
       matrix: { rows: 8, cols: 7 },
       lighting: 'vialrgb',
+      pointing: { left: false, right: true, isTrackpad: false },
       customKeycodes: [],
       layouts: {
         keymap: [
@@ -431,6 +433,7 @@
       name: 'EKBOX (3x5+3 Split)',
       matrix: { rows: 8, cols: 5 },
       lighting: 'none',
+      pointing: { left: false, right: true, isTrackpad: false },
       customKeycodes: [],
       layouts: {
         keymap: [
@@ -448,6 +451,34 @@
           [{ r: 30, rx: 5.4, ry: 9.3, y: -4.85, x: -1.4, h: 1.5 }, '3,4'],
           [{ r: -30, rx: 11.1, y: -5.05, x: 0.4, h: 1.5 }, '7,4'],
           [{ r: -15, rx: 12, ry: 9.1, y: -4.85, x: -0.5 }, '7,3'],
+        ],
+      },
+    },
+    corne_dual_tp: {
+      name: 'Corne v4 (Dual Trackpad)',
+      matrix: { rows: 8, cols: 7 },
+      lighting: 'vialrgb',
+      pointing: { left: true, right: true, isTrackpad: true },
+      customKeycodes: DEFAULT_CUSTOM_KEYCODES,
+      layouts: {
+        keymap: [
+          [{ y: 1, x: 3.5 }, '0,3', { x: 7.5 }, '4,3'],
+          [{ y: -0.875, x: 2.5 }, '0,2', { x: 1 }, '0,4', { x: 5.5 }, '4,4', { x: 1 }, '4,2'],
+          [{ y: -0.875, x: 5.5 }, '0,5', { x: 3.5 }, '4,5'],
+          [{ y: -0.875, x: 0.5 }, '0,0', '0,1', { x: 11.5 }, '4,1', '4,0'],
+          [{ y: -0.375, x: 3.5 }, '1,3', { x: 7.5 }, '5,3'],
+          [{ y: -0.875, x: 2.5 }, '1,2', { x: 1 }, '1,4', { x: 5.5 }, '5,4', { x: 1 }, '5,2'],
+          [{ y: -0.875, x: 5.5 }, '1,5', { x: 3.5 }, '5,5'],
+          [{ y: -0.875, x: 0.5 }, '1,0', '1,1', { x: 11.5 }, '5,1', '5,0'],
+          [{ y: -0.375, x: 3.5 }, '2,3', { x: 7.5 }, '6,3'],
+          [{ y: -0.875, x: 2.5 }, '2,2', { x: 1 }, '2,4', { x: 5.5 }, '6,4', { x: 1 }, '6,2'],
+          [{ y: -0.875, x: 5.5 }, '2,5', { x: 3.5 }, '6,5'],
+          [{ y: -0.875, x: 0.5 }, '2,0', '2,1', { x: 11.5 }, '6,1', '6,0'],
+          [{ y: -0.125, x: 4 }, '3,3', { x: 6.5 }, '7,3'],
+          [{ r: 15, rx: 4.5, ry: 9.1, y: -4.85, x: -0.5 }, '3,4'],
+          [{ r: 30, rx: 5.4, ry: 9.3, y: -4.85, x: -1.4, h: 1.5 }, '3,5'],
+          [{ r: -30, rx: 11.1, y: -5.05, x: 0.4, h: 1.5 }, '7,5'],
+          [{ r: -15, rx: 12, ry: 9.1, y: -4.85, x: -0.5 }, '7,4'],
         ],
       },
     },

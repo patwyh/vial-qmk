@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #pragma once
+#ifndef ERGOKEEB_TRACKBALL_SCROLL_H
+#define ERGOKEEB_TRACKBALL_SCROLL_H
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -13,6 +15,7 @@ typedef enum {
     ERGOKEEB_TB_MODE_SCROLL   = 1,    // Scroll only (cursor zeroed)
     ERGOKEEB_TB_MODE_BOTH     = 2,    // Both cursor movement and scroll simultaneously
     ERGOKEEB_TB_MODE_DISABLED = 3,    // Trackball movement disabled (buttons preserved)
+    ERGOKEEB_TB_MODE_ARROWS   = 4,    // Direction/Arrow keys mode (Left/Right/Up/Down taps)
     ERGOKEEB_TB_MODE_INHERIT  = 0xFF, // Layer table sentinel: inherit side's default mode
 } ergokeeb_tb_mode_t;
 
@@ -49,6 +52,8 @@ typedef struct {
     int16_t y;
     int16_t h;
     int16_t v;
+    int8_t  arrow_x; // -4..+4 arrow taps (<0 Left, >0 Right)
+    int8_t  arrow_y; // -4..+4 arrow taps (<0 Up, >0 Down)
     uint8_t buttons;
 } ergokeeb_trackball_deltas_t;
 
@@ -115,7 +120,7 @@ static inline ergokeeb_tb_mode_t ergokeeb_get_effective_mode(const ergokeeb_side
     ergokeeb_tb_mode_t mode = side->base_mode;
     if (cfg->layer_overrides_enable && active_layer < ERGOKEEB_MAX_LAYERS) {
         uint8_t ov = cfg->layer_modes[active_layer];
-        if (ov != ERGOKEEB_TB_MODE_INHERIT && ov <= ERGOKEEB_TB_MODE_DISABLED) {
+        if (ov != ERGOKEEB_TB_MODE_INHERIT && ov <= ERGOKEEB_TB_MODE_ARROWS) {
             mode = (ergokeeb_tb_mode_t)ov;
         }
     }
@@ -131,8 +136,10 @@ static inline ergokeeb_tb_mode_t ergokeeb_get_effective_mode(const ergokeeb_side
  */
 static inline void ergokeeb_process_trackball_side(ergokeeb_side_scroll_state_t *side, const ergokeeb_side_scroll_config_t *cfg, ergokeeb_trackball_deltas_t *deltas, uint8_t active_layer) {
     ergokeeb_tb_mode_t mode = ergokeeb_get_effective_mode(side, cfg, active_layer);
+    deltas->arrow_x         = 0;
+    deltas->arrow_y         = 0;
 
-    // Clear residual fractional scroll ticks on any mode transition
+    // Clear residual fractional scroll/arrow ticks on any mode transition
     if (mode != side->last_effective_mode) {
         ergokeeb_side_reset_accum(side);
         side->last_effective_mode = mode;
@@ -145,6 +152,38 @@ static inline void ergokeeb_process_trackball_side(ergokeeb_side_scroll_state_t 
     }
 
     if (mode == ERGOKEEB_TB_MODE_CURSOR) {
+        return;
+    }
+
+    if (mode == ERGOKEEB_TB_MODE_ARROWS) {
+        int16_t dx = deltas->x;
+        int16_t dy = deltas->y;
+
+        if (cfg->axis_lock && dx != 0 && dy != 0) {
+            int16_t ax = dx < 0 ? (int16_t)-dx : dx;
+            int16_t ay = dy < 0 ? (int16_t)-dy : dy;
+            if (ax > ay) {
+                dy = 0;
+            } else {
+                dx = 0;
+            }
+        }
+
+        float div_h = cfg->divisor_h > 0.0f ? cfg->divisor_h : 1.0f;
+        float div_v = cfg->divisor_v > 0.0f ? cfg->divisor_v : 1.0f;
+
+        side->accum_x += (float)dx / div_h;
+        side->accum_y += (float)dy / div_v;
+
+        int32_t ax_steps = (int32_t)side->accum_x;
+        int32_t ay_steps = (int32_t)side->accum_y;
+        side->accum_x -= (float)ax_steps;
+        side->accum_y -= (float)ay_steps;
+
+        deltas->arrow_x = (int8_t)ergokeeb_clamp_i16(ax_steps, -4, 4);
+        deltas->arrow_y = (int8_t)ergokeeb_clamp_i16(ay_steps, -4, 4);
+        deltas->x       = 0;
+        deltas->y       = 0;
         return;
     }
 
@@ -201,6 +240,9 @@ static inline ergokeeb_trackball_deltas_t ergokeeb_combine_reports(ergokeeb_trac
     out.y       = ergokeeb_clamp_i16((int32_t)left.y + (int32_t)right.y, -127, 127);
     out.h       = ergokeeb_clamp_i16((int32_t)left.h + (int32_t)right.h, -127, 127);
     out.v       = ergokeeb_clamp_i16((int32_t)left.v + (int32_t)right.v, -127, 127);
+    out.arrow_x = (int8_t)ergokeeb_clamp_i16((int32_t)left.arrow_x + (int32_t)right.arrow_x, -4, 4);
+    out.arrow_y = (int8_t)ergokeeb_clamp_i16((int32_t)left.arrow_y + (int32_t)right.arrow_y, -4, 4);
     out.buttons = left.buttons | right.buttons;
     return out;
 }
+#endif // ERGOKEEB_TRACKBALL_SCROLL_H

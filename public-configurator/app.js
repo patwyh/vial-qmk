@@ -3,10 +3,11 @@
   const $ = (id) => document.getElementById(id);
 
   const MODE_META = {
-    cursor: { label: 'CURSOR ONLY', short: 'CURSOR', pill: 'pill-emerald' },
-    scroll: { label: 'SCROLL ONLY', short: 'SCROLL', pill: 'pill-cyan' },
-    both: { label: 'BOTH (C+S)', short: 'BOTH', pill: 'pill-violet' },
-    disabled: { label: 'DISABLED', short: 'OFF', pill: 'pill-rose' },
+    cursor: { label: 'CURSOR ONLY', short: 'CURSOR', pill: 'pill-emerald', color: '#10b981' },
+    scroll: { label: 'SCROLL ONLY', short: 'SCROLL', pill: 'pill-cyan', color: '#22d3ee' },
+    both: { label: 'BOTH (C+S)', short: 'BOTH', pill: 'pill-violet', color: '#a78bfa' },
+    arrows: { label: 'ARROW KEYS', short: 'ARROWS', pill: 'pill-amber', color: '#f59e0b' },
+    disabled: { label: 'DISABLED', short: 'OFF', pill: 'pill-rose', color: '#f43f5e' },
   };
 
   const LAYER_NAMES = ['BASE', 'NAV', 'NUM', 'SYM', 'MOUSE', 'EXTRA'];
@@ -15,9 +16,13 @@
     leftDefaultMode: 'scroll',
     leftLayerOverridesEnable: false,
     leftLayerModes: {},
+    leftLayerCpiEnable: false,
+    leftLayerCpis: {},
     rightDefaultMode: 'cursor',
-    rightLayerOverridesEnable: false,
-    rightLayerModes: {},
+    rightLayerOverridesEnable: true,
+    rightLayerModes: { '1': 'arrows' },
+    rightLayerCpiEnable: true,
+    rightLayerCpis: { '4': 600 },
     leftCpi: 800,
     rightCpi: 1000,
     snipeCpi: 400,
@@ -119,6 +124,15 @@
       rightLayerOverridesEnable: true,
       rightLayerModes: { '1': 'scroll' },
     },
+    coding_arrows: {
+      ...DEFAULT_CONFIG,
+      leftDefaultMode: 'scroll',
+      rightDefaultMode: 'cursor',
+      rightLayerOverridesEnable: true,
+      rightLayerModes: { '1': 'arrows' },
+      rightLayerCpiEnable: true,
+      rightLayerCpis: { '1': 600, '4': 500 },
+    },
     left_handed: {
       ...DEFAULT_CONFIG,
       leftDefaultMode: 'cursor',
@@ -200,6 +214,60 @@
     });
   }
 
+  function effectiveCpi(side, layerIdx) {
+    const c = state.config;
+    const isLeft = side === 'left';
+    const def = isLeft ? (c.leftCpi || 800) : (c.rightCpi || 1000);
+    const en = isLeft ? Boolean(c.leftLayerCpiEnable) : Boolean(c.rightLayerCpiEnable);
+    const map = isLeft ? (c.leftLayerCpis || {}) : (c.rightLayerCpis || {});
+    const ov = Number(map[String(layerIdx)] || 0);
+    if (en && ov >= 100) return { cpi: ov, isOverride: true };
+    return { cpi: def, isOverride: false };
+  }
+
+  function renderLayerCpiGrid(id, side) {
+    const el = $(id);
+    if (!el) return;
+    const c = state.config;
+    const isLeft = side === 'left';
+    const enabled = isLeft ? Boolean(c.leftLayerCpiEnable) : Boolean(c.rightLayerCpiEnable);
+    const map = isLeft ? (c.leftLayerCpis || (c.leftLayerCpis = {})) : (c.rightLayerCpis || (c.rightLayerCpis = {}));
+    const defaultCpi = isLeft ? (c.leftCpi || 800) : (c.rightCpi || 1000);
+
+    el.classList.toggle('disabled', !enabled);
+    el.innerHTML = '';
+    const count = Math.max(6, Math.min(8, state.layerCount || 6));
+    const choices = [200, 300, 400, 500, 600, 800, 1000, 1200, 1400, 1600, 2000, 2400, 3200, 4000];
+
+    for (let i = 0; i < count; i++) {
+      const rawVal = Number(map[String(i)] || 0);
+      const hasOv = rawVal >= 100;
+      const lbl = LAYER_NAMES[i] ? `L${i} ${LAYER_NAMES[i]}` : `L${i}`;
+      const allOpts = hasOv && !choices.includes(rawVal) ? [...choices, rawVal].sort((a, b) => a - b) : choices;
+      const row = document.createElement('div');
+      row.className = `layer-row ${hasOv ? 'ov-cursor' : ''}`;
+      row.innerHTML = `
+        <span class="layer-lbl">${lbl}</span>
+        <select>
+          <option value="0" ${!hasOv ? 'selected' : ''}>Default (${defaultCpi})</option>
+          ${allOpts.map((v) => `<option value="${v}" ${rawVal === v ? 'selected' : ''}>${v} CPI</option>`).join('')}
+        </select>
+      `;
+      row.querySelector('select').addEventListener('change', (e) => {
+        const val = Number(e.target.value) || 0;
+        if (val >= 100) {
+          map[String(i)] = val;
+          if (isLeft) c.leftLayerCpiEnable = true;
+          else c.rightLayerCpiEnable = true;
+        } else {
+          delete map[String(i)];
+        }
+        onConfigChanged();
+      });
+      el.appendChild(row);
+    }
+  }
+
   function renderLayerGrid(id, side) {
     const el = $(id);
     const c = state.config;
@@ -223,6 +291,7 @@
           <option value="cursor" ${cur === 'cursor' ? 'selected' : ''}>Cursor Only</option>
           <option value="scroll" ${cur === 'scroll' ? 'selected' : ''}>Scroll Only</option>
           <option value="both" ${cur === 'both' ? 'selected' : ''}>Both (C+S)</option>
+          <option value="arrows" ${cur === 'arrows' ? 'selected' : ''}>Arrow Keys (↑↓←→)</option>
           <option value="disabled" ${cur === 'disabled' ? 'selected' : ''}>Disabled</option>
         </select>
       `;
@@ -341,14 +410,17 @@
     const lEff = effectiveMode('left', state.previewLayer);
     const rEff = effectiveMode('right', state.previewLayer);
 
+    const lCpiInfo = effectiveCpi('left', state.previewLayer);
+    const rCpiInfo = effectiveCpi('right', state.previewLayer);
+
     $('visLeftRole').textContent = `LEFT · ${MODE_META[lEff].short} (L${state.previewLayer})`;
     $('visLeftRole').className = `pill ${MODE_META[lEff].pill}`;
-    $('visLeftCpi').textContent = `${c.leftCpi} CPI`;
+    $('visLeftCpi').textContent = `${lCpiInfo.cpi} CPI${lCpiInfo.isOverride ? ' ★' : ''}`;
     $('visLeftDiv').textContent = `Div V:${c.scrollDivisorV} / H:${c.scrollDivisorH}`;
 
     $('visRightRole').textContent = `RIGHT · ${MODE_META[rEff].short} (L${state.previewLayer})`;
     $('visRightRole').className = `pill ${MODE_META[rEff].pill}`;
-    $('visRightCpi').textContent = `${c.rightCpi} CPI`;
+    $('visRightCpi').textContent = `${rCpiInfo.cpi} CPI${rCpiInfo.isOverride ? ' ★' : ''}`;
     $('visRightMeta').textContent = `Snipe ${c.snipeCpi} · AM ${c.autoMouseEnabled ? 'L' + c.autoMouseLayer : 'OFF'}`;
 
     // Left controls
@@ -359,6 +431,8 @@
     renderLayerGrid('leftLayerGrid', 'left');
     $('tbLeftCpi').value = c.leftCpi;
     $('valLeftCpi').textContent = c.leftCpi;
+    if ($('tbLeftLayerCpiEnable')) $('tbLeftLayerCpiEnable').checked = Boolean(c.leftLayerCpiEnable);
+    renderLayerCpiGrid('leftLayerCpiGrid', 'left');
     $('tbScrollDivisorV').value = c.scrollDivisorV;
     $('valScrollDivisorV').textContent = c.scrollDivisorV;
     $('tbScrollDivisorH').value = c.scrollDivisorH;
@@ -376,6 +450,8 @@
     renderLayerGrid('rightLayerGrid', 'right');
     $('tbRightCpi').value = c.rightCpi;
     $('valRightCpi').textContent = c.rightCpi;
+    if ($('tbRightLayerCpiEnable')) $('tbRightLayerCpiEnable').checked = Boolean(c.rightLayerCpiEnable);
+    renderLayerCpiGrid('rightLayerCpiGrid', 'right');
     $('tbSnipeCpi').value = c.snipeCpi;
     $('valSnipeCpi').textContent = c.snipeCpi;
     $('tbCpiStep').value = c.cpiStep;
@@ -449,6 +525,8 @@
     if ($('tpLeftLayerGrid')) renderLayerGrid('tpLeftLayerGrid', 'left');
     if ($('tpLeftCpi')) $('tpLeftCpi').value = c.leftCpi;
     if ($('valTpLeftCpi')) $('valTpLeftCpi').textContent = c.leftCpi;
+    if ($('tpLeftLayerCpiEnable')) $('tpLeftLayerCpiEnable').checked = Boolean(c.leftLayerCpiEnable);
+    renderLayerCpiGrid('tpLeftLayerCpiGrid', 'left');
     if ($('tpScrollDivisorV')) $('tpScrollDivisorV').value = c.scrollDivisorV;
     if ($('valTpScrollDivisorV')) $('valTpScrollDivisorV').textContent = c.scrollDivisorV;
     if ($('tpScrollInvertV')) $('tpScrollInvertV').checked = Boolean(c.scrollInvertV);
@@ -463,6 +541,8 @@
     if ($('tpRightLayerGrid')) renderLayerGrid('tpRightLayerGrid', 'right');
     if ($('tpRightCpi')) $('tpRightCpi').value = c.rightCpi;
     if ($('valTpRightCpi')) $('valTpRightCpi').textContent = c.rightCpi;
+    if ($('tpRightLayerCpiEnable')) $('tpRightLayerCpiEnable').checked = Boolean(c.rightLayerCpiEnable);
+    renderLayerCpiGrid('tpRightLayerCpiGrid', 'right');
     if ($('tpRightScrollDivisorV')) $('tpRightScrollDivisorV').value = c.rightScrollDivisorV;
     if ($('valTpRightScrollDivisorV')) $('valTpRightScrollDivisorV').textContent = c.rightScrollDivisorV;
     if ($('tpRightScrollInvertV')) $('tpRightScrollInvertV').checked = Boolean(c.rightScrollInvertV);
@@ -565,6 +645,7 @@
     state.dirtyEeprom = true;
     render();
     scheduleLiveSync();
+    window.ErgoKeebVialUI?.renderKeymapTab();
   }
 
   async function connectKeyboard() {
@@ -665,6 +746,16 @@
     });
 
     bind('tbLeftLayerOverridesEnable', (el) => (state.config.leftLayerOverridesEnable = el.checked));
+    bind('tbLeftLayerCpiEnable', (el) => (state.config.leftLayerCpiEnable = el.checked));
+    bind('tpLeftLayerCpiEnable', (el) => (state.config.leftLayerCpiEnable = el.checked));
+    bind('tbRightLayerCpiEnable', (el) => (state.config.rightLayerCpiEnable = el.checked));
+    bind('tpRightLayerCpiEnable', (el) => (state.config.rightLayerCpiEnable = el.checked));
+    const resetLeftCpis = () => { state.config.leftLayerCpis = {}; state.config.leftLayerCpiEnable = false; onConfigChanged(); };
+    const resetRightCpis = () => { state.config.rightLayerCpis = {}; state.config.rightLayerCpiEnable = false; onConfigChanged(); };
+    $('btnResetLeftLayerCpis')?.addEventListener('click', resetLeftCpis);
+    $('btnTpResetLeftLayerCpis')?.addEventListener('click', resetLeftCpis);
+    $('btnResetRightLayerCpis')?.addEventListener('click', resetRightCpis);
+    $('btnTpResetRightLayerCpis')?.addEventListener('click', resetRightCpis);
     bind('tbLeftCpi', (el) => (state.config.leftCpi = Number(el.value)));
     bind('tbScrollDivisorV', (el) => (state.config.scrollDivisorV = Number(el.value)));
     bind('tbScrollDivisorH', (el) => (state.config.scrollDivisorH = Number(el.value)));
@@ -941,7 +1032,28 @@
     });
   }
 
-  window.ErgoKeebApp = { switchTab, showToast, hid };
+  window.ErgoKeebApp = {
+    switchTab,
+    showToast,
+    hid,
+    getPointingVisualState(layerIdx = 0) {
+      const connected = hid.connected;
+      const tbConnected = connected && state.hasTrackballHid;
+      const lMode = effectiveMode('left', layerIdx);
+      const rMode = effectiveMode('right', layerIdx);
+      const lCpi = effectiveCpi('left', layerIdx);
+      const rCpi = effectiveCpi('right', layerIdx);
+      return {
+        connected,
+        tbConnected,
+        hasLeft: tbConnected ? state.hasLeftTrackball : null,
+        hasRight: tbConnected ? state.hasRightTrackball : null,
+        isTrackpad: tbConnected ? state.hasTrackpad : null,
+        left: { mode: lMode, meta: MODE_META[lMode], cpi: lCpi.cpi, cpiOverride: lCpi.isOverride },
+        right: { mode: rMode, meta: MODE_META[rMode], cpi: rCpi.cpi, cpiOverride: rCpi.isOverride },
+      };
+    },
+  };
 
   window.addEventListener('DOMContentLoaded', () => {
     initTheme();

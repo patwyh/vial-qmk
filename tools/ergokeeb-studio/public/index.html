@@ -212,6 +212,7 @@
                   <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
                   <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
                   <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
+                  <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
                   <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
                 </div>
               </div>
@@ -234,6 +235,18 @@
                   <span class="value-chip mono" id="valLeftCpi">800</span>
                 </div>
                 <input type="range" id="tbLeftCpi" min="100" max="3200" step="50" />
+              </div>
+
+              <!-- Left Per-Layer CPI Overrides -->
+              <div class="layer-scroll-box">
+                <div class="layer-scroll-head">
+                  <label class="toggle-chip" style="color:var(--text); font-weight:600;">
+                    <input type="checkbox" id="tbLeftLayerCpiEnable" />
+                    <span>Enable Per-Layer CPI (Left)</span>
+                  </label>
+                  <button type="button" id="btnResetLeftLayerCpis" class="btn btn-xs btn-ghost">Reset All</button>
+                </div>
+                <div class="layer-mode-grid" id="leftLayerCpiGrid"></div>
               </div>
 
               <div class="form-row-2">
@@ -314,6 +327,7 @@
                     <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
                     <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
                     <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
+                    <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
                     <button type="button" class="mode-btn" data-mode="disabled">Disabled</button>
                   </div>
                 </div>
@@ -336,6 +350,18 @@
                     <span class="value-chip mono" id="valRightCpi">1000</span>
                   </div>
                   <input type="range" id="tbRightCpi" min="200" max="4000" step="50" />
+                </div>
+
+                <!-- Right Per-Layer CPI Overrides -->
+                <div class="layer-scroll-box">
+                  <div class="layer-scroll-head">
+                    <label class="toggle-chip" style="color:var(--text); font-weight:600;">
+                      <input type="checkbox" id="tbRightLayerCpiEnable" />
+                      <span>Enable Per-Layer CPI (Right)</span>
+                    </label>
+                    <button type="button" id="btnResetRightLayerCpis" class="btn btn-xs btn-ghost">Reset All</button>
+                  </div>
+                  <div class="layer-mode-grid" id="rightLayerCpiGrid"></div>
                 </div>
 
                 <div class="form-row-2">
@@ -580,6 +606,17 @@
                 <span>Invert Vertical Scroll (Standard Wheel)</span>
                 <input type="checkbox" id="tpScrollInvertV" />
               </label>
+
+              <div class="layer-scroll-box">
+                <div class="layer-scroll-head">
+                  <label class="toggle-chip" style="color:var(--text); font-weight:600;">
+                    <input type="checkbox" id="tpRightLayerCpiEnable" />
+                    <span>Enable Per-Layer Sensitivity (CPI)</span>
+                  </label>
+                  <button type="button" id="btnTpResetLayerCpis" class="btn btn-xs btn-ghost">Reset All</button>
+                </div>
+                <div class="layer-mode-grid" id="tpLayerCpiGrid"></div>
+              </div>
 
               <div class="divider"></div>
               <div class="form-row-3" id="tpLeftOrientRow">

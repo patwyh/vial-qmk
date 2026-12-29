@@ -34,6 +34,8 @@ function modeToMacro(mode, fallback = 'ERGOKEEB_TB_MODE_CURSOR') {
             return 'ERGOKEEB_TB_MODE_BOTH';
         case 'disabled':
             return 'ERGOKEEB_TB_MODE_DISABLED';
+        case 'arrows':
+            return 'ERGOKEEB_TB_MODE_ARROWS';
         case 'inherit':
             return 'ERGOKEEB_TB_MODE_INHERIT';
         default:
@@ -98,6 +100,24 @@ function buildOrientationLines(tb, pointingMode = 'combined') {
     if (isTrue(tb.rightInvertX, false)) lines.push('#define POINTING_DEVICE_INVERT_X_RIGHT');
     if (isTrue(tb.rightInvertY, true)) lines.push('#define POINTING_DEVICE_INVERT_Y_RIGHT');
     return lines;
+}
+
+function buildLayerCpiDefines(settings) {
+    const tb = settings?.trackball || {};
+    const fmtArr = (map) => {
+        const vals = [];
+        for (let i = 0; i < 8; i++) {
+            const raw = Number(map?.[String(i)] ?? map?.[i] ?? 0);
+            vals.push(Number.isFinite(raw) && raw >= 100 ? clampInt(Math.round(raw / 50) * 50, 100, 12750, 0) : 0);
+        }
+        return `{ ${vals.join(', ')} }`;
+    };
+    return [
+        `#define ERGOKEEB_LEFT_LAYER_CPI_ENABLE ${tb.leftLayerCpiEnable ? 1 : 0}`,
+        `#define ERGOKEEB_LEFT_LAYER_CPIS ${fmtArr(tb.leftLayerCpis)}`,
+        `#define ERGOKEEB_RIGHT_LAYER_CPI_ENABLE ${tb.rightLayerCpiEnable ? 1 : 0}`,
+        `#define ERGOKEEB_RIGHT_LAYER_CPIS ${fmtArr(tb.rightLayerCpis)}`,
+    ];
 }
 
 function buildLayerRgbDefines(settings) {
@@ -210,6 +230,7 @@ function generateConfigHeader(settings, pointingMode = 'combined') {
     lines.push(`#define ERGOKEEB_AM_TOGGLE_KEY2_COL ${clampInt(am.toggleKey2Col, 0, 15, 4)}`);
 
     lines.push('', '/* Per-Layer RGB Configuration */', ...buildLayerRgbDefines(settings));
+    lines.push('', '/* Per-Layer CPI Configuration */', ...buildLayerCpiDefines(settings));
 
     if (md.handednessMode === 'master_left') {
         lines.push('', '/* Split Handedness Override */', '#define MASTER_LEFT');
@@ -661,6 +682,57 @@ function syncLayerRgbInConfigH(configHPath, settings) {
     }
 }
 
+function syncLayerCpiInConfigH(configHPath, settings) {
+    if (!fs.existsSync(configHPath)) return;
+    const raw = fs.readFileSync(configHPath, 'utf8');
+    const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+    const startMarker = '/* ErgoKeeb Studio Layer CPI */';
+    const endMarker = '/* End ErgoKeeb Studio Layer CPI */';
+
+    const rawLines = raw.split(/\r?\n/);
+    const strippedLines = [];
+    let inManagedBlock = false;
+    for (const line of rawLines) {
+        if (line.trim() === startMarker) {
+            inManagedBlock = true;
+            if (strippedLines.length && strippedLines[strippedLines.length - 1].trim() === '') {
+                strippedLines.pop();
+            }
+            continue;
+        }
+        if (inManagedBlock) {
+            if (line.trim() === endMarker) inManagedBlock = false;
+            continue;
+        }
+        strippedLines.push(line);
+    }
+
+    const activeRegex = /^(\s*)#define\s+(ERGOKEEB_(?:LEFT|RIGHT)_LAYER_CPI(?:_ENABLE|S))\b(.*)$/;
+    const cleanedLines = strippedLines.map((line) => {
+        const m = line.match(activeRegex);
+        if (!m) return line;
+        return `${m[1]}//#define ${m[2]}${m[3]}`;
+    });
+
+    const blockLines = [startMarker, ...buildLayerCpiDefines(settings), endMarker];
+    const eeIdx = cleanedLines.findIndex((l) => /^\s*#define\s+EECONFIG_USER_DATA_SIZE\b/.test(l));
+    if (eeIdx >= 0) {
+        const needsLeadingBlank = eeIdx > 0 && cleanedLines[eeIdx - 1].trim() !== '';
+        const toInsert = needsLeadingBlank ? ['', ...blockLines, ''] : [...blockLines, ''];
+        cleanedLines.splice(eeIdx, 0, ...toInsert);
+    } else {
+        if (cleanedLines.length && cleanedLines[cleanedLines.length - 1].trim() !== '') {
+            cleanedLines.push('');
+        }
+        cleanedLines.push(...blockLines);
+    }
+
+    const next = cleanedLines.join(eol);
+    if (next !== raw) {
+        fs.writeFileSync(configHPath, next, 'utf8');
+    }
+}
+
 function applySettingsToKeyboard(repoRoot, keyboard, keymap, settings) {
     const paths = resolveKeyboardPaths(repoRoot, keyboard, keymap);
     const targetDir = paths.settingsDir;
@@ -769,6 +841,9 @@ function applySettingsToKeyboard(repoRoot, keyboard, keymap, settings) {
     if (!hasManagedInclude && settings.layerRgb) {
         syncLayerRgbInConfigH(paths.configHPath, settings);
     }
+    if (!hasManagedInclude && settings.trackball) {
+        syncLayerCpiInConfigH(paths.configHPath, settings);
+    }
 
     // 4. Sync keymap vial.json (name, VID, PID, lighting) when local to keyboard
     if (fs.existsSync(paths.vialJsonPath) && paths.keymapDir.startsWith(paths.leafDir)) {
@@ -822,5 +897,6 @@ module.exports = {
     syncAutoMouseToggleInConfigH,
     syncTrackpadConfigInConfigH,
     syncLayerRgbInConfigH,
+    syncLayerCpiInConfigH,
     applySettingsToKeyboard,
 };

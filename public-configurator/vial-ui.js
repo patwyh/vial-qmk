@@ -79,11 +79,19 @@
 
       // Dynamic Vial Entries
       counts: { tapDance: 16, combo: 16, keyOverride: 16, altRepeat: 0, capsWord: true },
-      combos: Array.from({ length: 16 }, (_, i) => ({
-        index: i,
-        input: i === 0 ? [0x0014, 0x001A, 0, 0] : i === 1 ? [0x000D, 0x000E, 0, 0] : [0, 0, 0, 0],
-        output: i === 0 ? 0x0029 : i === 1 ? 0x002A : 0,
-      })),
+      combos: Array.from({ length: 16 }, (_, i) => {
+        const demos = [
+          { input: [0x0014, 0x001A, 0, 0], output: 0x0029 }, // Q + W -> ESC
+          { input: [0x0008, 0x0015, 0, 0], output: 0x002B }, // E + R -> TAB
+          { input: [0x2107, 0x2209, 0, 0], output: 0x0039 }, // D + F -> CAPS
+          { input: [0x0018, 0x000C, 0, 0], output: 0x002A }, // U + I -> BSPC
+          { input: [0x0012, 0x0013, 0, 0], output: 0x004C }, // O + P -> DEL
+          { input: [0x320D, 0x310E, 0, 0], output: 0x0028 }, // J + K -> ENT
+          { input: [0x0036, 0x0037, 0, 0], output: 0x002D }, // , + . -> -
+        ];
+        const d = demos[i] || { input: [0, 0, 0, 0], output: 0 };
+        return { index: i, input: [...d.input], output: d.output };
+      }),
       selectedCombo: 0,
 
       tapDances: Array.from({ length: 16 }, (_, i) => ({
@@ -529,7 +537,15 @@
         return code;
       };
 
-      const findMatches = (kc) => physicalKeys.filter((k) => effectiveKeycode(k) === kc);
+      const findMatches = (kc) => {
+        const exact = physicalKeys.filter((k) => effectiveKeycode(k) === kc);
+        if (exact.length || kc > 0xFF) return exact;
+        // Fallback: allow basic 8-bit trigger keycodes to match Mod-Tap / Layer-Tap tap keys
+        return physicalKeys.filter((k) => {
+          const eff = effectiveKeycode(k);
+          return eff >= 0x2000 && eff <= 0x4FFF && (eff & 0xFF) === kc;
+        });
+      };
 
       for (const combo of active) {
         const triggers = combo.input.filter(Boolean);
@@ -759,6 +775,93 @@
       }
     }
 
+    _renderPointingDevicesOnStage(stage, keys, unitPx, gap, pad, layout) {
+      const s = this.state;
+      const appState = global.ErgoKeebApp?.getPointingVisualState?.(s.activeLayer);
+      const demoPt = global.ErgoKeebKeycodes.DEMO_BOARDS[s.demoBoardKey]?.pointing || { left: true, right: true, isTrackpad: false };
+
+      const showLeft = appState?.tbConnected ? Boolean(appState.hasLeft) : (!s.connected && Boolean(demoPt.left));
+      const showRight = appState?.tbConnected ? Boolean(appState.hasRight) : (!s.connected && Boolean(demoPt.right));
+      if (!showLeft && !showRight) return;
+
+      const isTrackpad = appState?.tbConnected ? Boolean(appState.isTrackpad) : Boolean(demoPt.isTrackpad);
+      const phys = keys.filter((k) => !k.isEncoder);
+      if (!phys.length) return;
+
+      const stageW = Math.ceil(layout.bounds.width * unitPx + pad * 2);
+      const stageH = Math.ceil(layout.bounds.height * unitPx + pad * 2);
+
+      // Find horizontal split gap between left and right halves
+      const xs = phys.map((k) => (k.x - layout.bounds.minX) * unitPx + pad + (k.w * unitPx - gap) / 2);
+      const midX = stageW / 2;
+      const leftHalf = phys.filter((k, i) => xs[i] < midX);
+      const rightHalf = phys.filter((k, i) => xs[i] >= midX);
+      const maxLeftEdge = leftHalf.length ? Math.max(...leftHalf.map((k) => (k.x - layout.bounds.minX + k.w) * unitPx + pad)) : midX - 60;
+      const minRightEdge = rightHalf.length ? Math.min(...rightHalf.map((k) => (k.x - layout.bounds.minX) * unitPx + pad)) : midX + 60;
+      const gapWidth = Math.max(0, minRightEdge - maxLeftEdge);
+
+      const domeSize = Math.max(46, Math.min(66, Math.round(unitPx * 1.18)));
+      const yCenter = Math.round(stageH * 0.43);
+
+      let placedInGap = false;
+      const positions = [];
+      if (showLeft && showRight && gapWidth >= domeSize * 1.6) {
+        placedInGap = true;
+        positions.push({ side: 'left', x: Math.round(midX - domeSize * 0.56), y: yCenter });
+        positions.push({ side: 'right', x: Math.round(midX + domeSize * 0.56), y: yCenter });
+      } else if (showLeft && !showRight && gapWidth >= domeSize * 0.9) {
+        placedInGap = true;
+        positions.push({ side: 'left', x: Math.round(maxLeftEdge + gapWidth * 0.45), y: yCenter });
+      } else if (!showLeft && showRight && gapWidth >= domeSize * 0.9) {
+        placedInGap = true;
+        positions.push({ side: 'right', x: Math.round(minRightEdge - gapWidth * 0.45), y: yCenter });
+      } else {
+        // Fallback: render neatly below the halves with guaranteed zero key overlap
+        const rowY = stageH + Math.round(domeSize * 0.72);
+        stage.style.height = `${stageH + domeSize + 36}px`;
+        if (showLeft && showRight) {
+          positions.push({ side: 'left', x: Math.round(midX - domeSize * 1.15), y: rowY });
+          positions.push({ side: 'right', x: Math.round(midX + domeSize * 1.15), y: rowY });
+        } else if (showLeft) {
+          positions.push({ side: 'left', x: Math.round(midX - domeSize * 0.8), y: rowY });
+        } else {
+          positions.push({ side: 'right', x: Math.round(midX + domeSize * 0.8), y: rowY });
+        }
+      }
+
+      const modeColorFallback = { cursor: '#10b981', scroll: '#22d3ee', both: '#a78bfa', arrows: '#f59e0b', disabled: '#f43f5e' };
+      const modeShortFallback = { cursor: 'CURSOR', scroll: 'SCROLL', both: 'BOTH', arrows: 'ARROWS', disabled: 'OFF' };
+
+      for (const pos of positions) {
+        const info = appState?.[pos.side] || { mode: pos.side === 'left' ? 'scroll' : 'cursor', cpi: pos.side === 'left' ? 800 : 1000, cpiOverride: false };
+        const color = info.meta?.color || modeColorFallback[info.mode] || '#22d3ee';
+        const modeTxt = info.meta?.short || modeShortFallback[info.mode] || 'CURSOR';
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'kb-pointing-widget';
+        btn.style.left = `${pos.x}px`;
+        btn.style.top = `${pos.y}px`;
+        btn.style.setProperty('--pt-color', color);
+        btn.title = `${pos.side === 'left' ? 'Left' : 'Right'} ${isTrackpad ? 'Trackpad' : 'Trackball'} (L${s.activeLayer}): ${modeTxt} · ${info.cpi} CPI${info.cpiOverride ? ' (Layer Override)' : ''} — Click to configure`;
+
+        const shapeCls = isTrackpad ? 'kb-tp-disc' : 'kb-tb-sphere';
+        btn.innerHTML = `
+          <div class="${shapeCls}" style="width:${domeSize}px;height:${domeSize}px;">
+            <span class="kb-pt-side">${pos.side === 'left' ? 'L' : 'R'} ${isTrackpad ? 'TP' : 'TB'}</span>
+            <span class="kb-pt-mode">${modeTxt}</span>
+          </div>
+          <span class="kb-pt-cpi ${info.cpiOverride ? 'is-override' : ''}">${info.cpi} CPI${info.cpiOverride ? ' ★' : ''}</span>
+        `;
+        btn.addEventListener('click', () => {
+          global.ErgoKeebApp?.switchTab(isTrackpad ? 'trackpad' : 'trackball');
+        });
+        stage.appendChild(btn);
+      }
+
+      if (placedInGap && !showLeft && !showRight) return;
+    }
+
     _renderKeyboard(container, { highlightSet = new Set(), pressedSet = new Set(), testedSet = new Set(), onClick = null, layerData = null, encoderLayerData = null, selectedKey = null, showCombos = false } = {}) {
       if (!container) return;
       const s = this.state;
@@ -847,6 +950,9 @@
       }
       if (showCombos && !isMini && layerData) {
         this._renderComboOverlay(stage, keyBtnMap, keys, layerData, unitPx, gap, pad, layout);
+      }
+      if (!isMini && layerData) {
+        this._renderPointingDevicesOnStage(stage, keys, unitPx, gap, pad, layout);
       }
       container.appendChild(stage);
     }

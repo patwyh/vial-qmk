@@ -5,6 +5,8 @@
 // Coexists cleanly with VIA & Vial on QMK Raw HID (usagePage 0xFF60, usage 0x61).
 
 #pragma once
+#ifndef ERGOKEEB_WEBHID_H
+#define ERGOKEEB_WEBHID_H
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -51,6 +53,18 @@
 #define ERGOKEEB_LAYER_RGB_MAGIC         0x4C52 // "LR"
 
 #define ERGOKEEB_CAP2_LAYER_RGB          (1U << 0)
+#define ERGOKEEB_CAP2_LAYER_CPI          (1U << 1)
+#define ERGOKEEB_CAP2_ARROW_MODE         (1U << 2)
+
+// Per-Layer CPI constants & flags (stored at offset 96 inside EECONFIG_USER_DATA_SIZE >= 120)
+#define ERGOKEEB_LAYER_CPI_MAX_LAYERS    8
+#define ERGOKEEB_LAYER_CPI_EEPROM_OFFSET 96
+#define ERGOKEEB_LAYER_CPI_MAGIC         0x4350 // "CP"
+
+#define ERGOKEEB_LCPI_LEFT_ENABLE        (1U << 0)
+#define ERGOKEEB_LCPI_RIGHT_ENABLE       (1U << 1)
+#define ERGOKEEB_LCPI_VALID              (1U << 7)
+#define ERGOKEEB_LCPI_FLAGS_MASK         (ERGOKEEB_LCPI_LEFT_ENABLE | ERGOKEEB_LCPI_RIGHT_ENABLE | ERGOKEEB_LCPI_VALID)
 
 #define ERGOKEEB_LRGB_ENABLED            (1U << 0)
 #define ERGOKEEB_LRGB_TINT_ONLY          (1U << 1)
@@ -152,6 +166,8 @@ enum ergokeeb_hid_subcmd {
     EK_HID_RESET_DEFAULTS  = 0x07,
     EK_HID_GET_LAYER_RGB   = 0x08,
     EK_HID_SET_LAYER_RGB   = 0x09,
+    EK_HID_GET_LAYER_CPI   = 0x0A,
+    EK_HID_SET_LAYER_CPI   = 0x0B,
 };
 
 enum ergokeeb_hid_status {
@@ -206,6 +222,41 @@ static inline bool ergokeeb_layer_rgb_is_valid(const ergokeeb_layer_rgb_eeprom_t
     return lrgb && lrgb->magic == ERGOKEEB_LAYER_RGB_MAGIC && ((lrgb->flags & ERGOKEEB_LRGB_VALID) != 0);
 }
 
+// Persistent 19-byte packed Per-Layer CPI block (stored at offset 96 inside EECONFIG_USER_DATA_SIZE >= 120)
+// Values are stored in 50-CPI units (0 = inherit default CPI, 2..255 => 100..12750 CPI)
+typedef struct __attribute__((packed)) {
+    uint16_t magic;
+    uint8_t  flags;
+    uint8_t  left_cpi_div50[ERGOKEEB_LAYER_CPI_MAX_LAYERS];
+    uint8_t  right_cpi_div50[ERGOKEEB_LAYER_CPI_MAX_LAYERS];
+} ergokeeb_layer_cpi_eeprom_t;
+
+_Static_assert(sizeof(ergokeeb_layer_cpi_eeprom_t) == 19, "ergokeeb_layer_cpi_eeprom_t must be 19 bytes");
+
+static inline bool ergokeeb_layer_cpi_is_valid(const ergokeeb_layer_cpi_eeprom_t *lcpi) {
+    return lcpi && lcpi->magic == ERGOKEEB_LAYER_CPI_MAGIC && ((lcpi->flags & ERGOKEEB_LCPI_VALID) != 0);
+}
+
+static inline uint16_t ergokeeb_resolve_layer_cpi(
+    const ergokeeb_layer_cpi_eeprom_t *lcpi,
+    bool                               is_left,
+    uint8_t                            layer,
+    uint16_t                           default_cpi
+) {
+    if (!lcpi || layer >= ERGOKEEB_LAYER_CPI_MAX_LAYERS) {
+        return default_cpi;
+    }
+    uint8_t en_flag = is_left ? ERGOKEEB_LCPI_LEFT_ENABLE : ERGOKEEB_LCPI_RIGHT_ENABLE;
+    if ((lcpi->flags & en_flag) == 0) {
+        return default_cpi;
+    }
+    uint8_t raw = is_left ? lcpi->left_cpi_div50[layer] : lcpi->right_cpi_div50[layer];
+    if (raw == 0) {
+        return default_cpi;
+    }
+    return ergokeeb_clamp_cpi((int32_t)raw * 50);
+}
+
 typedef struct {
     ergokeeb_side_scroll_config_t   *left_cfg;
     ergokeeb_side_scroll_config_t   *right_cfg;
@@ -231,6 +282,9 @@ typedef struct {
     void (*apply_layer_rgb)(void);
     void (*save_layer_rgb_eeprom)(const ergokeeb_layer_rgb_eeprom_t *lrgb);
     void (*load_layer_rgb_defaults)(ergokeeb_layer_rgb_eeprom_t *lrgb);
+    ergokeeb_layer_cpi_eeprom_t     *layer_cpi;
+    void (*save_layer_cpi_eeprom)(const ergokeeb_layer_cpi_eeprom_t *lcpi);
+    void (*load_layer_cpi_defaults)(ergokeeb_layer_cpi_eeprom_t *lcpi);
 } ergokeeb_webhid_ctx_t;
 
 static inline uint8_t ergokeeb_clamp_u8(uint8_t v, uint8_t lo, uint8_t hi) {
@@ -246,11 +300,11 @@ static inline uint16_t ergokeeb_clamp_u16(uint16_t v, uint16_t lo, uint16_t hi) 
 }
 
 static inline uint8_t ergokeeb_sanitize_mode(uint8_t m, uint8_t fallback) {
-    return (m <= ERGOKEEB_TB_MODE_DISABLED) ? m : fallback;
+    return (m <= ERGOKEEB_TB_MODE_ARROWS) ? m : fallback;
 }
 
 static inline uint8_t ergokeeb_sanitize_layer_mode(uint8_t m) {
-    if (m == ERGOKEEB_TB_MODE_INHERIT || m <= ERGOKEEB_TB_MODE_DISABLED) {
+    if (m == ERGOKEEB_TB_MODE_INHERIT || m <= ERGOKEEB_TB_MODE_ARROWS) {
         return m;
     }
     return ERGOKEEB_TB_MODE_INHERIT;
@@ -534,6 +588,9 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
             if (ctx->layer_rgb && ctx->save_layer_rgb_eeprom) {
                 ctx->save_layer_rgb_eeprom(ctx->layer_rgb);
             }
+            if (ctx->layer_cpi && ctx->save_layer_cpi_eeprom) {
+                ctx->save_layer_cpi_eeprom(ctx->layer_cpi);
+            }
             data[2] = EK_HID_OK;
             return true;
         }
@@ -554,6 +611,15 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
                 }
                 if (ctx->save_layer_rgb_eeprom) {
                     ctx->save_layer_rgb_eeprom(ctx->layer_rgb);
+                }
+            }
+            if (ctx->layer_cpi && ctx->load_layer_cpi_defaults) {
+                ctx->load_layer_cpi_defaults(ctx->layer_cpi);
+                if (ctx->apply_hardware) {
+                    ctx->apply_hardware();
+                }
+                if (ctx->save_layer_cpi_eeprom) {
+                    ctx->save_layer_cpi_eeprom(ctx->layer_cpi);
                 }
             }
             data[2] = EK_HID_OK;
@@ -593,8 +659,44 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
             return true;
         }
 
+        case EK_HID_GET_LAYER_CPI: {
+            if (!ctx->layer_cpi) {
+                data[2] = EK_HID_ERR_SUBCMD;
+                return true;
+            }
+            memset(&data[2], 0, 30);
+            data[2] = EK_HID_OK;
+            data[3] = ctx->layer_cpi->flags;
+            memcpy(&data[4], ctx->layer_cpi->left_cpi_div50, ERGOKEEB_LAYER_CPI_MAX_LAYERS);
+            memcpy(&data[12], ctx->layer_cpi->right_cpi_div50, ERGOKEEB_LAYER_CPI_MAX_LAYERS);
+            return true;
+        }
+
+        case EK_HID_SET_LAYER_CPI: {
+            if (!ctx->layer_cpi) {
+                data[2] = EK_HID_ERR_SUBCMD;
+                return true;
+            }
+            bool save_now         = (data[2] != 0);
+            ctx->layer_cpi->magic = ERGOKEEB_LAYER_CPI_MAGIC;
+            ctx->layer_cpi->flags = (uint8_t)((data[3] & ERGOKEEB_LCPI_FLAGS_MASK) | ERGOKEEB_LCPI_VALID);
+            for (uint8_t i = 0; i < ERGOKEEB_LAYER_CPI_MAX_LAYERS; i++) {
+                ctx->layer_cpi->left_cpi_div50[i]  = data[4 + i];
+                ctx->layer_cpi->right_cpi_div50[i] = data[12 + i];
+            }
+            if (ctx->apply_hardware) {
+                ctx->apply_hardware();
+            }
+            if (save_now && ctx->save_layer_cpi_eeprom) {
+                ctx->save_layer_cpi_eeprom(ctx->layer_cpi);
+            }
+            data[2] = EK_HID_OK;
+            return true;
+        }
+
         default:
             data[2] = EK_HID_ERR_SUBCMD;
             return true;
     }
 }
+#endif // ERGOKEEB_WEBHID_H

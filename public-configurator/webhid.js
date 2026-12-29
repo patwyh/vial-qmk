@@ -16,10 +16,12 @@
     RESET_DEFAULTS: 0x07,
     GET_LAYER_RGB: 0x08,
     SET_LAYER_RGB: 0x09,
+    GET_LAYER_CPI: 0x0A,
+    SET_LAYER_CPI: 0x0B,
   };
 
-  const MODE_TO_NUM = { cursor: 0, scroll: 1, both: 2, disabled: 3, inherit: 0xFF };
-  const NUM_TO_MODE = { 0: 'cursor', 1: 'scroll', 2: 'both', 3: 'disabled', 0xFF: 'inherit' };
+  const MODE_TO_NUM = { cursor: 0, scroll: 1, both: 2, disabled: 3, arrows: 4, inherit: 0xFF };
+  const NUM_TO_MODE = { 0: 'cursor', 1: 'scroll', 2: 'both', 3: 'disabled', 4: 'arrows', 0xFF: 'inherit' };
 
   const SFLAG_INVERT_V = 1 << 0;
   const SFLAG_INVERT_H = 1 << 1;
@@ -37,10 +39,15 @@
   const TPFLAG_VALID = 1 << 7;
 
   const CAP2_LAYER_RGB = 1 << 0;
+  const CAP2_LAYER_CPI = 1 << 1;
+  const CAP2_ARROW_MODE = 1 << 2;
   const LRGB_ENABLED = 1 << 0;
   const LRGB_TINT_ONLY = 1 << 1;
   const LRGB_USE_GLOBAL_VAL = 1 << 2;
   const LRGB_VALID = 1 << 7;
+  const LCPI_LEFT_ENABLE = 1 << 0;
+  const LCPI_RIGHT_ENABLE = 1 << 1;
+  const LCPI_VALID = 1 << 7;
 
   // Universal VIA / Vial Raw HID interface filter:
   // matches all ErgoKeeb VIDs (0x4653, 0x4622, etc.) AND any other Vial/QMK keyboard.
@@ -233,6 +240,8 @@
         hasAmToggleCombo: (caps & 0x40) !== 0,
         hasTrackpad: (caps & CAP_TRACKPAD) !== 0,
         hasLayerRgb: (res[31] & CAP2_LAYER_RGB) !== 0,
+        hasLayerCpi: (res[31] & CAP2_LAYER_CPI) !== 0,
+        hasArrowMode: (res[31] & CAP2_ARROW_MODE) !== 0,
         leftCpi: readU16LE(res, 11),
         rightCpi: readU16LE(res, 13),
         modelName: modelName || 'EKCorne TB',
@@ -365,12 +374,26 @@
         this.getLayerModes('left'),
         this.getLayerModes('right'),
       ]);
+      let layerCpi = {
+        leftLayerCpiEnable: false,
+        leftLayerCpis: {},
+        rightLayerCpiEnable: false,
+        rightLayerCpis: {},
+      };
+      if (info.hasLayerCpi) {
+        try {
+          layerCpi = await this.getLayerCpi();
+        } catch {
+          // Older firmware fallback
+        }
+      }
       return {
         info,
         config: {
           ...core,
           leftLayerModes,
           rightLayerModes,
+          ...layerCpi,
         },
       };
     }
@@ -378,7 +401,49 @@
     async writeFullConfig(config, saveToEeprom = false) {
       await this.setCoreConfig(config, false);
       await this.setLayerModes('left', config.leftLayerModes || {}, false);
-      await this.setLayerModes('right', config.rightLayerModes || {}, saveToEeprom);
+      await this.setLayerModes('right', config.rightLayerModes || {}, false);
+      try {
+        await this.setLayerCpi(config, saveToEeprom);
+      } catch {
+        // Older firmware without GET/SET_LAYER_CPI still persists core + layer modes
+        if (saveToEeprom) await this.saveEeprom();
+      }
+      return true;
+    }
+
+    async getLayerCpi() {
+      const res = await this._sendPacket(SUBCMD.GET_LAYER_CPI);
+      if (res[2] !== 0) throw new Error(`GET_LAYER_CPI failed (status ${res[2]})`);
+      const flags = res[3];
+      const leftLayerCpis = {};
+      const rightLayerCpis = {};
+      for (let i = 0; i < 8; i++) {
+        if (res[4 + i] > 0) leftLayerCpis[String(i)] = res[4 + i] * 50;
+        if (res[12 + i] > 0) rightLayerCpis[String(i)] = res[12 + i] * 50;
+      }
+      return {
+        leftLayerCpiEnable: (flags & LCPI_LEFT_ENABLE) !== 0,
+        rightLayerCpiEnable: (flags & LCPI_RIGHT_ENABLE) !== 0,
+        leftLayerCpis,
+        rightLayerCpis,
+      };
+    }
+
+    async setLayerCpi(cfg, saveToEeprom = false) {
+      const res = await this._sendPacket(SUBCMD.SET_LAYER_CPI, (p) => {
+        p[2] = saveToEeprom ? 1 : 0;
+        p[3] =
+          LCPI_VALID |
+          (cfg.leftLayerCpiEnable ? LCPI_LEFT_ENABLE : 0) |
+          (cfg.rightLayerCpiEnable ? LCPI_RIGHT_ENABLE : 0);
+        for (let i = 0; i < 8; i++) {
+          const lv = Number(cfg.leftLayerCpis?.[String(i)] || 0);
+          const rv = Number(cfg.rightLayerCpis?.[String(i)] || 0);
+          p[4 + i] = lv >= 100 ? Math.max(2, Math.min(255, Math.round(lv / 50))) : 0;
+          p[12 + i] = rv >= 100 ? Math.max(2, Math.min(255, Math.round(rv / 50))) : 0;
+        }
+      });
+      if (res[2] !== 0) throw new Error(`SET_LAYER_CPI failed (status ${res[2]})`);
       return true;
     }
 

@@ -267,6 +267,7 @@ const MODE_META = {
   cursor: { label: 'CURSOR ONLY', short: 'CURSOR', pill: 'pill-emerald' },
   scroll: { label: 'SCROLL ONLY', short: 'SCROLL', pill: 'pill-cyan' },
   both: { label: 'BOTH (C+S)', short: 'BOTH', pill: 'pill-violet' },
+  arrows: { label: 'ARROW KEYS', short: 'ARROWS', pill: 'pill-amber' },
   disabled: { label: 'DISABLED', short: 'OFF', pill: 'pill-rose' },
 };
 
@@ -316,6 +317,7 @@ function renderLayerModeGrid(containerId, side, tb, layerCount, layerNames) {
         <option value="cursor" ${cur === 'cursor' ? 'selected' : ''}>Cursor Only</option>
         <option value="scroll" ${cur === 'scroll' ? 'selected' : ''}>Scroll Only</option>
         <option value="both" ${cur === 'both' ? 'selected' : ''}>Both (C+S)</option>
+        <option value="arrows" ${cur === 'arrows' ? 'selected' : ''}>Arrow Keys (↑↓←→)</option>
         <option value="disabled" ${cur === 'disabled' ? 'selected' : ''}>Disabled</option>
       </select>
     `;
@@ -329,6 +331,49 @@ function renderLayerModeGrid(containerId, side, tb, layerCount, layerNames) {
       } else {
         Studio.settings.trackball[targetKey][String(i)] = val;
         Studio.settings.trackball[enableKey] = true;
+      }
+      renderAll();
+      setDirty(true);
+    });
+    el.appendChild(row);
+  }
+}
+
+function renderLayerCpiGrid(containerId, side, tb, layerCount, layerNames) {
+  const el = $(containerId);
+  if (!el) return;
+  const isLeft = side === 'left';
+  const enabled = isLeft ? Boolean(tb.leftLayerCpiEnable) : Boolean(tb.rightLayerCpiEnable);
+  const map = isLeft ? (tb.leftLayerCpis || {}) : (tb.rightLayerCpis || {});
+  const defaultCpi = isLeft ? (tb.leftCpi ?? 800) : (tb.rightCpi ?? 1000);
+
+  el.classList.toggle('disabled', !enabled);
+  el.innerHTML = '';
+  const total = Math.max(6, Math.min(8, Number(layerCount) || 6));
+  const cpiChoices = [200, 300, 400, 500, 600, 800, 1000, 1200, 1400, 1600, 2000, 2400, 3200, 4000];
+
+  for (let i = 0; i < total; i++) {
+    const rawVal = Number(map[String(i)] || 0);
+    const hasOv = rawVal >= 100;
+    const label = layerNames[i] ? `L${i} ${layerNames[i]}` : `L${i}`;
+    const opts = [`<option value="0" ${!hasOv ? 'selected' : ''}>Default (${defaultCpi})</option>`];
+    const allOpts = hasOv && !cpiChoices.includes(rawVal) ? [...cpiChoices, rawVal].sort((a, b) => a - b) : cpiChoices;
+    for (const v of allOpts) {
+      opts.push(`<option value="${v}" ${rawVal === v ? 'selected' : ''}>${v} CPI</option>`);
+    }
+    const row = document.createElement('div');
+    row.className = `layer-mode-row ${hasOv ? 'ov-cursor' : ''}`;
+    row.innerHTML = `<span class="layer-mode-label">${escapeHtml(label)}</span><select class="layer-mode-select">${opts.join('')}</select>`;
+    row.querySelector('select').addEventListener('change', (e) => {
+      const val = Number(e.target.value) || 0;
+      const targetKey = isLeft ? 'leftLayerCpis' : 'rightLayerCpis';
+      const enableKey = isLeft ? 'leftLayerCpiEnable' : 'rightLayerCpiEnable';
+      Studio.settings.trackball[targetKey] = Studio.settings.trackball[targetKey] || {};
+      if (val >= 100) {
+        Studio.settings.trackball[targetKey][String(i)] = val;
+        Studio.settings.trackball[enableKey] = true;
+      } else {
+        delete Studio.settings.trackball[targetKey][String(i)];
       }
       renderAll();
       setDirty(true);
@@ -358,6 +403,8 @@ function renderAll() {
 
   $('tbLeftCpi').value = tb.leftCpi ?? 800;
   $('valLeftCpi').textContent = tb.leftCpi ?? 800;
+  if ($('tbLeftLayerCpiEnable')) $('tbLeftLayerCpiEnable').checked = Boolean(tb.leftLayerCpiEnable);
+  renderLayerCpiGrid('leftLayerCpiGrid', 'left', tb, layerCount, layerNames);
   $('tbScrollDivisorV').value = tb.scrollDivisorV ?? 24;
   $('valScrollDivisorV').textContent = tb.scrollDivisorV ?? 24;
   $('tbScrollDivisorH').value = tb.scrollDivisorH ?? 24;
@@ -379,6 +426,10 @@ function renderAll() {
 
   $('tbRightCpi').value = tb.rightCpi ?? 1000;
   $('valRightCpi').textContent = tb.rightCpi ?? 1000;
+  if ($('tbRightLayerCpiEnable')) $('tbRightLayerCpiEnable').checked = Boolean(tb.rightLayerCpiEnable);
+  renderLayerCpiGrid('rightLayerCpiGrid', 'right', tb, layerCount, layerNames);
+  if ($('tpRightLayerCpiEnable')) $('tpRightLayerCpiEnable').checked = Boolean(tb.rightLayerCpiEnable);
+  renderLayerCpiGrid('tpLayerCpiGrid', 'right', tb, layerCount, layerNames);
   $('tbSnipeCpi').value = tb.snipeCpi ?? 400;
   $('valSnipeCpi').textContent = tb.snipeCpi ?? 400;
   $('tbCpiStep').value = tb.cpiStep ?? 200;
@@ -851,6 +902,27 @@ function bindFormControls() {
   });
 
   bind('tbLeftLayerOverridesEnable', (el) => (Studio.settings.trackball.leftLayerOverridesEnable = el.checked));
+  bind('tbLeftLayerCpiEnable', (el) => (Studio.settings.trackball.leftLayerCpiEnable = el.checked));
+  $('btnResetLeftLayerCpis')?.addEventListener('click', () => {
+    if (!Studio.settings) return;
+    Studio.settings.trackball.leftLayerCpis = {};
+    Studio.settings.trackball.leftLayerCpiEnable = false;
+    renderAll(); setDirty(true);
+  });
+  bind('tbRightLayerCpiEnable', (el) => (Studio.settings.trackball.rightLayerCpiEnable = el.checked));
+  bind('tpRightLayerCpiEnable', (el) => (Studio.settings.trackball.rightLayerCpiEnable = el.checked));
+  $('btnResetRightLayerCpis')?.addEventListener('click', () => {
+    if (!Studio.settings) return;
+    Studio.settings.trackball.rightLayerCpis = {};
+    Studio.settings.trackball.rightLayerCpiEnable = false;
+    renderAll(); setDirty(true);
+  });
+  $('btnTpResetLayerCpis')?.addEventListener('click', () => {
+    if (!Studio.settings) return;
+    Studio.settings.trackball.rightLayerCpis = {};
+    Studio.settings.trackball.rightLayerCpiEnable = false;
+    renderAll(); setDirty(true);
+  });
   bind('tbLeftCpi', (el) => (Studio.settings.trackball.leftCpi = Number(el.value)));
   bind('tbScrollDivisorV', (el) => (Studio.settings.trackball.scrollDivisorV = Number(el.value)));
   bind('tbScrollDivisorH', (el) => (Studio.settings.trackball.scrollDivisorH = Number(el.value)));
@@ -1003,6 +1075,15 @@ function initScrollSimulator() {
 
     const hOut = tb.scrollInvertH ? -hTicks : hTicks;
     const vOut = tb.scrollInvertV !== false ? -vTicks : vTicks;
+    if (effMode === 'arrows') {
+      const arrows = [];
+      if (hTicks > 0) arrows.push(`→×${hTicks}`);
+      if (hTicks < 0) arrows.push(`←×${-hTicks}`);
+      if (vTicks > 0) arrows.push(`↓×${vTicks}`);
+      if (vTicks < 0) arrows.push(`↑×${-vTicks}`);
+      if (arrows.length) $('simLastDelta').textContent = `arrows: ${arrows.join(' ')}`;
+      return;
+    }
     if (hOut !== 0 || vOut !== 0) {
       Studio.sim.totalH += hOut;
       Studio.sim.totalV += vOut;

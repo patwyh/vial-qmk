@@ -519,14 +519,32 @@ function loadOrSynthesizeSettings(repoRoot, keyboard, keymap) {
         for (const l of rawTb.rightScrollLayers) rightLayerModes[String(l)] = act;
     }
 
+    const parseCpiArray = (macro) => {
+        const raw = parseActiveDefine(configText, macro);
+        const out = {};
+        if (typeof raw === 'string') {
+            const nums = [...raw.matchAll(/\d+/g)].map((m) => Number(m[0]));
+            nums.slice(0, 8).forEach((v, idx) => {
+                if (v >= 100) out[String(idx)] = Math.min(4000, Math.round(v / 50) * 50);
+            });
+        }
+        return out;
+    };
+    const leftLayerCpis = rawTb.leftLayerCpis && typeof rawTb.leftLayerCpis === 'object' ? { ...rawTb.leftLayerCpis } : parseCpiArray('ERGOKEEB_LEFT_LAYER_CPIS');
+    const rightLayerCpis = rawTb.rightLayerCpis && typeof rawTb.rightLayerCpis === 'object' ? { ...rawTb.rightLayerCpis } : parseCpiArray('ERGOKEEB_RIGHT_LAYER_CPIS');
+
     settings.trackball = {
         ...rawTb,
         leftDefaultMode,
         leftLayerOverridesEnable: Boolean(rawTb.leftLayerOverridesEnable ?? rawTb.leftScrollLayerEnable),
         leftLayerModes,
+        leftLayerCpiEnable: Boolean(rawTb.leftLayerCpiEnable ?? Number(parseActiveDefine(configText, 'ERGOKEEB_LEFT_LAYER_CPI_ENABLE')) === 1),
+        leftLayerCpis,
         rightDefaultMode,
         rightLayerOverridesEnable: Boolean(rawTb.rightLayerOverridesEnable ?? rawTb.rightScrollLayerEnable),
         rightLayerModes,
+        rightLayerCpiEnable: Boolean(rawTb.rightLayerCpiEnable ?? Number(parseActiveDefine(configText, 'ERGOKEEB_RIGHT_LAYER_CPI_ENABLE')) === 1),
+        rightLayerCpis,
         rightScrollDivisorV: rawTb.rightScrollDivisorV ?? rawTb.scrollDivisorV ?? 24,
         rightScrollDivisorH: rawTb.rightScrollDivisorH ?? rawTb.scrollDivisorH ?? 24,
         rightScrollInvertV: rawTb.rightScrollInvertV !== undefined ? Boolean(rawTb.rightScrollInvertV) : rawTb.scrollInvertV !== false,
