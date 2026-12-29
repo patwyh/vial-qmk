@@ -243,7 +243,7 @@
         s.selectedKey = { isEncoder: false, r: 0, c: 0, encIdx: -1, encDir: -1 };
       }
       // If current picker tab doesn't exist for this board, reset to Basic
-      const tabs = KC.getPickerTabs(s.customKeycodes);
+      const tabs = KC.getPickerTabs(s.customKeycodes, s.layerCount);
       if (!tabs[s.pickerTab]) s.pickerTab = 'Basic';
       return parsed;
     }
@@ -1162,7 +1162,7 @@
     _renderInlineKeycodePicker(tabsEl, gridEl, activeTab, searchQuery, onTabChange, onPick) {
       const KC = global.ErgoKeebKeycodes;
       const customKcs = this.state.customKeycodes;
-      const pickerTabs = KC.getPickerTabs(customKcs);
+      const pickerTabs = KC.getPickerTabs(customKcs, this.state.layerCount);
       if (!tabsEl || !gridEl) return;
 
       const tabNames = Object.keys(pickerTabs);
@@ -2152,12 +2152,17 @@
         this.renderKeymapTab();
       });
 
-      // LT & MT quick builders
+      // LT, LM & MT quick builders
       $('btnApplyLT')?.addEventListener('click', () => {
         const layer = Number($('kmLtLayer').value) & 0x0F;
         const base = global.ErgoKeebKeycodes.parseKeycodeString($('kmLtKey').value, this.state.customKeycodes);
         if (base === null || base > 0xFF) return this.toast('Choose a basic keycode for Layer-Tap (e.g. KC_SPC, KC_ENT, KC_TAB).', 'error');
         this.assignSelectedKey(0x4000 | (layer << 8) | (base & 0xFF));
+      });
+      $('btnApplyLM')?.addEventListener('click', () => {
+        const layer = Number($('kmLmLayer').value) & 0x0F;
+        const mod5 = Number($('kmLmMod').value) & 0x1F;
+        this.assignSelectedKey(0x5000 | (layer << 5) | mod5);
       });
       $('btnApplyMT')?.addEventListener('click', () => {
         const mod5 = Number($('kmMtMod').value) & 0x1F;

@@ -66,6 +66,8 @@
     [0x7848, 'RM_SATD', 'Sat-'], [0x7849, 'RM_VALU', 'Bri+'], [0x784A, 'RM_VALD', 'Bri-'],
     [0x784B, 'RM_SPDU', 'Spd+'], [0x784C, 'RM_SPDD', 'Spd-'],
     [0x7C00, 'QK_BOOT', 'BOOT'], [0x7C03, 'EE_CLR', 'EE Clr'], [0x7C73, 'CW_TOGG', 'CapsWd'],
+    // Tri-Layer & Layer Lock (https://docs.qmk.fm/feature_layers)
+    [0x7C77, 'TL_LOWR', 'Lower'], [0x7C78, 'TL_UPPR', 'Upper'], [0x7C7B, 'QK_LLCK', 'LyrLock'],
   ];
 
   // Default ErgoKeeb Dual Trackball Custom Vial Keycodes (0x7E00+)
@@ -88,6 +90,45 @@
   for (const ck of DEFAULT_CUSTOM_KEYCODES) {
     NAME_TO_CODE.set(ck.name.toUpperCase(), ck.code);
   }
+  NAME_TO_CODE.set('QK_TRI_LAYER_LOWER', 0x7C77);
+  NAME_TO_CODE.set('QK_TRI_LAYER_UPPER', 0x7C78);
+  NAME_TO_CODE.set('QK_LAYER_LOCK', 0x7C7B);
+
+  const MOD5_NAME_TO_MASK = {
+    LCTL: 0x01, MOD_LCTL: 0x01,
+    LSFT: 0x02, MOD_LSFT: 0x02,
+    LALT: 0x04, MOD_LALT: 0x04,
+    LGUI: 0x08, MOD_LGUI: 0x08,
+    RCTL: 0x11, MOD_RCTL: 0x11,
+    RSFT: 0x12, MOD_RSFT: 0x12,
+    RALT: 0x14, MOD_RALT: 0x14,
+    RGUI: 0x18, MOD_RGUI: 0x18,
+  };
+
+  function modBitsToMacro(mods5) {
+    const isRight = (mods5 & 0x10) !== 0;
+    const prefix = isRight ? 'MOD_R' : 'MOD_L';
+    const parts = [];
+    if (mods5 & 0x01) parts.push(`${prefix}CTL`);
+    if (mods5 & 0x02) parts.push(`${prefix}SFT`);
+    if (mods5 & 0x04) parts.push(`${prefix}ALT`);
+    if (mods5 & 0x08) parts.push(`${prefix}GUI`);
+    return parts.length ? parts.join(' | ') : `0x${(mods5 & 0x1F).toString(16).toUpperCase()}`;
+  }
+
+  function parseMod5Token(token) {
+    const t = String(token || '').trim().toUpperCase();
+    if (!t) return null;
+    if (/^0X[0-9A-F]+$/.test(t)) return parseInt(t, 16) & 0x1F;
+    if (/^\d+$/.test(t)) return parseInt(t, 10) & 0x1F;
+    let mask = 0;
+    for (const part of t.split('|')) {
+      const p = part.trim();
+      if (!(p in MOD5_NAME_TO_MASK)) return null;
+      mask |= MOD5_NAME_TO_MASK[p];
+    }
+    return mask & 0x1F;
+  }
 
   function modBitsToShort(mods5) {
     const isRight = (mods5 & 0x10) !== 0;
@@ -104,7 +145,8 @@
     const c = Number(code) & 0xFFFF;
     if (CODE_TO_INFO.has(c)) {
       const info = CODE_TO_INFO.get(c);
-      return { label: info.label, qmk: info.name, sub: '', kind: c <= 1 ? 'empty' : 'basic' };
+      const kind = c <= 1 ? 'empty' : (c === 0x7C77 || c === 0x7C78 || c === 0x7C7B) ? 'layer' : 'basic';
+      return { label: info.label, qmk: info.name, sub: kind === 'layer' ? 'Layer' : '', kind };
     }
 
     // Custom Vial keycodes (QK_KB_0 .. QK_KB_31)
@@ -132,12 +174,28 @@
       return { label: `M${idx}`, qmk: `M${idx}`, sub: 'Macro', kind: 'macro' };
     }
 
-    // Layer keys
+    // Layer keys (quantum/keycodes.h & quantum/quantum_keycodes.h)
+    if (c >= 0x5000 && c <= 0x51FF) {
+      const layer = (c >> 5) & 0x0F;
+      const mod5 = c & 0x1F;
+      return {
+        label: `LM${layer}`,
+        qmk: `LM(${layer}, ${modBitsToMacro(mod5)})`,
+        sub: modBitsToShort(mod5),
+        kind: 'layer',
+      };
+    }
     if (c >= 0x5200 && c <= 0x521F) return { label: `TO(${c - 0x5200})`, qmk: `TO(${c - 0x5200})`, sub: 'Layer', kind: 'layer' };
     if (c >= 0x5220 && c <= 0x523F) return { label: `MO(${c - 0x5220})`, qmk: `MO(${c - 0x5220})`, sub: 'Layer', kind: 'layer' };
     if (c >= 0x5240 && c <= 0x525F) return { label: `DF(${c - 0x5240})`, qmk: `DF(${c - 0x5240})`, sub: 'Layer', kind: 'layer' };
     if (c >= 0x5260 && c <= 0x527F) return { label: `TG(${c - 0x5260})`, qmk: `TG(${c - 0x5260})`, sub: 'Layer', kind: 'layer' };
     if (c >= 0x5280 && c <= 0x529F) return { label: `OSL(${c - 0x5280})`, qmk: `OSL(${c - 0x5280})`, sub: 'Layer', kind: 'layer' };
+    if (c >= 0x52A0 && c <= 0x52BF) {
+      const mod5 = c & 0x1F;
+      return { label: `OSM ${modBitsToShort(mod5)}`, qmk: `OSM(${modBitsToMacro(mod5)})`, sub: 'OneShot', kind: 'modtap' };
+    }
+    if (c >= 0x52C0 && c <= 0x52DF) return { label: `TT(${c - 0x52C0})`, qmk: `TT(${c - 0x52C0})`, sub: 'TapTog', kind: 'layer' };
+    if (c >= 0x52E0 && c <= 0x52FF) return { label: `PDF(${c - 0x52E0})`, qmk: `PDF(${c - 0x52E0})`, sub: 'PermDF', kind: 'layer' };
 
     // Layer-Tap LT(layer, kc): 0x4000 - 0x4FFF
     if (c >= 0x4000 && c <= 0x4FFF) {
@@ -193,10 +251,29 @@
     if ((m = s.match(/^TO\((\d+)\)$/))) return 0x5200 + (parseInt(m[1], 10) & 0x1F);
     if ((m = s.match(/^DF\((\d+)\)$/))) return 0x5240 + (parseInt(m[1], 10) & 0x1F);
     if ((m = s.match(/^OSL\((\d+)\)$/))) return 0x5280 + (parseInt(m[1], 10) & 0x1F);
+    if ((m = s.match(/^TT\((\d+)\)$/))) return 0x52C0 + (parseInt(m[1], 10) & 0x1F);
+    if ((m = s.match(/^PDF\((\d+)\)$/))) return 0x52E0 + (parseInt(m[1], 10) & 0x1F);
+    if ((m = s.match(/^OSM\(([^)]+)\)$/))) {
+      const mod5 = parseMod5Token(m[1]);
+      if (mod5 === null) return null;
+      return 0x52A0 | mod5;
+    }
+    if ((m = s.match(/^LM\((\d+)\s*,\s*([^)]+)\)$/))) {
+      const l = parseInt(m[1], 10) & 0x0F;
+      const mod5 = parseMod5Token(m[2]);
+      if (mod5 === null) return null;
+      return 0x5000 | (l << 5) | mod5;
+    }
     if ((m = s.match(/^LT\((\d+)\s*,\s*([A-Z0-9_]+)\)$/))) {
       const l = parseInt(m[1], 10) & 0x0F;
       const b = NAME_TO_CODE.get(m[2]) ?? 0;
       return 0x4000 | (l << 8) | (b & 0xFF);
+    }
+    if ((m = s.match(/^MT\(([^,]+)\s*,\s*([A-Z0-9_]+)\)$/))) {
+      const mod5 = parseMod5Token(m[1]);
+      if (mod5 === null) return null;
+      const b = NAME_TO_CODE.get(m[2]) ?? 0;
+      return 0x2000 | (mod5 << 8) | (b & 0xFF);
     }
     if ((m = s.match(/^(LCTL|LSFT|LALT|LGUI|RCTL|RSFT|RALT|RGUI)_T\(([A-Z0-9_]+)\)$/))) {
       const modMap = { LCTL: 0x01, LSFT: 0x02, LALT: 0x04, LGUI: 0x08, RCTL: 0x11, RSFT: 0x12, RALT: 0x14, RGUI: 0x18 };
@@ -549,10 +626,12 @@
   ];
 
   // Keycode Picker Tabs (User/Custom tab is dynamically built per connected keyboard)
-  function getPickerTabs(customKeycodes = []) {
+  function getPickerTabs(customKeycodes = [], layerCount = 8) {
     const customCodes = Array.isArray(customKeycodes) && customKeycodes.length
       ? customKeycodes.map((_, i) => 0x7E00 + i)
       : [];
+    const nLayers = Math.max(6, Math.min(16, Number(layerCount) || 8));
+    const layerRange = (base) => Array.from({ length: nLayers }, (_, i) => base + i);
 
     const tabs = {
       'Basic': [
@@ -563,19 +642,26 @@
         0x001E, 0x001F, 0x0020, 0x0021, 0x0022, 0x0023, 0x0024, 0x0025, 0x0026, 0x0027,
         0x002D, 0x002E, 0x002F, 0x0030, 0x0031, 0x0034, 0x0035,
       ],
+      'Layers': [
+        ...layerRange(0x5220), // MO(n) — Momentary
+        ...layerRange(0x5260), // TG(n) — Toggle
+        ...layerRange(0x52C0), // TT(n) — Tap-Toggle
+        ...layerRange(0x5200), // TO(n) — Turn On exclusively
+        ...layerRange(0x5280), // OSL(n) — One-Shot Layer
+        ...layerRange(0x5240), // DF(n) — Default Layer
+        ...layerRange(0x52E0), // PDF(n) — Persistent Default Layer
+        0x7C77, 0x7C78, 0x7C7B, // TL_LOWR, TL_UPPR, QK_LLCK
+      ],
       'Symbols & Nav': [
         0x021E, 0x021F, 0x0220, 0x0221, 0x0222, 0x0223, 0x0224, 0x0225, 0x0226, 0x0227,
         0x022D, 0x022E, 0x022F, 0x0230, 0x0231, 0x0233, 0x0234, 0x0235, 0x0236, 0x0237, 0x0238,
         0x0052, 0x0051, 0x0050, 0x004F, 0x004A, 0x004D, 0x004B, 0x004E, 0x0049, 0x0046,
         0x003A, 0x003B, 0x003C, 0x003D, 0x003E, 0x003F, 0x0040, 0x0041, 0x0042, 0x0043, 0x0044, 0x0045,
       ],
-      'Mods & Layers': [
+      'Mods & One-Shot': [
         0x00E0, 0x00E1, 0x00E2, 0x00E3, 0x00E4, 0x00E5, 0x00E6, 0x00E7,
         0x011D, 0x011B, 0x0106, 0x0119, 0x0104, 0x0116,
-        0x5220, 0x5221, 0x5222, 0x5223, 0x5224, 0x5225,
-        0x5260, 0x5261, 0x5262, 0x5263, 0x5264, 0x5265,
-        0x5200, 0x5201, 0x5202, 0x5203, 0x5204, 0x5205,
-        0x5280, 0x5281, 0x5282, 0x5283, 0x5284, 0x5285,
+        0x52A1, 0x52A2, 0x52A4, 0x52A8, 0x52B1, 0x52B2, 0x52B4, 0x52B8,
       ],
       'Mouse & Trackball': [
         ...customCodes,

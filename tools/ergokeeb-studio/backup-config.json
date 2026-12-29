@@ -2,9 +2,9 @@
   "remote": "origin",
   "branch": "",
   "scope": "all",
-  "createTag": true,
+  "createTag": false,
   "createReleaseWithUf2": false,
-  "lastBackupAt": "2026-12-29T04:31:50.969Z",
-  "lastBackupCommit": "43d5e3fa1d",
-  "lastBackupUrl": "https://github.com/patwyh/vial-qmk/commit/43d5e3fa1d211ba0caaa221b1a402574de39a2c1"
+  "lastBackupAt": "2026-12-29T06:52:12.073Z",
+  "lastBackupCommit": "c87044f3dc",
+  "lastBackupUrl": "https://github.com/patwyh/vial-qmk/commit/c87044f3dce159e17ef6b04c25723cb20f5fec97"
 }

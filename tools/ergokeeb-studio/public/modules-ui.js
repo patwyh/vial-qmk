@@ -414,7 +414,17 @@
     'ErgoKeeb Custom': [
       'AM_TOGGLE','SCROLL_TOGGLE','SCROLL_TOGGLE_R','SNIPE_MODE','CPI_UP','CPI_DOWN',
     ],
-    'Layers & System': [
+    'Layers': [
+      'MO(0)','MO(1)','MO(2)','MO(3)','MO(4)','MO(5)',
+      'TG(0)','TG(1)','TG(2)','TG(3)','TG(4)','TG(5)',
+      'TT(0)','TT(1)','TT(2)','TT(3)','TT(4)','TT(5)',
+      'TO(0)','TO(1)','TO(2)','TO(3)','TO(4)','TO(5)',
+      'OSL(0)','OSL(1)','OSL(2)','OSL(3)','OSL(4)','OSL(5)',
+      'DF(0)','DF(1)','DF(2)','DF(3)','DF(4)','DF(5)',
+      'PDF(0)','PDF(1)','PDF(2)','PDF(3)','PDF(4)','PDF(5)',
+      'LM(1, MOD_LSFT)','LT(1, KC_SPC)','TL_LOWR','TL_UPPR','QK_LLCK',
+    ],
+    'System & Media': [
       '_______','XXXXXXX','QK_BOOT','EE_CLR','CW_TOGG',
       'RGB_TOG','RGB_MOD','RGB_VAI','RGB_VAD','KC_VOLU','KC_VOLD','KC_MUTE','KC_MPLY','KC_MNXT','KC_MPRV',
       'KC_F1','KC_F2','KC_F3','KC_F4','KC_F5','KC_F6','KC_F7','KC_F8','KC_F9','KC_F10','KC_F11','KC_F12',
@@ -494,7 +504,10 @@
       let extraCls = '';
       if (kc === 'XXXXXXX' || kc === 'KC_NO') extraCls = 'kc-empty';
       else if (customNames.has(kc) || ['AM_TOGGLE', 'SCROLL_TOGGLE', 'SNIPE_MODE', 'CPI_UP', 'CPI_DOWN'].includes(kc)) extraCls = 'kc-custom';
-      else if (kc.startsWith('LT(') || ['NAV_SPC', 'NUM_ENT', 'SYM_BSP', 'MSE_TAB', 'EXT_ESC'].includes(kc)) extraCls = 'kc-layer';
+      else if (
+        /^(MO|TG|TT|TO|DF|PDF|OSL|LM|LT)\(/.test(kc) ||
+        ['TL_LOWR', 'TL_UPPR', 'QK_LLCK', 'NAV_SPC', 'NUM_ENT', 'SYM_BSP', 'MSE_TAB', 'EXT_ESC'].includes(kc)
+      ) extraCls = 'kc-layer';
 
       el.className = `keycap ${extraCls} ${idx === layoutState.selectedKeyIdx ? 'selected' : ''}`;
       el.style.left = `${k.x * UNIT}px`;
