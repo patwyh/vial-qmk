@@ -55,6 +55,7 @@
       <button type="button" class="main-tab" data-tab="lighting">Lighting (RGB)</button>
       <button type="button" class="main-tab" data-tab="qmksettings">QMK Settings</button>
       <button type="button" class="main-tab" data-tab="tester">Matrix &amp; Pointing Tester</button>
+      <button type="button" class="main-tab" data-tab="firmware">Firmware Downloads</button>
     </nav>
 
     <!-- ==================== TAB: KEYMAP ==================== -->
@@ -1107,6 +1108,42 @@
               </div>
             </div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB: FIRMWARE DOWNLOADS ==================== -->
+    <section id="tab-firmware" class="tab-panel hidden">
+      <div class="toolbar-card">
+        <div class="preset-strip" style="flex:1; min-width:220px;">
+          <input type="text" id="fwSearchInput" class="raw-kc-input" style="min-width:240px; flex:1; max-width:340px;" placeholder="Search keyboard, filename, version…" />
+          <div class="seg-group" id="fwFilterGroup">
+            <button type="button" class="seg-btn active" data-filter="all">All</button>
+            <button type="button" class="seg-btn" data-filter="trackball">Trackball</button>
+            <button type="button" class="seg-btn" data-filter="trackpad">Trackpad</button>
+            <button type="button" class="seg-btn" data-filter="standard">Standard</button>
+          </div>
+        </div>
+        <div class="toolbar-right">
+          <span class="half-meta" id="fwCatalogMeta">Loading latest firmware…</span>
+          <button type="button" id="btnFwRefresh" class="btn btn-sm btn-secondary">Refresh</button>
+        </div>
+      </div>
+
+      <div id="fwReleasesGrid" class="fw-release-grid"></div>
+
+      <div class="card collapsible-card" data-collapse-key="fw-how-to-flash" style="margin-top:16px;">
+        <div class="card-header">
+          <h2>How to Flash Your ErgoKeeb Firmware (RP2040 UF2)</h2>
+          <span class="pill pill-cyan">NO SOFTWARE REQUIRED</span>
+        </div>
+        <div class="card-body">
+          <ol class="fw-flash-steps">
+            <li><strong>Download the latest <code>.uf2</code></strong> file for your ErgoKeeb model above. (If your keyboard lists <strong>Left &amp; Right EE_HANDS</strong> files, download both so USB-C works on either half.)</li>
+            <li><strong>Enter Bootloader Mode:</strong> unplug the TRRS cable, connect one half via USB-C, and double-tap the <strong>RESET</strong> button (or hold <strong>Q</strong> on Left / <strong>P</strong> on Right while plugging in, or press <code>QK_BOOT</code>).</li>
+            <li><strong>Copy the <code>.uf2</code> file</strong> onto the <code>RPI-RP2</code> USB drive that appears. Your keyboard half will reboot automatically once flashing finishes.</li>
+            <li><strong>Repeat for the second half</strong>, reconnect the TRRS cable, then return to this page and click <strong>Connect Keyboard (WebHID)</strong> to customize keymaps, layers, RGB, and trackball/trackpad settings live!</li>
+          </ol>
         </div>
       </div>
     </section>

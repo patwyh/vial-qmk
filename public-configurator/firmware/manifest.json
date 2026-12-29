@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-29T15:47:25.208Z",
+  "releases": [
+    {
+      "id": "ergokeeb_rev4_1_trackpad_standard",
+      "keyboard": "ergokeeb/rev4_1_trackpad/standard",
+      "keymap": "vial",
+      "displayName": "Corne v4 Trackpad",
+      "version": "v2026.12.29",
+      "notes": "CAD Orbit+Zoom (dual-side), Per-Layer CPI & RGB, Arrows Mode, Full QMK Layer Keycodes",
+      "pointingType": "dual_trackpad",
+      "processor": "RP2040",
+      "eeHands": false,
+      "publishedAt": "2026-12-29T15:35:43.383Z",
+      "files": [
+        {
+          "filename": "ergokeeb_rev4_1_trackpad_standard_vial.uf2",
+          "role": "standard",
+          "label": "Standard UF2",
+          "url": "./firmware/ergokeeb_rev4_1_trackpad_standard_vial.uf2",
+          "sizeBytes": 190464,
+          "sha256": "267a41eb9d880c57f84232d242137adc4c838405697a2116e928e3a02ddc84ba",
+          "sha256Short": "267a41eb9d88"
+        }
+      ]
+    },
+    {
+      "id": "ergokeeb_ekbox_tb_r",
+      "keyboard": "ergokeeb/ekbox_tb_r",
+      "keymap": "ekbox",
+      "displayName": "EKBOX TB right",
+      "version": "v2026.12.29",
+      "notes": "CAD Orbit+Zoom (dual-side), Per-Layer CPI & RGB, Arrows Mode, Full QMK Layer Keycodes",
+      "pointingType": "single_trackball",
+      "processor": "RP2040",
+      "eeHands": true,
+      "publishedAt": "2026-12-29T15:35:43.571Z",
+      "files": [
+        {
+          "filename": "ergokeeb_ekbox_tb_r_ekbox.uf2",
+          "role": "standard",
+          "label": "Standard UF2",
+          "url": "./firmware/ergokeeb_ekbox_tb_r_ekbox.uf2",
+          "sizeBytes": 751104,
+          "sha256": "6e88b03456a7e5df3b3711f5fe99e7de97a7d29e4da2dbc6dc5d85e06ad5109c",
+          "sha256Short": "6e88b03456a7"
+        },
+        {
+          "filename": "ergokeeb_ekbox_tb_r_ekbox_left.uf2",
+          "role": "left",
+          "label": "Left Half (EE_HANDS)",
+          "url": "./firmware/ergokeeb_ekbox_tb_r_ekbox_left.uf2",
+          "sizeBytes": 745472,
+          "sha256": "b59bfa71d858f19ae17659b30ec75c8cc939881b2b618ecc473c52c4d290eb31",
+          "sha256Short": "b59bfa71d858"
+        },
+        {
+          "filename": "ergokeeb_ekbox_tb_r_ekbox_right.uf2",
+          "role": "right",
+          "label": "Right Half (EE_HANDS)",
+          "url": "./firmware/ergokeeb_ekbox_tb_r_ekbox_right.uf2",
+          "sizeBytes": 745472,
+          "sha256": "4feef1b97027167cfe30d2448e81208a8b4b8bc8613393cd61c2e5c67d007b01",
+          "sha256Short": "4feef1b97027"
+        }
+      ]
+    },
+    {
+      "id": "ergokeeb_rev4_1_trackball_dual",
+      "keyboard": "ergokeeb/rev4_1_trackball_dual",
+      "keymap": "default",
+      "displayName": "EKCorne TB",
+      "version": "v2026.12.29",
+      "notes": "CAD Orbit+Zoom (dual-side), Per-Layer CPI & RGB, Arrows Mode, Full QMK Layer Keycodes",
+      "pointingType": "dual_trackball",
+      "processor": "RP2040",
+      "eeHands": false,
+      "publishedAt": "2026-12-29T15:36:52.631Z",
+      "files": [
+        {
+          "filename": "ergokeeb_rev4_1_trackball_dual_default.uf2",
+          "role": "standard",
+          "label": "Standard UF2",
+          "url": "./firmware/ergokeeb_rev4_1_trackball_dual_default.uf2",
+          "sizeBytes": 179200,
+          "sha256": "c488ee0c7d9e3e7a492a5dc8206b986eedbe0e735d938716869e0ff41be759aa",
+          "sha256Short": "c488ee0c7d9e"
+        }
+      ]
+    },
+    {
+      "id": "ergokeeb_rev4_1_trackball_rightonly_standard",
+      "keyboard": "ergokeeb/rev4_1_trackball_rightonly/standard",
+      "keymap": "vial_trackball_right",
+      "displayName": "EKCorne TB Right",
+      "version": "v2026.12.29",
+      "notes": "Support Scroll per layer\nAdd CAD trackball function\nRGB per layer",
+      "pointingType": "single_trackball",
+      "processor": "RP2040",
+      "eeHands": false,
+      "publishedAt": "2026-12-29T15:47:25.208Z",
+      "files": [
+        {
+          "filename": "ergokeeb_rev4_1_trackball_rightonly_standard_vial_trackball_right.uf2",
+          "role": "right",
+          "label": "Right Half (EE_HANDS)",
+          "url": "./firmware/ergokeeb_rev4_1_trackball_rightonly_standard_vial_trackball_right.uf2",
+          "sizeBytes": 180224,
+          "sha256": "b44e6e617f1129984f63bd6c4e4d874200f6c4ada281ea78444f1e1b222ad330",
+          "sha256Short": "b44e6e617f11"
+        }
+      ]
+    }
+  ]
+}

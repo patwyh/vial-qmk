@@ -583,6 +583,101 @@ code, .mono { font-family: var(--font-mono); }
 .collapsible-card.collapsed > .card-header { margin-bottom: 0 !important; }
 .collapsible-card.collapsed > .card-body { display: none; }
 .collapsible-card.collapsed .card-collapse-btn { transform: rotate(-90deg); }
+
+/* Firmware Downloads Hub */
+.fw-release-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 16px;
+}
+.fw-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fw-card.matched {
+  border-color: var(--emerald);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.35), 0 8px 24px rgba(16, 185, 129, 0.12);
+}
+.fw-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.fw-card-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+.fw-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.fw-notes {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.45;
+  margin: 0;
+}
+.fw-download-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.fw-download-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  text-decoration: none;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text);
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.08s ease;
+}
+.fw-download-btn:hover {
+  border-color: var(--cyan);
+  background: rgba(34, 211, 238, 0.08);
+  transform: translateY(-1px);
+}
+.fw-dl-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fw-dl-label {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.fw-dl-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  word-break: break-all;
+}
+.fw-flash-steps {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.fw-flash-steps li strong { color: var(--text); }
+[data-theme="light"] .fw-download-btn {
+  background: #f8fafc;
+  border-color: var(--border);
+}
+[data-theme="light"] .fw-download-btn:hover {
+  background: rgba(2, 132, 199, 0.07);
+  border-color: var(--cyan);
+}
 .half-box {
   background: rgba(8, 11, 17, 0.72); border: 1px solid var(--border); border-radius: 12px;
   padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;

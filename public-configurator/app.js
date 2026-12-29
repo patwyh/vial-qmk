@@ -199,6 +199,9 @@
     testV: 0,
     testH: 0,
     trail: [],
+    firmwareManifest: null,
+    fwSearch: '',
+    fwFilter: 'all',
   };
 
   function showToast(msg, type = 'info') {
@@ -222,6 +225,10 @@
     document.querySelectorAll('.tab-panel').forEach((panel) => {
       panel.classList.toggle('hidden', panel.id !== `tab-${tabName}`);
     });
+    if (tabName === 'firmware') {
+      if (!state.firmwareManifest) loadFirmwareCatalog();
+      else renderFirmwareTab();
+    }
   }
 
   function effectiveMode(side, layerIdx) {
@@ -754,6 +761,7 @@
       if (window.ErgoKeebVialUI) {
         await window.ErgoKeebVialUI.onConnect({ deviceName, hasTrackballHid, info });
       }
+      renderFirmwareTab();
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -931,6 +939,19 @@
       }
     });
 
+    $('btnFwRefresh')?.addEventListener('click', () => loadFirmwareCatalog(true));
+    $('fwSearchInput')?.addEventListener('input', (e) => {
+      state.fwSearch = String(e.target.value || '').trim().toLowerCase();
+      renderFirmwareTab();
+    });
+    $('fwFilterGroup')?.querySelectorAll('.seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.fwFilter = btn.dataset.filter || 'all';
+        $('fwFilterGroup').querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        renderFirmwareTab();
+      });
+    });
+
     // Presets
     document.querySelectorAll('.preset-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1097,6 +1118,143 @@
     draw();
   }
 
+  function escapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[c]);
+  }
+
+  function classifyFirmwarePointing(pointingType) {
+    const t = String(pointingType || '').toLowerCase();
+    if (t.includes('trackpad')) return 'trackpad';
+    if (t.includes('trackball')) return 'trackball';
+    return 'standard';
+  }
+
+  function pointingBadgeMeta(pointingType) {
+    const t = String(pointingType || '').toLowerCase();
+    if (t === 'dual_trackball') return { label: 'DUAL TRACKBALL', pill: 'pill-cyan' };
+    if (t === 'trackball') return { label: 'RIGHT TRACKBALL', pill: 'pill-cyan' };
+    if (t === 'dual_trackpad') return { label: 'DUAL TRACKPAD', pill: 'pill-violet' };
+    if (t === 'trackpad') return { label: 'TRACKPAD', pill: 'pill-violet' };
+    return { label: 'STANDARD', pill: 'pill-emerald' };
+  }
+
+  function isReleaseMatchingConnected(rel) {
+    if (!hid.connected || !state.deviceName) return false;
+    const dn = state.deviceName.toLowerCase();
+    const rn = String(rel.displayName || '').toLowerCase();
+    const rk = String(rel.keyboard || '').toLowerCase();
+    return (rn && (dn.includes(rn) || rn.includes(dn))) || (rk && dn.includes(rk.split('/').pop()));
+  }
+
+  async function loadFirmwareCatalog(manual = false) {
+    const metaEl = $('fwCatalogMeta');
+    if (metaEl) metaEl.textContent = 'Loading latest firmware…';
+    try {
+      const resp = await fetch(`./firmware/manifest.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      state.firmwareManifest = await resp.json();
+      renderFirmwareTab();
+      if (manual) showToast('Firmware catalog refreshed.', 'info');
+    } catch {
+      state.firmwareManifest = { schemaVersion: 1, updatedAt: null, releases: [] };
+      renderFirmwareTab();
+      if (manual) showToast('Could not load firmware manifest yet.', 'error');
+    }
+  }
+
+  function renderFirmwareTab() {
+    const grid = $('fwReleasesGrid');
+    const metaEl = $('fwCatalogMeta');
+    if (!grid) return;
+
+    const allReleases = Array.isArray(state.firmwareManifest?.releases) ? state.firmwareManifest.releases : [];
+    const updatedAt = state.firmwareManifest?.updatedAt;
+    if (metaEl) {
+      metaEl.textContent = allReleases.length
+        ? `${allReleases.length} keyboard${allReleases.length === 1 ? '' : 's'} · Updated ${updatedAt ? new Date(updatedAt).toLocaleDateString() : 'recently'}`
+        : 'No published firmware releases yet';
+    }
+
+    const q = state.fwSearch || '';
+    const f = state.fwFilter || 'all';
+
+    let filtered = allReleases.filter((rel) => {
+      if (f !== 'all' && classifyFirmwarePointing(rel.pointingType) !== f) return false;
+      if (!q) return true;
+      const hay = [
+        rel.displayName,
+        rel.keyboard,
+        rel.keymap,
+        rel.version,
+        rel.notes,
+        ...(rel.files || []).map((x) => x.filename),
+      ].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+
+    filtered.sort((a, b) => {
+      const am = isReleaseMatchingConnected(a) ? 1 : 0;
+      const bm = isReleaseMatchingConnected(b) ? 1 : 0;
+      if (am !== bm) return bm - am;
+      return String(a.displayName || '').localeCompare(String(b.displayName || ''));
+    });
+
+    grid.innerHTML = '';
+    if (!filtered.length) {
+      grid.innerHTML = `<div class="card" style="grid-column:1 / -1;"><p class="empty-note" style="margin:0;">${allReleases.length ? 'No keyboards match your search or filter.' : 'No official firmware files have been published to config.ergokeeb.com yet. Publish a compiled .uf2 from ErgoKeeb Firmware Studio → Flash tab.'}</p></div>`;
+      return;
+    }
+
+    for (const rel of filtered) {
+      const matched = isReleaseMatchingConnected(rel);
+      const pMeta = pointingBadgeMeta(rel.pointingType);
+      const card = document.createElement('div');
+      card.className = `card fw-card ${matched ? 'matched' : ''}`;
+
+      const dlButtons = (rel.files || []).map((file) => {
+        const kbSize = ((Number(file.sizeBytes) || 0) / 1024).toFixed(1);
+        const roleText = file.role === 'left'
+          ? 'Download Left Half (EE_HANDS)'
+          : file.role === 'right'
+            ? 'Download Right Half (EE_HANDS)'
+            : 'Download Latest Firmware (.uf2)';
+        const href = file.url || `./firmware/${encodeURIComponent(file.filename)}`;
+        return `
+          <a class="fw-download-btn" href="${escapeHtml(href)}" download="${escapeHtml(file.filename)}">
+            <div class="fw-dl-main">
+              <span class="fw-dl-label">⬇ ${escapeHtml(roleText)}</span>
+              <span class="fw-dl-sub">${escapeHtml(file.filename)} · ${kbSize} KB${file.sha256Short ? ` · sha256:${escapeHtml(file.sha256Short)}` : ''}</span>
+            </div>
+            <span class="pill pill-cyan">UF2</span>
+          </a>
+        `;
+      }).join('');
+
+      card.innerHTML = `
+        <div class="fw-card-head">
+          <div>
+            <div class="fw-card-title">${escapeHtml(rel.displayName || rel.keyboard)}</div>
+            <div class="half-meta">${escapeHtml(rel.keyboard)}:${escapeHtml(rel.keymap || 'default')}</div>
+          </div>
+          <span class="pill pill-emerald">LATEST</span>
+        </div>
+        <div class="fw-card-meta">
+          <span class="pill pill-amber">${escapeHtml(rel.version || 'latest')}</span>
+          <span class="pill ${pMeta.pill}">${pMeta.label}</span>
+          <span class="pill pill-cyan">${escapeHtml(rel.processor || 'RP2040')}</span>
+          ${rel.eeHands ? '<span class="pill pill-violet">EE_HANDS L+R</span>' : ''}
+          ${matched ? '<span class="pill pill-emerald">✓ CONNECTED</span>' : ''}
+        </div>
+        ${rel.notes ? `<p class="fw-notes">${escapeHtml(rel.notes)}</p>` : ''}
+        <div class="fw-download-list">${dlButtons}</div>
+        <div class="half-meta" style="font-size:11px;">Published ${rel.publishedAt ? escapeHtml(new Date(rel.publishedAt).toLocaleString()) : '—'}</div>
+      `;
+      grid.appendChild(card);
+    }
+  }
+
   function applyTheme(theme) {
     const t = theme === 'light' ? 'light' : 'dark';
     document.documentElement.dataset.theme = t;
@@ -1233,6 +1391,7 @@
       window.ErgoKeebVialUI.init({ hid, showToast });
     }
     render();
+    loadFirmwareCatalog();
     switchTab(openedShareCfg ? 'trackball' : 'keymap');
   });
 })();

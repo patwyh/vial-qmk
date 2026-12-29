@@ -1,3 +1,6 @@
 # Override QMK root .gitignore rules that ignore index.html and *.png globally
 !index.html
 !logo.png
+!firmware/
+!firmware/*.uf2
+!firmware/manifest.json
