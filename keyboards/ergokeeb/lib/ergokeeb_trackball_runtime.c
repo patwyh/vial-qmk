@@ -271,6 +271,8 @@ static ergokeeb_layer_rgb_runtime_state_t g_layer_rgb_rt = {0};
 static ergokeeb_layer_cpi_eeprom_t        g_layer_cpi;
 static ergokeeb_cad_config_eeprom_t       g_cad_cfg;
 static ergokeeb_cad_drag_state_t          g_cad_drag = {0};
+static uint8_t                            g_cad_injected_buttons_l = 0;
+static uint8_t                            g_cad_injected_buttons_r = 0;
 
 static void ergokeeb_populate_cad_defaults(ergokeeb_cad_config_eeprom_t *cad) {
     memset(cad, 0, sizeof(*cad));
@@ -661,24 +663,25 @@ static void ergokeeb_process_report_side(bool is_left, report_mouse_t *rep, uint
     }
 }
 
-static void ergokeeb_apply_cad_for_report(report_mouse_t *rep, bool cad_active, bool is_pan, bool interrupt_by_other) {
-    if (cad_active) {
-        if (!is_pan) {
-            if (g_cad_cfg.flags & ERGOKEEB_CADFLAG_INVERT_ORBIT_X) rep->x = (mouse_xy_report_t)(-rep->x);
-            if (g_cad_cfg.flags & ERGOKEEB_CADFLAG_INVERT_ORBIT_Y) rep->y = (mouse_xy_report_t)(-rep->y);
-        } else if (g_cad_cfg.flags & ERGOKEEB_CADFLAG_INVERT_PAN) {
-            rep->x = (mouse_xy_report_t)(-rep->x);
-            rep->y = (mouse_xy_report_t)(-rep->y);
-        }
+static void ergokeeb_apply_cad_for_report(report_mouse_t *rep, bool is_left, bool cad_active, bool is_pan, bool interrupt_by_other) {
+    uint8_t *inj = is_left ? &g_cad_injected_buttons_l : &g_cad_injected_buttons_r;
+    // Clear buttons injected by CAD on the previous tick (QMK preserves local_mouse_report.buttons)
+    if (*inj != 0) {
+        rep->buttons &= (uint8_t)~(*inj);
+        *inj = 0;
     }
-    bool has_motion = (rep->x != 0 || rep->y != 0);
+
+    const ergokeeb_side_scroll_config_t *scfg = is_left ? &g_left_scroll_config : &g_right_scroll_config;
     ergokeeb_cad_drag_step_out_t step = ergokeeb_cad_drag_step(
         &g_cad_drag,
         g_cad_cfg.profile,
         g_cad_cfg.release_ms,
+        scfg->divisor_v,
+        scfg->invert_v,
         cad_active,
         is_pan,
-        has_motion,
+        (int16_t)rep->x,
+        (int16_t)rep->y,
         interrupt_by_other,
         timer_read()
     );
@@ -686,7 +689,19 @@ static void ergokeeb_apply_cad_for_report(report_mouse_t *rep, bool cad_active, 
     if (step.zero_xy) {
         rep->x = 0;
         rep->y = 0;
+    } else if (cad_active) {
+        if (g_cad_drag.gesture == ERGOKEEB_CAD_GESTURE_ORBIT) {
+            if (g_cad_cfg.flags & ERGOKEEB_CADFLAG_INVERT_ORBIT_X) rep->x = (mouse_xy_report_t)(-rep->x);
+            if (g_cad_cfg.flags & ERGOKEEB_CADFLAG_INVERT_ORBIT_Y) rep->y = (mouse_xy_report_t)(-rep->y);
+        } else if (g_cad_drag.gesture == ERGOKEEB_CAD_GESTURE_PAN && (g_cad_cfg.flags & ERGOKEEB_CADFLAG_INVERT_PAN)) {
+            rep->x = (mouse_xy_report_t)(-rep->x);
+            rep->y = (mouse_xy_report_t)(-rep->y);
+        }
     }
+    if (step.zoom_v != 0) {
+        rep->v = (mouse_hv_report_t)ergokeeb_clamp_i16((int32_t)rep->v + (int32_t)step.zoom_v, -127, 127);
+    }
+    *inj = step.hold_buttons;
     rep->buttons |= step.hold_buttons;
 }
 
@@ -694,37 +709,55 @@ report_mouse_t ergokeeb_tb_runtime_task_single(report_mouse_t mouse_report) {
     uint8_t active_layer = ergokeeb_get_effective_active_layer(true);
     ergokeeb_sync_active_cpi(active_layer, false);
 #if defined(POINTING_DEVICE_LEFT)
-    ergokeeb_tb_mode_t mode = ergokeeb_get_effective_mode(&g_scroll_state.left, &g_left_scroll_config, active_layer);
+    const bool         is_left = true;
+    ergokeeb_tb_mode_t mode    = ergokeeb_get_effective_mode(&g_scroll_state.left, &g_left_scroll_config, active_layer);
     ergokeeb_process_report_side(true, &mouse_report, active_layer);
 #else
-    ergokeeb_tb_mode_t mode = ergokeeb_get_effective_mode(&g_scroll_state.right, &g_right_scroll_config, active_layer);
+    const bool         is_left = false;
+    ergokeeb_tb_mode_t mode    = ergokeeb_get_effective_mode(&g_scroll_state.right, &g_right_scroll_config, active_layer);
     ergokeeb_process_report_side(false, &mouse_report, active_layer);
 #endif
     bool cad_active = (mode == ERGOKEEB_TB_MODE_CAD_ORBIT || mode == ERGOKEEB_TB_MODE_CAD_PAN);
-    ergokeeb_apply_cad_for_report(&mouse_report, cad_active, mode == ERGOKEEB_TB_MODE_CAD_PAN, false);
+    ergokeeb_apply_cad_for_report(&mouse_report, is_left, cad_active, mode == ERGOKEEB_TB_MODE_CAD_PAN, false);
     return mouse_report;
 }
 
 #if defined(SPLIT_POINTING_ENABLE) && defined(POINTING_DEVICE_COMBINED)
-report_mouse_t ergokeeb_tb_runtime_task_combined(report_mouse_t left_report, report_mouse_t right_report) {
+static void ergokeeb_process_combined_sides(report_mouse_t *left_report, report_mouse_t *right_report) {
     uint8_t active_layer = ergokeeb_get_effective_active_layer(true);
     ergokeeb_sync_active_cpi(active_layer, false);
     ergokeeb_tb_mode_t l_mode = ergokeeb_get_effective_mode(&g_scroll_state.left, &g_left_scroll_config, active_layer);
     ergokeeb_tb_mode_t r_mode = ergokeeb_get_effective_mode(&g_scroll_state.right, &g_right_scroll_config, active_layer);
-    ergokeeb_process_report_side(true, &left_report, active_layer);
-    ergokeeb_process_report_side(false, &right_report, active_layer);
+    ergokeeb_process_report_side(true, left_report, active_layer);
+    ergokeeb_process_report_side(false, right_report, active_layer);
 
     bool l_cad = (l_mode == ERGOKEEB_TB_MODE_CAD_ORBIT || l_mode == ERGOKEEB_TB_MODE_CAD_PAN);
     bool r_cad = (r_mode == ERGOKEEB_TB_MODE_CAD_ORBIT || r_mode == ERGOKEEB_TB_MODE_CAD_PAN);
     if (l_cad) {
-        bool other_cursor = (r_mode == ERGOKEEB_TB_MODE_CURSOR) && (abs(right_report.x) + abs(right_report.y) >= 2);
-        ergokeeb_apply_cad_for_report(&left_report, true, l_mode == ERGOKEEB_TB_MODE_CAD_PAN, other_cursor);
+        if (g_cad_injected_buttons_r != 0) {
+            right_report->buttons &= (uint8_t)~g_cad_injected_buttons_r;
+            g_cad_injected_buttons_r = 0;
+        }
+        bool other_cursor = (r_mode == ERGOKEEB_TB_MODE_CURSOR) && (abs(right_report->x) + abs(right_report->y) >= 2);
+        ergokeeb_apply_cad_for_report(left_report, true, true, l_mode == ERGOKEEB_TB_MODE_CAD_PAN, other_cursor);
     } else if (r_cad) {
-        bool other_cursor = (l_mode == ERGOKEEB_TB_MODE_CURSOR) && (abs(left_report.x) + abs(left_report.y) >= 2);
-        ergokeeb_apply_cad_for_report(&right_report, true, r_mode == ERGOKEEB_TB_MODE_CAD_PAN, other_cursor);
+        if (g_cad_injected_buttons_l != 0) {
+            left_report->buttons &= (uint8_t)~g_cad_injected_buttons_l;
+            g_cad_injected_buttons_l = 0;
+        }
+        bool other_cursor = (l_mode == ERGOKEEB_TB_MODE_CURSOR) && (abs(left_report->x) + abs(left_report->y) >= 2);
+        ergokeeb_apply_cad_for_report(right_report, false, true, r_mode == ERGOKEEB_TB_MODE_CAD_PAN, other_cursor);
     } else {
-        ergokeeb_apply_cad_for_report(&left_report, false, false, false);
+        if (g_cad_injected_buttons_r != 0) {
+            right_report->buttons &= (uint8_t)~g_cad_injected_buttons_r;
+            g_cad_injected_buttons_r = 0;
+        }
+        ergokeeb_apply_cad_for_report(left_report, true, false, false, false);
     }
+}
+
+report_mouse_t ergokeeb_tb_runtime_task_combined(report_mouse_t left_report, report_mouse_t right_report) {
+    ergokeeb_process_combined_sides(&left_report, &right_report);
     return pointing_device_combine_reports(left_report, right_report);
 }
 #endif
@@ -862,9 +895,7 @@ layer_state_t default_layer_state_set_kb(layer_state_t state) {
 #    if defined(SPLIT_POINTING_ENABLE) && defined(POINTING_DEVICE_COMBINED)
 #        ifndef ERGOKEEB_TB_SKIP_COMBINED_KB
 report_mouse_t pointing_device_task_combined_kb(report_mouse_t left_report, report_mouse_t right_report) {
-    uint8_t active_layer = ergokeeb_get_effective_active_layer(true);
-    ergokeeb_process_report_side(true, &left_report, active_layer);
-    ergokeeb_process_report_side(false, &right_report, active_layer);
+    ergokeeb_process_combined_sides(&left_report, &right_report);
     return pointing_device_task_combined_user(left_report, right_report);
 }
 #        endif

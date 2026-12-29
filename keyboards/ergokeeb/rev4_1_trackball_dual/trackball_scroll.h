@@ -16,7 +16,7 @@ typedef enum {
     ERGOKEEB_TB_MODE_BOTH      = 2,    // Both cursor movement and scroll simultaneously
     ERGOKEEB_TB_MODE_DISABLED  = 3,    // Trackball movement disabled (buttons preserved)
     ERGOKEEB_TB_MODE_ARROWS    = 4,    // Direction/Arrow keys mode (Left/Right/Up/Down taps)
-    ERGOKEEB_TB_MODE_CAD_ORBIT = 5,    // CAD 3D Auto-Hold Orbit drag
+    ERGOKEEB_TB_MODE_CAD_ORBIT = 5,    // CAD 3D Orbit (L/R) + Zoom (U/D) auto-hold
     ERGOKEEB_TB_MODE_CAD_PAN   = 6,    // CAD 3D Auto-Hold Pan drag
     ERGOKEEB_TB_MODE_INHERIT   = 0xFF, // Layer table sentinel: inherit side's default mode
 } ergokeeb_tb_mode_t;
@@ -38,7 +38,26 @@ typedef enum {
 #define ERGOKEEB_CADFLAG_VALID          (1U << 7)
 #define ERGOKEEB_CADFLAG_MASK           (ERGOKEEB_CADFLAG_INVERT_ORBIT_Y | ERGOKEEB_CADFLAG_INVERT_ORBIT_X | ERGOKEEB_CADFLAG_INVERT_PAN | ERGOKEEB_CADFLAG_VALID)
 
-#define ERGOKEEB_CAD_PROFILE_MAX 6
+#define ERGOKEEB_CAD_PROFILE_MAX   6
+#define ERGOKEEB_CAD_MOD_SETTLE_MS 12U
+#define ERGOKEEB_CAD_BTN_PRIME_MS  10U
+#define ERGOKEEB_CAD_REL_MOD_MS    10U
+#define ERGOKEEB_CAD_DETECT_THRESH 4
+
+typedef enum {
+    ERGOKEEB_CAD_GESTURE_IDLE  = 0,
+    ERGOKEEB_CAD_GESTURE_ORBIT = 1,
+    ERGOKEEB_CAD_GESTURE_ZOOM  = 2,
+    ERGOKEEB_CAD_GESTURE_PAN   = 3,
+} ergokeeb_cad_gesture_t;
+
+typedef enum {
+    ERGOKEEB_CAD_PHASE_IDLE       = 0,
+    ERGOKEEB_CAD_PHASE_MOD_SETTLE = 1,
+    ERGOKEEB_CAD_PHASE_BTN_PRIME  = 2,
+    ERGOKEEB_CAD_PHASE_DRAG       = 3,
+    ERGOKEEB_CAD_PHASE_REL_WAIT   = 4,
+} ergokeeb_cad_phase_t;
 
 typedef struct {
     uint8_t buttons;
@@ -47,17 +66,22 @@ typedef struct {
 
 typedef struct {
     bool     active;
-    bool     is_pan;
+    uint8_t  gesture;
+    uint8_t  phase;
     uint8_t  buttons;
     uint8_t  mods;
     uint16_t last_ms;
-    bool     primed;
+    uint16_t phase_ms;
+    int16_t  detect_x;
+    int16_t  detect_y;
+    float    zoom_accum;
 } ergokeeb_cad_drag_state_t;
 
 typedef struct {
     uint8_t press_mods;
     uint8_t release_mods;
     uint8_t hold_buttons;
+    int8_t  zoom_v;
     bool    zero_xy;
 } ergokeeb_cad_drag_step_out_t;
 
@@ -100,73 +124,224 @@ static inline ergokeeb_cad_chord_t ergokeeb_get_cad_chord(uint8_t profile, bool 
     return out;
 }
 
+static inline void ergokeeb_cad_state_clear(ergokeeb_cad_drag_state_t *st) {
+    st->active     = false;
+    st->gesture    = ERGOKEEB_CAD_GESTURE_IDLE;
+    st->phase      = ERGOKEEB_CAD_PHASE_IDLE;
+    st->buttons    = 0;
+    st->mods       = 0;
+    st->detect_x   = 0;
+    st->detect_y   = 0;
+    st->zoom_accum = 0.0f;
+}
+
+static inline int8_t ergokeeb_cad_zoom_ticks(ergokeeb_cad_drag_state_t *st, int16_t dy, float zoom_divisor, bool zoom_invert) {
+    float div_v = zoom_divisor > 0.0f ? zoom_divisor : 24.0f;
+    st->zoom_accum += (float)dy / div_v;
+    int32_t v_ticks = (int32_t)st->zoom_accum;
+    st->zoom_accum -= (float)v_ticks;
+    int32_t v_out = zoom_invert ? -v_ticks : v_ticks;
+    if (v_out < -127) return -127;
+    if (v_out > 127) return 127;
+    return (int8_t)v_out;
+}
+
 static inline ergokeeb_cad_drag_step_out_t ergokeeb_cad_drag_step(
     ergokeeb_cad_drag_state_t *st,
     uint8_t                    profile,
     uint16_t                   release_ms,
+    float                      zoom_divisor,
+    bool                       zoom_invert,
     bool                       cad_mode_active,
-    bool                       is_pan,
-    bool                       has_cad_motion,
+    bool                       is_pan_mode,
+    int16_t                    dx,
+    int16_t                    dy,
     bool                       interrupt_by_other_cursor,
     uint16_t                   now_ms
 ) {
-    ergokeeb_cad_drag_step_out_t out = {0, 0, 0, false};
+    ergokeeb_cad_drag_step_out_t out = {0, 0, 0, 0, false};
 
+    // Forced reset when leaving CAD mode or interrupted by opposite cursor ball
     if (!cad_mode_active || interrupt_by_other_cursor) {
-        if (st->active) {
+        if (st->mods != 0) {
             out.release_mods = st->mods;
-            st->active       = false;
-            st->primed       = false;
-            st->buttons      = 0;
-            st->mods         = 0;
+        }
+        ergokeeb_cad_state_clear(st);
+        return out;
+    }
+
+    bool has_motion = (dx != 0 || dy != 0);
+
+    // Timed modifier release tail after button release (prevents CAD chord race)
+    if (st->phase == ERGOKEEB_CAD_PHASE_REL_WAIT) {
+        out.hold_buttons = 0;
+        out.zero_xy      = true;
+        if ((uint16_t)(now_ms - st->phase_ms) >= ERGOKEEB_CAD_REL_MOD_MS) {
+            out.release_mods = st->mods;
+            ergokeeb_cad_state_clear(st);
         }
         return out;
     }
 
-    if (has_cad_motion) {
-        ergokeeb_cad_chord_t chord = ergokeeb_get_cad_chord(profile, is_pan);
-        if (!st->active) {
-            st->active       = true;
-            st->is_pan       = is_pan;
-            st->buttons      = chord.buttons;
-            st->mods         = chord.mods;
-            st->primed       = false;
-            st->last_ms      = now_ms;
-            out.press_mods   = chord.mods;
-            out.hold_buttons = chord.buttons;
-            out.zero_xy      = true; // Prime host with modifier+button before first drag delta
-        } else if (st->buttons != chord.buttons || st->mods != chord.mods) {
-            out.release_mods = st->mods;
-            out.press_mods   = chord.mods;
-            st->is_pan       = is_pan;
-            st->buttons      = chord.buttons;
-            st->mods         = chord.mods;
-            st->primed       = false;
-            st->last_ms      = now_ms;
-            out.hold_buttons = chord.buttons;
-            out.zero_xy      = true;
+    if (st->gesture == ERGOKEEB_CAD_GESTURE_IDLE) {
+        if (!has_motion) {
+            if ((st->detect_x != 0 || st->detect_y != 0) && (uint16_t)(now_ms - st->last_ms) >= release_ms) {
+                st->detect_x = 0;
+                st->detect_y = 0;
+            }
+            return out;
+        }
+
+        if (is_pan_mode) {
+            ergokeeb_cad_chord_t chord = ergokeeb_get_cad_chord(profile, true);
+            st->active     = true;
+            st->gesture    = ERGOKEEB_CAD_GESTURE_PAN;
+            st->buttons    = chord.buttons;
+            st->mods       = chord.mods;
+            st->last_ms    = now_ms;
+            st->phase_ms   = now_ms;
+            st->detect_x   = 0;
+            st->detect_y   = 0;
+            st->zoom_accum = 0.0f;
+            if (chord.mods != 0) {
+                st->phase      = ERGOKEEB_CAD_PHASE_MOD_SETTLE;
+                out.press_mods = chord.mods;
+            } else {
+                st->phase        = ERGOKEEB_CAD_PHASE_BTN_PRIME;
+                out.hold_buttons = chord.buttons;
+            }
+            out.zero_xy = true;
+            return out;
+        }
+
+        // Orbit+Zoom mode: accumulate initial vector to lock axis cleanly
+        int32_t next_x = (int32_t)st->detect_x + (int32_t)dx;
+        int32_t next_y = (int32_t)st->detect_y + (int32_t)dy;
+        st->detect_x   = (next_x < -32767) ? -32767 : (next_x > 32767 ? 32767 : (int16_t)next_x);
+        st->detect_y   = (next_y < -32767) ? -32767 : (next_y > 32767 ? 32767 : (int16_t)next_y);
+        st->last_ms    = now_ms;
+        out.zero_xy    = true;
+
+        int32_t ax = st->detect_x < 0 ? -(int32_t)st->detect_x : (int32_t)st->detect_x;
+        int32_t ay = st->detect_y < 0 ? -(int32_t)st->detect_y : (int32_t)st->detect_y;
+        if (ax + ay < ERGOKEEB_CAD_DETECT_THRESH) {
+            return out;
+        }
+
+        if (ax >= ay) {
+            // Horizontal dominant -> Auto-Hold Orbit
+            ergokeeb_cad_chord_t chord = ergokeeb_get_cad_chord(profile, false);
+            st->active     = true;
+            st->gesture    = ERGOKEEB_CAD_GESTURE_ORBIT;
+            st->buttons    = chord.buttons;
+            st->mods       = chord.mods;
+            st->phase_ms   = now_ms;
+            st->detect_x   = 0;
+            st->detect_y   = 0;
+            st->zoom_accum = 0.0f;
+            if (chord.mods != 0) {
+                st->phase      = ERGOKEEB_CAD_PHASE_MOD_SETTLE;
+                out.press_mods = chord.mods;
+            } else {
+                st->phase        = ERGOKEEB_CAD_PHASE_BTN_PRIME;
+                out.hold_buttons = chord.buttons;
+            }
         } else {
-            st->primed       = true;
-            st->last_ms      = now_ms;
-            out.hold_buttons = st->buttons;
-            out.zero_xy      = false;
+            // Vertical dominant -> Zoom In/Out scroll wheel ticks
+            int16_t seed_y = st->detect_y;
+            st->active     = true;
+            st->gesture    = ERGOKEEB_CAD_GESTURE_ZOOM;
+            st->phase      = ERGOKEEB_CAD_PHASE_DRAG;
+            st->buttons    = 0;
+            st->mods       = 0;
+            st->phase_ms   = now_ms;
+            st->detect_x   = 0;
+            st->detect_y   = 0;
+            st->zoom_accum = 0.0f;
+            out.zoom_v     = ergokeeb_cad_zoom_ticks(st, seed_y, zoom_divisor, zoom_invert);
         }
         return out;
     }
 
-    // No CAD motion this tick: hold until release_ms elapses
-    if (st->active) {
-        if ((uint16_t)(now_ms - st->last_ms) >= release_ms) {
-            out.release_mods = st->mods;
-            st->active       = false;
-            st->primed       = false;
-            st->buttons      = 0;
-            st->mods         = 0;
-            out.hold_buttons = 0;
+    if (st->gesture == ERGOKEEB_CAD_GESTURE_ZOOM) {
+        out.zero_xy      = true;
+        out.hold_buttons = 0;
+        if (is_pan_mode) {
+            ergokeeb_cad_state_clear(st);
+            return out;
+        }
+        if (dy != 0) {
+            st->last_ms = now_ms;
+            out.zoom_v  = ergokeeb_cad_zoom_ticks(st, dy, zoom_divisor, zoom_invert);
+        } else if ((uint16_t)(now_ms - st->last_ms) >= release_ms) {
+            ergokeeb_cad_state_clear(st);
+        }
+        return out;
+    }
+
+    // Active ORBIT or PAN drag
+    bool                 want_pan = (st->gesture == ERGOKEEB_CAD_GESTURE_PAN);
+    ergokeeb_cad_chord_t chord    = ergokeeb_get_cad_chord(profile, is_pan_mode);
+    if (want_pan != is_pan_mode || st->buttons != chord.buttons || st->mods != chord.mods) {
+        out.release_mods = st->mods;
+        st->active       = true;
+        st->gesture      = is_pan_mode ? ERGOKEEB_CAD_GESTURE_PAN : ERGOKEEB_CAD_GESTURE_ORBIT;
+        st->buttons      = chord.buttons;
+        st->mods         = chord.mods;
+        st->last_ms      = now_ms;
+        st->phase_ms     = now_ms;
+        st->zoom_accum   = 0.0f;
+        if (chord.mods != 0) {
+            st->phase      = ERGOKEEB_CAD_PHASE_MOD_SETTLE;
+            out.press_mods = chord.mods;
         } else {
+            st->phase        = ERGOKEEB_CAD_PHASE_BTN_PRIME;
+            out.hold_buttons = chord.buttons;
+        }
+        out.zero_xy = true;
+        return out;
+    }
+
+    if (has_motion) {
+        st->last_ms = now_ms;
+    }
+
+    if (st->phase == ERGOKEEB_CAD_PHASE_MOD_SETTLE) {
+        out.hold_buttons = 0;
+        out.zero_xy      = true;
+        if ((uint16_t)(now_ms - st->phase_ms) >= ERGOKEEB_CAD_MOD_SETTLE_MS) {
+            st->phase        = ERGOKEEB_CAD_PHASE_BTN_PRIME;
+            st->phase_ms     = now_ms;
             out.hold_buttons = st->buttons;
         }
+        return out;
     }
+
+    if (st->phase == ERGOKEEB_CAD_PHASE_BTN_PRIME) {
+        out.hold_buttons = st->buttons;
+        out.zero_xy      = true;
+        if ((uint16_t)(now_ms - st->phase_ms) >= ERGOKEEB_CAD_BTN_PRIME_MS) {
+            st->phase    = ERGOKEEB_CAD_PHASE_DRAG;
+            st->phase_ms = now_ms;
+        }
+        return out;
+    }
+
+    // ERGOKEEB_CAD_PHASE_DRAG
+    if (!has_motion && (uint16_t)(now_ms - st->last_ms) >= release_ms) {
+        out.hold_buttons = 0;
+        out.zero_xy      = true;
+        if (st->mods != 0) {
+            st->phase    = ERGOKEEB_CAD_PHASE_REL_WAIT;
+            st->phase_ms = now_ms;
+        } else {
+            ergokeeb_cad_state_clear(st);
+        }
+        return out;
+    }
+
+    out.hold_buttons = st->buttons;
+    out.zero_xy      = false;
     return out;
 }
 

@@ -278,7 +278,7 @@ const MODE_META = {
   scroll: { label: 'SCROLL ONLY', short: 'SCROLL', pill: 'pill-cyan' },
   both: { label: 'BOTH (C+S)', short: 'BOTH', pill: 'pill-violet' },
   arrows: { label: 'ARROW KEYS', short: 'ARROWS', pill: 'pill-amber' },
-  cad_orbit: { label: 'CAD ORBIT', short: 'ORBIT', pill: 'pill-cyan' },
+  cad_orbit: { label: 'CAD ORBIT+ZOOM', short: 'ORBIT+ZM', pill: 'pill-cyan' },
   cad_pan: { label: 'CAD PAN', short: 'PAN', pill: 'pill-violet' },
   disabled: { label: 'DISABLED', short: 'OFF', pill: 'pill-rose' },
 };
@@ -330,7 +330,7 @@ function renderLayerModeGrid(containerId, side, tb, layerCount, layerNames) {
         <option value="scroll" ${cur === 'scroll' ? 'selected' : ''}>Scroll Only</option>
         <option value="both" ${cur === 'both' ? 'selected' : ''}>Both (C+S)</option>
         <option value="arrows" ${cur === 'arrows' ? 'selected' : ''}>Arrow Keys (↑↓←→)</option>
-        <option value="cad_orbit" ${cur === 'cad_orbit' ? 'selected' : ''}>CAD Orbit (Auto-Hold)</option>
+        <option value="cad_orbit" ${cur === 'cad_orbit' ? 'selected' : ''}>CAD Orbit+Zoom (L/R Orbit, U/D Zoom)</option>
         <option value="cad_pan" ${cur === 'cad_pan' ? 'selected' : ''}>CAD Pan (Auto-Hold)</option>
         <option value="disabled" ${cur === 'disabled' ? 'selected' : ''}>Disabled</option>
       </select>
@@ -1097,8 +1097,16 @@ function initScrollSimulator() {
     }
     if (effMode === 'cad_orbit' || effMode === 'cad_pan') {
       const p = CAD_PROFILES[Number(Studio.settings.cad?.profile) || 0] || CAD_PROFILES[0];
-      const chord = effMode === 'cad_orbit' ? p.orbit : p.pan;
-      $('simLastDelta').textContent = `HOLD [${chord}] x:${lx} y:${ly}`;
+      if (effMode === 'cad_orbit') {
+        if (Math.abs(ly) > Math.abs(lx)) {
+          const dir = ly < 0 ? 'ZOOM IN (+v)' : 'ZOOM OUT (-v)';
+          $('simLastDelta').textContent = `${dir} · stop resets`;
+        } else {
+          $('simLastDelta').textContent = `ORBIT [${p.orbit}] x:${lx} · stop resets`;
+        }
+      } else {
+        $('simLastDelta').textContent = `PAN [${p.pan}] x:${lx} y:${ly}`;
+      }
       return;
     }
     if (tb.scrollAxisLock && lx !== 0 && ly !== 0) {

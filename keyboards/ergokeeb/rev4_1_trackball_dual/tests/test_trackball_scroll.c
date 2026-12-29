@@ -935,32 +935,97 @@ static void test_cad_auto_hold_drag_lifecycle(void) {
     ergokeeb_cad_drag_state_t st = {0};
     ergokeeb_cad_drag_step_out_t o;
 
-    // 1. First motion (Fusion Orbit = SHIFT + MMB) primes host and zeros XY
-    o = ergokeeb_cad_drag_step(&st, 0, 140, true, false, true, false, 1000);
-    assert(st.active == true && o.press_mods == ERGOKEEB_CAD_MOD_SHIFT && o.release_mods == 0);
-    assert(o.hold_buttons == ERGOKEEB_MBTN_MIDDLE && o.zero_xy == true);
+    // 1. Sub-threshold horizontal nudge (2 < 4) stays IDLE and zeros XY
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 2, 0, false, 1000);
+    assert(st.active == false && st.gesture == ERGOKEEB_CAD_GESTURE_IDLE && o.zero_xy == true && o.press_mods == 0 && o.hold_buttons == 0);
 
-    // 2. Next motion streams XY with MMB held
-    o = ergokeeb_cad_drag_step(&st, 0, 140, true, false, true, false, 1010);
-    assert(st.active == true && o.press_mods == 0 && o.hold_buttons == ERGOKEEB_MBTN_MIDDLE && o.zero_xy == false);
+    // 2. Crossing threshold on X locks ORBIT (Fusion = SHIFT + MMB) -> MOD_SETTLE (mods down, btn=0, xy=0)
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 3, 0, false, 1002);
+    assert(st.active == true && st.gesture == ERGOKEEB_CAD_GESTURE_ORBIT && st.phase == ERGOKEEB_CAD_PHASE_MOD_SETTLE);
+    assert(o.press_mods == ERGOKEEB_CAD_MOD_SHIFT && o.hold_buttons == 0 && o.zero_xy == true);
 
-    // 3. Idle for 100ms (< 140ms): keep holding
-    o = ergokeeb_cad_drag_step(&st, 0, 140, true, false, false, false, 1110);
-    assert(st.active == true && o.hold_buttons == ERGOKEEB_MBTN_MIDDLE && o.release_mods == 0);
+    // 3. Before 12ms settle elapses, keep buttons=0 and xy=0
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 4, 0, false, 1010);
+    assert(st.phase == ERGOKEEB_CAD_PHASE_MOD_SETTLE && o.hold_buttons == 0 && o.zero_xy == true);
 
-    // 4. Switch Orbit -> Pan while active: release SHIFT, keep MMB, prime
-    o = ergokeeb_cad_drag_step(&st, 0, 140, true, true, true, false, 1120);
-    assert(st.active == true && o.release_mods == ERGOKEEB_CAD_MOD_SHIFT && o.press_mods == 0 && o.hold_buttons == ERGOKEEB_MBTN_MIDDLE && o.zero_xy == true);
+    // 4. At +12ms, advance to BTN_PRIME (MMB down, xy=0)
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 4, 0, false, 1014);
+    assert(st.phase == ERGOKEEB_CAD_PHASE_BTN_PRIME && o.hold_buttons == ERGOKEEB_MBTN_MIDDLE && o.zero_xy == true);
 
-    // 5. Idle >= 140ms releases drag cleanly
-    o = ergokeeb_cad_drag_step(&st, 0, 140, true, true, false, false, 1265);
-    assert(st.active == false && o.hold_buttons == 0 && o.release_mods == 0);
+    // 5. At +10ms in BTN_PRIME, advance to DRAG (final zero_xy prime tick), then next tick streams XY
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 0, 0, false, 1024);
+    assert(st.phase == ERGOKEEB_CAD_PHASE_DRAG && o.hold_buttons == ERGOKEEB_MBTN_MIDDLE && o.zero_xy == true && o.zoom_v == 0);
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 5, -1, false, 1025);
+    assert(st.phase == ERGOKEEB_CAD_PHASE_DRAG && o.hold_buttons == ERGOKEEB_MBTN_MIDDLE && o.zero_xy == false && o.zoom_v == 0);
 
-    // 6. Interrupt by other cursor releases immediately
-    o = ergokeeb_cad_drag_step(&st, 0, 140, true, false, true, false, 2000);
+    // 6. Idle for 100ms (< 140ms): keep holding MMB
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 0, 0, false, 1124);
+    assert(st.active == true && st.phase == ERGOKEEB_CAD_PHASE_DRAG && o.hold_buttons == ERGOKEEB_MBTN_MIDDLE && o.release_mods == 0);
+
+    // 7. Switch Orbit -> Pan while active: release SHIFT, start Pan (MMB only -> BTN_PRIME)
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, true, 3, 2, false, 1130);
+    assert(st.active == true && st.gesture == ERGOKEEB_CAD_GESTURE_PAN && st.phase == ERGOKEEB_CAD_PHASE_BTN_PRIME);
+    assert(o.release_mods == ERGOKEEB_CAD_MOD_SHIFT && o.press_mods == 0 && o.hold_buttons == ERGOKEEB_MBTN_MIDDLE && o.zero_xy == true);
+
+    // 8. Complete BTN_PRIME (+10ms) -> DRAG, then idle >= 140ms with no mods releases Pan immediately to IDLE
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, true, 0, 0, false, 1140);
+    assert(st.phase == ERGOKEEB_CAD_PHASE_DRAG && o.hold_buttons == ERGOKEEB_MBTN_MIDDLE);
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, true, 0, 0, false, 1275);
+    assert(st.active == false && st.gesture == ERGOKEEB_CAD_GESTURE_IDLE && o.hold_buttons == 0 && o.release_mods == 0);
+
+    // 9. Vertical motion in Orbit+Zoom mode locks ZOOM (no buttons, no mods, wheel ticks)
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 0, -24, false, 2000);
+    assert(st.active == true && st.gesture == ERGOKEEB_CAD_GESTURE_ZOOM && o.hold_buttons == 0 && o.press_mods == 0 && o.zero_xy == true && o.zoom_v == 1);
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 0, 48, false, 2010);
+    assert(st.gesture == ERGOKEEB_CAD_GESTURE_ZOOM && o.zoom_v == -2 && o.zero_xy == true);
+    // Zoom stops -> resets to IDLE after release_ms
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 0, 0, false, 2155);
+    assert(st.active == false && st.gesture == ERGOKEEB_CAD_GESTURE_IDLE);
+
+    // 10. Next Left/Right motion enters ORBIT again; idle triggers REL_WAIT (btn up -> 10ms -> mod up)
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, -6, 0, false, 3000);
+    assert(st.gesture == ERGOKEEB_CAD_GESTURE_ORBIT && st.phase == ERGOKEEB_CAD_PHASE_MOD_SETTLE && o.press_mods == ERGOKEEB_CAD_MOD_SHIFT);
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 0, 0, false, 3012);
+    assert(st.phase == ERGOKEEB_CAD_PHASE_BTN_PRIME);
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, -3, 0, false, 3022);
+    assert(st.phase == ERGOKEEB_CAD_PHASE_DRAG && o.hold_buttons == ERGOKEEB_MBTN_MIDDLE);
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 0, 0, false, 3162);
+    assert(st.active == true && st.phase == ERGOKEEB_CAD_PHASE_REL_WAIT && o.hold_buttons == 0 && o.release_mods == 0);
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 0, 0, false, 3172);
+    assert(st.active == false && st.gesture == ERGOKEEB_CAD_GESTURE_IDLE && o.release_mods == ERGOKEEB_CAD_MOD_SHIFT);
+
+    // 11. Interrupt by other cursor releases immediately
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 6, 0, false, 4000);
     assert(st.active == true);
-    o = ergokeeb_cad_drag_step(&st, 0, 140, true, false, false, true, 2005);
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 0, 0, true, 4005);
     assert(st.active == false && o.release_mods == ERGOKEEB_CAD_MOD_SHIFT && o.hold_buttons == 0);
+}
+
+static void test_cad_single_side_button_clear_no_stuck(void) {
+    // Mirrors QMK pointing_device.c persisting local_mouse_report.buttons across ticks
+    ergokeeb_cad_drag_state_t st = {0};
+    uint8_t buttons  = ERGOKEEB_MBTN_LEFT; // User physically holding LMB
+    uint8_t injected = 0;
+
+    // Trigger Fusion Orbit -> MOD_SETTLE -> BTN_PRIME (injects MMB)
+    ergokeeb_cad_drag_step_out_t o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 5, 0, false, 100);
+    buttons &= (uint8_t)~injected; injected = o.hold_buttons; buttons |= injected;
+    assert(buttons == ERGOKEEB_MBTN_LEFT); // MMB not down yet during MOD_SETTLE
+
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 0, 0, false, 112);
+    buttons &= (uint8_t)~injected; injected = o.hold_buttons; buttons |= injected;
+    assert(buttons == (ERGOKEEB_MBTN_LEFT | ERGOKEEB_MBTN_MIDDLE));
+
+    // User releases physical LMB; CAD still holds MMB
+    buttons &= (uint8_t)~ERGOKEEB_MBTN_LEFT;
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 4, 0, false, 122);
+    buttons &= (uint8_t)~injected; injected = o.hold_buttons; buttons |= injected;
+    assert(buttons == ERGOKEEB_MBTN_MIDDLE);
+
+    // Idle >= 140ms -> REL_WAIT releases injected MMB cleanly (no stuck button!)
+    o = ergokeeb_cad_drag_step(&st, 0, 140, 24.0f, true, true, false, 0, 0, false, 262);
+    buttons &= (uint8_t)~injected; injected = o.hold_buttons; buttons |= injected;
+    assert(buttons == 0 && injected == 0);
 }
 
 static void test_webhid_cad_config_roundtrip_and_reset(void) {
@@ -1046,6 +1111,7 @@ int main(void) {
     RUN_TEST(test_webhid_layer_cpi_roundtrip_and_reset);
     RUN_TEST(test_cad_profiles_chords);
     RUN_TEST(test_cad_auto_hold_drag_lifecycle);
+    RUN_TEST(test_cad_single_side_button_clear_no_stuck);
     RUN_TEST(test_webhid_cad_config_roundtrip_and_reset);
     printf("All %d tests passed!\n", tests_passed);
     return 0;
