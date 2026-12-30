@@ -1311,7 +1311,25 @@
       card.className = `card fw-card ${matched ? 'matched' : ''} ${isCollapsed ? 'collapsed' : ''}`;
       card.dataset.releaseId = rel.id;
 
-      const dlButtons = (rel.files || []).map((file) => renderFwDownloadButton(file, false)).join('');
+      const files = Array.isArray(rel.files) ? rel.files : [];
+      const dlButtons = files.map((file) => renderFwDownloadButton(file, false)).join('');
+      const manual = rel.manual && (rel.manual.htmlUrl || rel.manual.mdUrl) ? rel.manual : null;
+      const manualHtmlKb = manual?.htmlSizeBytes ? `${(manual.htmlSizeBytes / 1024).toFixed(1)} KB` : '';
+      const manualMdKb = manual?.mdSizeBytes ? `${(manual.mdSizeBytes / 1024).toFixed(1)} KB` : '';
+      const manualSectionHtml = manual ? `
+        <div class="fw-manual-section">
+          <div class="fw-manual-head">
+            <span>📘 User Manual &amp; Quick Setup Guide</span>
+            ${manual.updatedAt ? `<span class="half-meta" style="font-size:10.5px;">${escapeHtml(new Date(manual.updatedAt).toLocaleDateString())}</span>` : ''}
+          </div>
+          <div class="fw-manual-actions">
+            ${manual.htmlUrl ? `<a class="fw-manual-btn primary" href="${escapeHtml(manual.htmlUrl)}" target="_blank" rel="noopener">View / Print</a>` : ''}
+            ${manual.htmlUrl ? `<a class="fw-manual-btn" href="${escapeHtml(manual.htmlUrl)}" download="${escapeHtml(manual.htmlFilename || `${rel.id}_manual.html`)}">⬇ HTML${manualHtmlKb ? ` (${manualHtmlKb})` : ''}</a>` : ''}
+            ${manual.mdUrl ? `<a class="fw-manual-btn" href="${escapeHtml(manual.mdUrl)}" download="${escapeHtml(manual.mdFilename || `${rel.id}_manual.md`)}">⬇ Markdown${manualMdKb ? ` (${manualMdKb})` : ''}</a>` : ''}
+          </div>
+        </div>
+      ` : '';
+
       const historyHtml = historyList.length ? `
         <details class="fw-history-details">
           <summary><span>Previous Versions (${historyList.length})</span><span>▾</span></summary>
@@ -1342,18 +1360,22 @@
               <span class="pill ${pMeta.pill}">${pMeta.label}</span>
               <span class="pill pill-cyan">${escapeHtml(rel.processor || 'RP2040')}</span>
               ${rel.eeHands ? '<span class="pill pill-violet">EE_HANDS L+R</span>' : ''}
+              ${manual ? '<span class="pill pill-emerald">📘 MANUAL</span>' : ''}
               ${historyList.length ? `<span class="pill pill-violet">${historyList.length} OLD</span>` : ''}
               ${matched ? '<span class="pill pill-emerald">✓ CONNECTED</span>' : ''}
             </div>
           </div>
           <div class="fw-card-head-right">
-            <span class="pill pill-emerald">LATEST</span>
+            <span class="pill ${files.length ? 'pill-emerald' : 'pill-cyan'}">${files.length ? 'LATEST' : 'MANUAL'}</span>
             <button type="button" class="card-collapse-btn fw-card-toggle" aria-label="Toggle keyboard card" aria-expanded="${String(!isCollapsed)}">▾</button>
           </div>
         </div>
         <div class="fw-card-body">
           ${rel.notes ? `<p class="fw-notes">${escapeHtml(rel.notes)}</p>` : ''}
-          <div class="fw-download-list">${dlButtons}</div>
+          ${files.length
+            ? `<div class="fw-download-list">${dlButtons}</div>`
+            : `<p class="fw-notes" style="font-style:italic;">No UF2 firmware published yet — setup manual available below.</p>`}
+          ${manualSectionHtml}
           <div class="half-meta" style="font-size:11px;">Published ${rel.publishedAt ? escapeHtml(new Date(rel.publishedAt).toLocaleString()) : '—'}</div>
           ${historyHtml}
         </div>

@@ -5,4 +5,6 @@
 !firmware/**/
 !firmware/*.uf2
 !firmware/**/*.uf2
+!firmware/**/*.html
+!firmware/**/*.md
 !firmware/manifest.json
