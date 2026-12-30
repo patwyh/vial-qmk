@@ -173,6 +173,7 @@
 <tr><td>Controller</td><td>RP2040 (<code>rp2040</code> bootloader)</td></tr>
 <tr><td>Layout</td><td>Split 42 keys (8×6 matrix, 6 layers)</td></tr>
 <tr><td>USB-C Side</td><td>Either Side (Pin GP21)</td></tr>
+<tr><td>Split Interconnect</td><td>USB-C to USB-C Cable</td></tr>
 <tr><td>Pointing Device</td><td>Dual PMW3389 (Left + Right)</td></tr>
 <tr><td>Display</td><td>OLED (I2C)</td></tr>
 <tr><td>Lighting</td><td>VialRGB Matrix</td></tr>
@@ -180,14 +181,14 @@
 </tbody></table>
 <hr />
 <h2>1. First-Time Connection</h2>
-<blockquote><strong>Important Safety Tip:</strong> Always connect the <strong>TRRS cable</strong> between both halves <strong>before</strong> plugging in the <strong>USB-C cable</strong> (and unplug USB-C before unplugging TRRS) to protect the split link.</blockquote>
-<ol><li>Place both halves comfortably on your desk and plug the <strong>TRRS cable</strong> firmly into both halves.</li><li><strong>USB-C Connection:</strong> Either Left or Right half (hardware handedness pin GP21).</li><li>Your OS recognizes the keyboard automatically as a standard USB HID device — <strong>no drivers required</strong>.</li><li>Confirm the display powers on and shows the active layer indicator.</li></ol>
+<blockquote><strong>Important Tip:</strong> Use a <strong>data-capable USB-C to USB-C cable</strong> to link the left and right halves together (charge-only USB-C cables will not carry split data).</blockquote>
+<ol><li>Place both halves comfortably on your desk and link both halves with the <strong>USB-C interconnect cable</strong>.</li><li><strong>USB-C Connection:</strong> Either Left or Right half (hardware handedness pin GP21).</li><li>Your OS recognizes the keyboard automatically as a standard USB HID device — <strong>no drivers required</strong>.</li><li>Confirm the display powers on and shows the active layer indicator.</li></ol>
 <h2>2. Trackball &amp; Scroll Controls</h2>
 <ul><li><strong>Left Trackball:</strong> Scroll Only · <strong>1300 CPI</strong></li><li><strong>Right Trackball:</strong> Cursor Only · <strong>1300 CPI</strong> (Snipe: <strong>400 CPI</strong>)</li></ul>
 <h3>Auto-Mouse Layer</h3>
 <ul><li>Moving the trackball automatically switches to <strong>Layer 4</strong> (timeout <strong>650 ms</strong>, threshold <strong>10</strong>) so mouse click keys are ready immediately.</li><li>Scroll motion does <strong>not</strong> interrupt typing or active layers.</li></ul>
 <h2>3. Customize Live in Your Browser</h2>
-<ol><li>Open <strong>https://config.ergokeeb.com/</strong> in <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong>, or <strong>Brave</strong> (WebHID required).</li><li>Click <strong>Connect ErgoKeeb</strong> and select <strong>EKCorne TB Dual</strong> from the browser popup.</li><li>Use the <strong>Keymap</strong>, <strong>Combos</strong>, <strong>Tap Dance</strong>, <strong>Macros</strong>, and <strong>Key Overrides</strong> tabs to customize your layout (no reflashing needed).</li></ol>
+<ol><li>Open <strong>https://config.ergokeeb.com/</strong> in <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong>, or <strong>Brave</strong> (WebHID required).</li><li>Click <strong>Connect Keyboard</strong> and select <strong>EKCorne TB Dual</strong> from the browser popup.</li><li>Use the <strong>Keymap</strong>, <strong>Combos</strong>, <strong>Tap Dance</strong>, <strong>Macros</strong>, and <strong>Key Overrides</strong> tabs to customize your layout (no reflashing needed).</li></ol>
 <h3>Vial Security Unlock</h3>
 <ul><li>When editing sensitive settings (Macros / Combos / Security), hold <strong>(0, 0) + (0, 1)</strong> simultaneously for ~2 seconds until the progress bar fills.</li></ul>
 <h2>4. Default Layers Overview</h2>
@@ -203,7 +204,7 @@
 <p>Only enter bootloader mode when updating <code>.uf2</code> firmware:</p>
 <ul><li><strong>Double-tap Reset:</strong> Quickly double-tap the physical reset button on the half you want to update.</li><li><strong>Bootmagic:</strong> Unplug USB-C, then hold the corner key while plugging back in (Left: hold <strong>(0,1)</strong> · Right: hold <strong>(4,1)</strong>).</li><li>Drag and drop the matching <code>.uf2</code> file onto the <strong><code>RPI-RP2</code></strong> drive. The half reboots automatically.</li></ul>
 <h2>6. Troubleshooting &amp; FAQ</h2>
-<ul><li><strong>One half does not respond:</strong> Unplug USB-C, reseat the TRRS cable completely until it clicks, then reconnect USB-C.</li><li><strong>Left/Right halves are swapped:</strong> Reflash <code>*_left.uf2</code> to the Left half and <code>*_right.uf2</code> to the Right half so EEPROM handedness matches.</li><li><strong>Browser says WebHID unavailable:</strong> Open the configurator in Chrome, Edge, or Brave (Firefox and Safari do not support WebHID yet).</li><li><strong>Trackball settings reset after power cycle:</strong> Remember to click <strong>Save to Keyboard</strong> in the configurator so changes persist to EEPROM.</li></ul>
+<ul><li><strong>One half does not respond:</strong> Unplug USB-C, reseat the <strong>USB-C interconnect cable</strong> firmly between both halves, and confirm it is a <strong>data-capable</strong> cable (not charge-only).</li><li><strong>Left/Right halves are swapped:</strong> Reflash <code>*_left.uf2</code> to the Left half and <code>*_right.uf2</code> to the Right half so EEPROM handedness matches.</li><li><strong>Browser says WebHID unavailable:</strong> Open the configurator in Chrome, Edge, or Brave (Firefox and Safari do not support WebHID yet).</li><li><strong>Trackball settings reset after power cycle:</strong> Remember to click <strong>Save to Keyboard</strong> in the configurator so changes persist to EEPROM.</li></ul>
     <div class="footer">
       <span>Live Configurator: <a href="https://config.ergokeeb.com/" target="_blank" rel="noopener">https://config.ergokeeb.com/</a></span>
       <span>© 2026 ergokeeb</span>

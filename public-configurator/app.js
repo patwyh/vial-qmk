@@ -432,7 +432,7 @@
       pill.textContent = 'DEMO MODE · NOT CONNECTED';
       pill.className = 'pill pill-amber';
       banner.className = 'banner banner-info';
-      bannerTxt.innerHTML = 'Plug in your ErgoKeeb (or any Vial keyboard) via USB-C and click <strong>Connect ErgoKeeb</strong> to configure everything live.';
+      bannerTxt.innerHTML = 'Plug in your ErgoKeeb (or any Vial keyboard) via USB-C and click <strong>Connect Keyboard</strong> to configure everything live.';
     }
   }
 

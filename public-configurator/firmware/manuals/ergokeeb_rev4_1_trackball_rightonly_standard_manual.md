@@ -11,6 +11,7 @@ Thank you for choosing **ergokeeb**. This guide covers first-time connection, tr
 | Controller | RP2040 (`rp2040` bootloader) |
 | Layout | Split 46 keys (8×6 matrix, 6 layers) |
 | USB-C Side | Either Side (Pin GP21) |
+| Split Interconnect | USB-C to USB-C Cable |
 | Pointing Device | Right PMW3389 · Live WebHID |
 | Display | OLED (I2C) |
 | Lighting | VialRGB Matrix |
@@ -20,9 +21,9 @@ Thank you for choosing **ergokeeb**. This guide covers first-time connection, tr
 
 ## 1. First-Time Connection
 
-> **Important Safety Tip:** Always connect the **TRRS cable** between both halves **before** plugging in the **USB-C cable** (and unplug USB-C before unplugging TRRS) to protect the split link.
+> **Important Tip:** Use a **data-capable USB-C to USB-C cable** to link the left and right halves together (charge-only USB-C cables will not carry split data).
 
-1. Place both halves comfortably on your desk and plug the **TRRS cable** firmly into both halves.
+1. Place both halves comfortably on your desk and link both halves with the **USB-C interconnect cable**.
 2. **USB-C Connection:** Either Left or Right half (hardware handedness pin GP21).
 3. Your OS recognizes the keyboard automatically as a standard USB HID device — **no drivers required**.
 4. Confirm the display powers on and shows the active layer indicator.
@@ -40,7 +41,7 @@ Thank you for choosing **ergokeeb**. This guide covers first-time connection, tr
 ## 3. Customize Live in Your Browser
 
 1. Open **https://config.ergokeeb.com/** in **Google Chrome**, **Microsoft Edge**, or **Brave** (WebHID required).
-2. Click **Connect ErgoKeeb** and select **EKCorne TB Right** from the browser popup.
+2. Click **Connect Keyboard** and select **EKCorne TB Right** from the browser popup.
 3. Adjust **Trackball & Scroll** modes, CPI, scroll speed, Auto-Mouse layer, and **2-key Auto-Mouse toggle** live — then click **Save to Keyboard** to store in EEPROM permanently.
 4. Use the **Keymap**, **Combos**, **Tap Dance**, **Macros**, and **Key Overrides** tabs to customize your layout (no reflashing needed).
 
@@ -68,7 +69,7 @@ Only enter bootloader mode when updating `.uf2` firmware:
 
 ## 6. Troubleshooting & FAQ
 
-- **One half does not respond:** Unplug USB-C, reseat the TRRS cable completely until it clicks, then reconnect USB-C.
+- **One half does not respond:** Unplug USB-C, reseat the **USB-C interconnect cable** firmly between both halves, and confirm it is a **data-capable** cable (not charge-only).
 - **Left/Right halves are swapped:** Reflash `*_left.uf2` to the Left half and `*_right.uf2` to the Right half so EEPROM handedness matches.
 - **Browser says WebHID unavailable:** Open the configurator in Chrome, Edge, or Brave (Firefox and Safari do not support WebHID yet).
 - **Trackball settings reset after power cycle:** Remember to click **Save to Keyboard** in the configurator so changes persist to EEPROM.

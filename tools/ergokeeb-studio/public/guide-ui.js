@@ -197,6 +197,7 @@
       if (el('aiBaseUrl')) el('aiBaseUrl').value = cfg.baseUrl || '';
       if (el('guideLanguage') && !silent) el('guideLanguage').value = cfg.defaultLanguage || 'en';
       if (el('guideStyle') && !silent) el('guideStyle').value = cfg.defaultStyle || 'customer_card';
+      if (el('guideInterconnect') && !silent) el('guideInterconnect').value = cfg.defaultInterconnect || 'usbc';
       if (el('guideConfiguratorUrl') && !el('guideConfiguratorUrl').value) {
         el('guideConfiguratorUrl').value = cfg.configuratorUrl || 'https://config.ergokeeb.com/';
       }
@@ -223,6 +224,7 @@
       baseUrl: el('aiBaseUrl').value.trim(),
       defaultLanguage: el('guideLanguage').value,
       defaultStyle: el('guideStyle').value,
+      defaultInterconnect: el('guideInterconnect')?.value || 'usbc',
       configuratorUrl: el('guideConfiguratorUrl').value.trim(),
       storeUrl: el('guideStoreUrl').value.trim(),
       supportEmail: el('guideSupportEmail').value.trim(),
@@ -271,6 +273,7 @@
           provider: el('aiProvider').value,
           style: el('guideStyle').value,
           language: el('guideLanguage').value,
+          interconnect: el('guideInterconnect')?.value || 'usbc',
           configuratorUrl: el('guideConfiguratorUrl').value.trim() || 'https://config.ergokeeb.com/',
           storeUrl: el('guideStoreUrl').value.trim(),
           supportEmail: el('guideSupportEmail').value.trim(),

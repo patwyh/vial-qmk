@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-30T01:56:06.596Z",
+  "updatedAt": "2026-12-30T02:07:29.759Z",
   "releases": [
     {
       "id": "ergokeeb_rev4_1_trackpad_standard",
@@ -30,17 +30,17 @@
         "language": "en",
         "style": "detailed_manual",
         "engine": "local",
-        "updatedAt": "2026-12-30T01:51:04.305Z",
+        "updatedAt": "2026-12-30T02:07:28.604Z",
         "htmlFilename": "ergokeeb_rev4_1_trackpad_standard_manual.html",
         "htmlRelPath": "manuals/ergokeeb_rev4_1_trackpad_standard_manual.html",
         "htmlUrl": "./firmware/manuals/ergokeeb_rev4_1_trackpad_standard_manual.html",
-        "htmlSizeBytes": 98375,
-        "htmlSha256Short": "60d9136fe085",
+        "htmlSizeBytes": 98474,
+        "htmlSha256Short": "6ad9b35905a9",
         "mdFilename": "ergokeeb_rev4_1_trackpad_standard_manual.md",
         "mdRelPath": "manuals/ergokeeb_rev4_1_trackpad_standard_manual.md",
         "mdUrl": "./firmware/manuals/ergokeeb_rev4_1_trackpad_standard_manual.md",
-        "mdSizeBytes": 3752,
-        "mdSha256Short": "0a857cf9ff67"
+        "mdSizeBytes": 3831,
+        "mdSha256Short": "e25b0d28b36f"
       }
     },
     {
@@ -92,17 +92,17 @@
         "language": "en",
         "style": "detailed_manual",
         "engine": "local",
-        "updatedAt": "2026-12-30T01:51:04.513Z",
+        "updatedAt": "2026-12-30T02:07:28.960Z",
         "htmlFilename": "ergokeeb_ekbox_manual.html",
         "htmlRelPath": "manuals/ergokeeb_ekbox_manual.html",
         "htmlUrl": "./firmware/manuals/ergokeeb_ekbox_manual.html",
-        "htmlSizeBytes": 98538,
-        "htmlSha256Short": "638afef91267",
+        "htmlSizeBytes": 98637,
+        "htmlSha256Short": "1654b30d3192",
         "mdFilename": "ergokeeb_ekbox_manual.md",
         "mdRelPath": "manuals/ergokeeb_ekbox_manual.md",
         "mdUrl": "./firmware/manuals/ergokeeb_ekbox_manual.md",
-        "mdSizeBytes": 3857,
-        "mdSha256Short": "9725645a0c64"
+        "mdSizeBytes": 3936,
+        "mdSha256Short": "6249d6338577"
       }
     },
     {
@@ -148,7 +148,23 @@
           "sha256Short": "8e66221d3956"
         }
       ],
-      "manual": null,
+      "manual": {
+        "title": "EKBOX dual TB — Quick Setup Guide",
+        "language": "en",
+        "style": "detailed_manual",
+        "engine": "local",
+        "updatedAt": "2026-12-30T02:07:29.194Z",
+        "htmlFilename": "ergokeeb_ekbox_dualtb_manual.html",
+        "htmlRelPath": "manuals/ergokeeb_ekbox_dualtb_manual.html",
+        "htmlUrl": "./firmware/manuals/ergokeeb_ekbox_dualtb_manual.html",
+        "htmlSizeBytes": 98726,
+        "htmlSha256Short": "f255b491858e",
+        "mdFilename": "ergokeeb_ekbox_dualtb_manual.md",
+        "mdRelPath": "manuals/ergokeeb_ekbox_dualtb_manual.md",
+        "mdUrl": "./firmware/manuals/ergokeeb_ekbox_dualtb_manual.md",
+        "mdSizeBytes": 3978,
+        "mdSha256Short": "10b281f15b10"
+      },
       "history": []
     },
     {
@@ -197,17 +213,17 @@
         "language": "en",
         "style": "detailed_manual",
         "engine": "local",
-        "updatedAt": "2026-12-30T01:51:04.691Z",
+        "updatedAt": "2026-12-30T02:07:29.403Z",
         "htmlFilename": "ergokeeb_ekbox_tb_r_manual.html",
         "htmlRelPath": "manuals/ergokeeb_ekbox_tb_r_manual.html",
         "htmlUrl": "./firmware/manuals/ergokeeb_ekbox_tb_r_manual.html",
-        "htmlSizeBytes": 99023,
-        "htmlSha256Short": "80fafb658466",
+        "htmlSizeBytes": 98773,
+        "htmlSha256Short": "7988bfb48823",
         "mdFilename": "ergokeeb_ekbox_tb_r_manual.md",
         "mdRelPath": "manuals/ergokeeb_ekbox_tb_r_manual.md",
         "mdUrl": "./firmware/manuals/ergokeeb_ekbox_tb_r_manual.md",
-        "mdSizeBytes": 4184,
-        "mdSha256Short": "4a5000e8ee95"
+        "mdSizeBytes": 4109,
+        "mdSha256Short": "2626a188988e"
       }
     },
     {
@@ -261,17 +277,17 @@
         "language": "en",
         "style": "detailed_manual",
         "engine": "local",
-        "updatedAt": "2026-12-30T01:51:04.897Z",
+        "updatedAt": "2026-12-30T02:07:29.581Z",
         "htmlFilename": "ergokeeb_rev4_1_trackball_dual_manual.html",
         "htmlRelPath": "manuals/ergokeeb_rev4_1_trackball_dual_manual.html",
         "htmlUrl": "./firmware/manuals/ergokeeb_rev4_1_trackball_dual_manual.html",
-        "htmlSizeBytes": 98173,
-        "htmlSha256Short": "588739187215",
+        "htmlSizeBytes": 98272,
+        "htmlSha256Short": "624d91b585df",
         "mdFilename": "ergokeeb_rev4_1_trackball_dual_manual.md",
         "mdRelPath": "manuals/ergokeeb_rev4_1_trackball_dual_manual.md",
         "mdUrl": "./firmware/manuals/ergokeeb_rev4_1_trackball_dual_manual.md",
-        "mdSizeBytes": 3556,
-        "mdSha256Short": "3fd21bb5b367"
+        "mdSizeBytes": 3635,
+        "mdSha256Short": "708de74f8670"
       }
     },
     {
@@ -302,17 +318,17 @@
         "language": "en",
         "style": "detailed_manual",
         "engine": "local",
-        "updatedAt": "2026-12-30T01:51:05.104Z",
+        "updatedAt": "2026-12-30T02:07:29.758Z",
         "htmlFilename": "ergokeeb_rev4_1_trackball_rightonly_standard_manual.html",
         "htmlRelPath": "manuals/ergokeeb_rev4_1_trackball_rightonly_standard_manual.html",
         "htmlUrl": "./firmware/manuals/ergokeeb_rev4_1_trackball_rightonly_standard_manual.html",
-        "htmlSizeBytes": 98496,
-        "htmlSha256Short": "7ab8beb09d66",
+        "htmlSizeBytes": 98595,
+        "htmlSha256Short": "9d6a5f7f02fd",
         "mdFilename": "ergokeeb_rev4_1_trackball_rightonly_standard_manual.md",
         "mdRelPath": "manuals/ergokeeb_rev4_1_trackball_rightonly_standard_manual.md",
         "mdUrl": "./firmware/manuals/ergokeeb_rev4_1_trackball_rightonly_standard_manual.md",
-        "mdSizeBytes": 3801,
-        "mdSha256Short": "e74dac1c8891"
+        "mdSizeBytes": 3880,
+        "mdSha256Short": "f2dd3bb71cb1"
       }
     }
   ]

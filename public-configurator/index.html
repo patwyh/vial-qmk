@@ -25,7 +25,7 @@
         <span class="pill pill-amber" id="connPill">DEMO MODE · NOT CONNECTED</span>
         <span class="pill pill-rose hidden" id="unlockPill">VIAL LOCKED</span>
         <button id="btnUnlockToggle" class="btn btn-secondary btn-sm hidden">Unlock Keyboard</button>
-        <button id="btnConnect" class="btn btn-primary">Connect Keyboard (WebHID)</button>
+        <button id="btnConnect" class="btn btn-primary">Connect Keyboard</button>
         <button id="btnDisconnect" class="btn btn-ghost btn-sm hidden">Disconnect</button>
       </div>
     </header>
@@ -36,7 +36,7 @@
     </div>
 
     <div id="statusBanner" class="banner banner-info">
-      <span id="statusBannerText">Plug in your ErgoKeeb (or any Vial keyboard) via USB-C and click <strong>Connect ErgoKeeb</strong> to configure everything live in your browser.</span>
+      <span id="statusBannerText">Plug in your ErgoKeeb (or any Vial keyboard) via USB-C and click <strong>Connect Keyboard</strong> to configure everything live in your browser.</span>
       <label class="toggle-chip">
         <input type="checkbox" id="chkLiveSync" checked />
         <span>Instant Live Apply</span>
@@ -1201,9 +1201,9 @@
         <div class="card-body">
           <ol class="fw-flash-steps">
             <li><strong>Download the latest <code>.uf2</code></strong> file for your ErgoKeeb model above. (If your keyboard lists <strong>Left &amp; Right EE_HANDS</strong> files, download both so USB-C works on either half.)</li>
-            <li><strong>Enter Bootloader Mode:</strong> unplug the TRRS cable, connect one half via USB-C, and double-tap the <strong>RESET</strong> button (or hold <strong>Q</strong> on Left / <strong>P</strong> on Right while plugging in, or press <code>QK_BOOT</code>).</li>
+            <li><strong>Enter Bootloader Mode:</strong> unplug the USB-C interconnect cable between the two halves, connect one half to your computer via USB-C, and double-tap the <strong>RESET</strong> button (or hold <strong>Q</strong> on Left / <strong>P</strong> on Right while plugging in, or press <code>QK_BOOT</code>).</li>
             <li><strong>Copy the <code>.uf2</code> file</strong> onto the <code>RPI-RP2</code> USB drive that appears. Your keyboard half will reboot automatically once flashing finishes.</li>
-            <li><strong>Repeat for the second half</strong>, reconnect the TRRS cable, then return to this page and click <strong>Connect Keyboard (WebHID)</strong> to customize keymaps, layers, RGB, and trackball/trackpad settings live!</li>
+            <li><strong>Repeat for the second half</strong>, reconnect the two halves with the USB-C interconnect cable, then return to this page and click <strong>Connect Keyboard</strong> to customize keymaps, layers, RGB, and trackball/trackpad settings live!</li>
           </ol>
         </div>
       </div>

@@ -22,6 +22,7 @@ const DEFAULT_AI_CONFIG = {
     apiKey: '',
     defaultLanguage: 'en',
     defaultStyle: 'customer_card',
+    defaultInterconnect: 'usbc', // usbc | trrs | none
     configuratorUrl: 'https://config.ergokeeb.com/',
     storeUrl: '',
     supportEmail: '',
@@ -77,6 +78,9 @@ function saveAiConfig(patch = {}) {
         defaultStyle: ['customer_card', 'detailed_manual', 'listing_overview'].includes(patch.defaultStyle)
             ? patch.defaultStyle
             : current.defaultStyle,
+        defaultInterconnect: ['usbc', 'trrs', 'none'].includes(patch.defaultInterconnect)
+            ? patch.defaultInterconnect
+            : (current.defaultInterconnect || 'usbc'),
         configuratorUrl: patch.configuratorUrl !== undefined ? String(patch.configuratorUrl).trim() : current.configuratorUrl,
         storeUrl: patch.storeUrl !== undefined ? String(patch.storeUrl).trim() : current.storeUrl,
         supportEmail: patch.supportEmail !== undefined ? String(patch.supportEmail).trim() : current.supportEmail,
@@ -103,6 +107,7 @@ function getPublicAiConfig() {
         envOpenAiAvailable: Boolean(process.env.OPENAI_API_KEY),
         defaultLanguage: cfg.defaultLanguage,
         defaultStyle: cfg.defaultStyle,
+        defaultInterconnect: ['usbc', 'trrs', 'none'].includes(cfg.defaultInterconnect) ? cfg.defaultInterconnect : 'usbc',
         configuratorUrl: cfg.configuratorUrl,
         storeUrl: cfg.storeUrl,
         supportEmail: cfg.supportEmail,
@@ -466,9 +471,17 @@ function buildAiPrompts(spec, options = {}) {
             : spec.layers.map((l) => ({ index: l.index, name: l.name, highlights: l.highlights })),
     };
 
+    const interconnect = ['usbc', 'trrs', 'none'].includes(options.interconnect) ? options.interconnect : 'usbc';
+    const interconnectDesc = interconnect === 'trrs'
+        ? '3.5mm TRRS cable (must connect TRRS before USB-C)'
+        : interconnect === 'none'
+            ? 'None / Wireless'
+            : 'USB-C to USB-C cable (connects left and right halves)';
+
     const userParts = [
         `Create a Quick Setup Guide for **${spec.keyboardName}** (\`${spec.keyboard}:${spec.keymap}\`).`,
-        options.configuratorUrl ? `Live WebHID Configurator URL: ${options.configuratorUrl}` : '',
+        spec.isSplit ? `Split Interconnect Cable: ${interconnectDesc}` : '',
+        options.configuratorUrl ? `Live WebHID Configurator URL: ${options.configuratorUrl} (button label is **Connect Keyboard**)` : '',
         options.storeUrl ? `Store / Support Page: ${options.storeUrl}` : '',
         options.supportEmail ? `Support Email: ${options.supportEmail}` : '',
         `Include keymap/layer reference tables: ${options.includeKeymapTables !== false ? 'YES' : 'NO'}`,
@@ -554,6 +567,7 @@ function generateLocalGuide(spec, options = {}) {
     const style = ['customer_card', 'detailed_manual', 'listing_overview'].includes(options.style)
         ? options.style
         : 'customer_card';
+    const interconnect = ['usbc', 'trrs', 'none'].includes(options.interconnect) ? options.interconnect : 'usbc';
     const cfgUrl = options.configuratorUrl || 'https://config.ergokeeb.com/';
     const includeKeymaps = options.includeKeymapTables !== false;
     const includeTroubleshooting = options.includeTroubleshooting !== false;
@@ -568,7 +582,26 @@ function generateLocalGuide(spec, options = {}) {
             colSpec: 'Specification',
             colDetails: 'Details',
             firstSetup: '1. First-Time Connection',
-            trrsWarn: '> **Important Safety Tip:** Always connect the **TRRS cable** between both halves **before** plugging in the **USB-C cable** (and unplug USB-C before unplugging TRRS) to protect the split link.',
+            interconnectWarn: interconnect === 'usbc'
+                ? '> **Important Tip:** Use a **data-capable USB-C to USB-C cable** to link the left and right halves together (charge-only USB-C cables will not carry split data).'
+                : interconnect === 'trrs'
+                    ? '> **Important Safety Tip:** Always connect the **TRRS cable** between both halves **before** plugging in the **USB-C cable** (and unplug USB-C before unplugging TRRS) to protect the split link.'
+                    : '',
+            interconnectPhrase: interconnect === 'usbc'
+                ? ' and link both halves with the **USB-C interconnect cable**'
+                : interconnect === 'trrs'
+                    ? ' and plug the **TRRS cable** firmly into both halves'
+                    : '',
+            interconnectLabel: interconnect === 'usbc'
+                ? 'USB-C to USB-C Cable'
+                : interconnect === 'trrs'
+                    ? '3.5mm TRRS Cable'
+                    : 'None / Wireless',
+            noResponseTip: interconnect === 'usbc'
+                ? '- **One half does not respond:** Unplug USB-C, reseat the **USB-C interconnect cable** firmly between both halves, and confirm it is a **data-capable** cable (not charge-only).'
+                : interconnect === 'trrs'
+                    ? '- **One half does not respond:** Unplug USB-C, reseat the TRRS cable completely until it clicks, then reconnect USB-C.'
+                    : '- **One half does not respond:** Confirm both halves are powered on and paired properly.',
             usbRule: `**USB-C Connection:** ${spec.usbSideSummary}.`,
             waitPlug: 'Your OS recognizes the keyboard automatically as a standard USB HID device — **no drivers required**.',
             trackballSec: '2. Trackball & Scroll Controls',
@@ -591,7 +624,26 @@ function generateLocalGuide(spec, options = {}) {
             colSpec: '項目',
             colDetails: '規格',
             firstSetup: '1. 首次連線步驟',
-            trrsWarn: '> **重要安全提醒：** 請務必**先插上左右半部之間的 TRRS 連接線**，再接上 **USB-C 傳輸線**；拔除時請先拔 USB-C，以保護分離式電路。',
+            interconnectWarn: interconnect === 'usbc'
+                ? '> **重要提醒：** 請使用**支援資料傳輸的 USB-C 對 USB-C 連接線**連接左右半部（純充電線無法傳輸分離式鍵盤訊號）。'
+                : interconnect === 'trrs'
+                    ? '> **重要安全提醒：** 請務必**先插上左右半部之間的 TRRS 連接線**，再接上 **USB-C 傳輸線**；拔除時請先拔 USB-C，以保護分離式電路。'
+                    : '',
+            interconnectPhrase: interconnect === 'usbc'
+                ? '，並使用 **USB-C 連接線** 連接左右半部'
+                : interconnect === 'trrs'
+                    ? '，並將 **TRRS 連接線** 牢固插入左右半部'
+                    : '',
+            interconnectLabel: interconnect === 'usbc'
+                ? 'USB-C to USB-C Cable'
+                : interconnect === 'trrs'
+                    ? '3.5mm TRRS Cable'
+                    : 'None / Wireless',
+            noResponseTip: interconnect === 'usbc'
+                ? '- **One half does not respond:** 請拔除電腦端 USB-C，重新確認左右半部之間的 **USB-C 連接線** 已插緊且支援資料傳輸（非純充電線）。'
+                : interconnect === 'trrs'
+                    ? '- **One half does not respond:** Unplug USB-C, reseat the TRRS cable completely until it clicks, then reconnect USB-C.'
+                    : '- **One half does not respond:** Confirm both halves are powered on and paired properly.',
             usbRule: `**USB-C 連接方式：** ${spec.handednessMode === 'ee_hands' ? '左右任一側皆可插入 USB-C（EE_HANDS 雙向主控）' : spec.handednessMode === 'master_left' ? '請插入**左半部** USB-C（MASTER_LEFT）' : spec.handednessMode === 'master_right' ? '請插入**右半部** USB-C（MASTER_RIGHT）' : `左右任一側皆可（硬體腳位 ${spec.handednessPin}）`}。`,
             waitPlug: '作業系統會自動辨識為標準 USB 鍵盤滑鼠，**免安裝驅動程式**。',
             trackballSec: '2. 軌跡球與滾動設定',
@@ -614,7 +666,26 @@ function generateLocalGuide(spec, options = {}) {
             colSpec: '项目',
             colDetails: '规格',
             firstSetup: '1. 首次连接步骤',
-            trrsWarn: '> **重要安全提示：** 请务必**先连接左右半部之间的 TRRS 线**，再插入 **USB-C 线**；拔出时请先拔 USB-C，以保护分体电路。',
+            interconnectWarn: interconnect === 'usbc'
+                ? '> **重要提示：** 请使用**支持数据传输的 USB-C 对 USB-C 连接线**连接左右半部（仅充电线无法传输分体键盘信号）。'
+                : interconnect === 'trrs'
+                    ? '> **重要安全提示：** 请务必**先连接左右半部之间的 TRRS 线**，再插入 **USB-C 线**；拔出时请先拔 USB-C，以保护分体电路。'
+                    : '',
+            interconnectPhrase: interconnect === 'usbc'
+                ? '，并使用 **USB-C 连接线** 连接左右半部'
+                : interconnect === 'trrs'
+                    ? '，并将 **TRRS 线** 牢固插入左右半部'
+                    : '',
+            interconnectLabel: interconnect === 'usbc'
+                ? 'USB-C to USB-C Cable'
+                : interconnect === 'trrs'
+                    ? '3.5mm TRRS Cable'
+                    : 'None / Wireless',
+            noResponseTip: interconnect === 'usbc'
+                ? '- **One half does not respond:** 请拔掉电脑端 USB-C，重新插紧左右半部之间的 **USB-C 连接线**，并确认该线支持数据传输（非仅充电线）。'
+                : interconnect === 'trrs'
+                    ? '- **One half does not respond:** Unplug USB-C, reseat the TRRS cable completely until it clicks, then reconnect USB-C.'
+                    : '- **One half does not respond:** Confirm both halves are powered on and paired properly.',
             usbRule: `**USB-C 连接方式：** ${spec.handednessMode === 'ee_hands' ? '左右任意一侧均可插入 USB-C（EE_HANDS）' : spec.handednessMode === 'master_left' ? '请插入**左半部** USB-C（MASTER_LEFT）' : spec.handednessMode === 'master_right' ? '请插入**右半部** USB-C（MASTER_RIGHT）' : `左右任意一侧均可（硬件引脚 ${spec.handednessPin}）`}。`,
             waitPlug: '系统会自动识别为标准 USB 键盘鼠标，**无需安装驱动**。',
             trackballSec: '2. 轨迹球与滚动设置',
@@ -637,7 +708,26 @@ function generateLocalGuide(spec, options = {}) {
             colSpec: '項目',
             colDetails: '内容',
             firstSetup: '1. 初回接続手順',
-            trrsWarn: '> **安全上の注意：** 必ず左右をつなぐ **TRRS ケーブルを先に接続**してから **USB-C ケーブル**を接続してください（取り外す際は USB-C が先です）。',
+            interconnectWarn: interconnect === 'usbc'
+                ? '> **重要なヒント：** 左右の接続には必ず**データ転送対応の USB-C to USB-C ケーブル**をご使用ください（充電専用ケーブルでは通信できません）。'
+                : interconnect === 'trrs'
+                    ? '> **安全上の注意：** 必ず左右をつなぐ **TRRS ケーブルを先に接続**してから **USB-C ケーブル**を接続してください（取り外す際は USB-C が先です）。'
+                    : '',
+            interconnectPhrase: interconnect === 'usbc'
+                ? '、左右を **USB-C 接続ケーブル** でつなぎます'
+                : interconnect === 'trrs'
+                    ? '、左右に **TRRS ケーブル** をしっかり差し込みます'
+                    : '',
+            interconnectLabel: interconnect === 'usbc'
+                ? 'USB-C to USB-C Cable'
+                : interconnect === 'trrs'
+                    ? '3.5mm TRRS Cable'
+                    : 'None / Wireless',
+            noResponseTip: interconnect === 'usbc'
+                ? '- **One half does not respond:** USB-C を一度抜き、左右の **USB-C 接続ケーブル** をしっかり挿し直してください（データ転送対応ケーブルか確認してください）。'
+                : interconnect === 'trrs'
+                    ? '- **One half does not respond:** Unplug USB-C, reseat the TRRS cable completely until it clicks, then reconnect USB-C.'
+                    : '- **One half does not respond:** Confirm both halves are powered on and paired properly.',
             usbRule: `**USB-C 接続：** ${spec.handednessMode === 'ee_hands' ? '左右どちら側でも USB-C 接続可能です（EE_HANDS）' : spec.handednessMode === 'master_left' ? '**左側**の USB-C に接続してください（MASTER_LEFT）' : spec.handednessMode === 'master_right' ? '**右側**の USB-C に接続してください（MASTER_RIGHT）' : `左右どちら側でも接続可能です（ピン ${spec.handednessPin}）`}。`,
             waitPlug: 'OS が標準 USB デバイスとして自動認識します。**ドライバ不要**です。',
             trackballSec: '2. トラックボール＆スクロール',
@@ -683,6 +773,7 @@ function generateLocalGuide(spec, options = {}) {
         `| Controller | ${spec.processor} (\`${spec.bootloader}\` bootloader) |`,
         `| Layout | ${spec.isSplit ? 'Split ' : ''}${spec.totalKeys} keys (${spec.rows}×${spec.cols} matrix, ${spec.layerCount} layers) |`,
         `| USB-C Side | ${spec.handednessMode === 'ee_hands' ? 'Either Left or Right (EE_HANDS)' : spec.handednessMode === 'master_left' ? 'Left Half Only' : spec.handednessMode === 'master_right' ? 'Right Half Only' : `Either Side (Pin ${spec.handednessPin})`} |`,
+        spec.isSplit ? `| Split Interconnect | ${T.interconnectLabel} |` : '',
         `| Pointing Device | ${tbSideSummary}${spec.hasLiveWebHid ? ' · Live WebHID' : ''} |`,
         `| Display | ${displayLabel} |`,
         `| Lighting | ${lightingLabel} |`,
@@ -692,9 +783,9 @@ function generateLocalGuide(spec, options = {}) {
         '',
         `## ${T.firstSetup}`,
         '',
-        spec.isSplit ? T.trrsWarn : '',
-        spec.isSplit ? '' : '',
-        `1. Place both halves comfortably on your desk${spec.isSplit ? ' and plug the **TRRS cable** firmly into both halves' : ''}.`,
+        spec.isSplit && T.interconnectWarn ? T.interconnectWarn : '',
+        spec.isSplit && T.interconnectWarn ? '' : '',
+        `1. Place both halves comfortably on your desk${spec.isSplit ? T.interconnectPhrase : ''}.`,
         `2. ${T.usbRule}`,
         `3. ${T.waitPlug}`,
         spec.displayType !== 'none'
@@ -758,7 +849,7 @@ function generateLocalGuide(spec, options = {}) {
     // Live browser configurator section
     lines.push('', `## ${T.liveConfigSec}`, '');
     lines.push(`1. Open **${cfgUrl}** in **Google Chrome**, **Microsoft Edge**, or **Brave** (WebHID required).`);
-    lines.push('2. Click **Connect ErgoKeeb** and select **' + spec.keyboardName + '** from the browser popup.');
+    lines.push('2. Click **Connect Keyboard** and select **' + spec.keyboardName + '** from the browser popup.');
     if (spec.hasLiveWebHid) {
         lines.push('3. Adjust **Trackball & Scroll** modes, CPI, scroll speed, Auto-Mouse layer, and **2-key Auto-Mouse toggle** live — then click **Save to Keyboard** to store in EEPROM permanently.');
     }
@@ -814,7 +905,7 @@ function generateLocalGuide(spec, options = {}) {
             '',
             `## ${T.faqSec}`,
             '',
-            '- **One half does not respond:** Unplug USB-C, reseat the TRRS cable completely until it clicks, then reconnect USB-C.',
+            T.noResponseTip,
             spec.handednessMode === 'master_left'
                 ? '- **Keys are mirrored / reversed:** Confirm the USB-C cable is plugged into the **Left** half (`MASTER_LEFT`).'
                 : spec.handednessMode === 'master_right'
@@ -1172,6 +1263,7 @@ async function generateQuickSetupGuide(repoRoot, options = {}) {
     const genOpts = {
         language: options.language || aiCfg.defaultLanguage || 'en',
         style: options.style || aiCfg.defaultStyle || 'customer_card',
+        interconnect: options.interconnect || aiCfg.defaultInterconnect || 'usbc',
         configuratorUrl: options.configuratorUrl !== undefined ? options.configuratorUrl : (aiCfg.configuratorUrl || 'https://config.ergokeeb.com/'),
         storeUrl: options.storeUrl !== undefined ? options.storeUrl : (aiCfg.storeUrl || ''),
         supportEmail: options.supportEmail !== undefined ? options.supportEmail : (aiCfg.supportEmail || ''),

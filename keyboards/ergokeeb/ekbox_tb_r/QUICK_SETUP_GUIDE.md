@@ -1,4 +1,4 @@
-# EKBOX TB right — Quick Setup Guide
+# EKBOX TB right — Customer User Manual
 
 Thank you for choosing **ergokeeb**. This guide covers first-time connection, trackball controls, live customization, and firmware updates for your **EKBOX TB right**.
 
@@ -6,11 +6,12 @@ Thank you for choosing **ergokeeb**. This guide covers first-time connection, tr
 
 | Specification | Details |
 | --- | --- |
-| Model / Firmware | `ergokeeb/ekbox_tb_r:default` |
+| Model / Firmware | `ergokeeb/ekbox_tb_r:ekbox` |
 | USB ID | `0x4653:0x0013` (v1.1.0) |
 | Controller | RP2040 (`rp2040` bootloader) |
 | Layout | Split 36 keys (8×5 matrix, 8 layers) |
 | USB-C Side | Either Left or Right (EE_HANDS) |
+| Split Interconnect | USB-C to USB-C Cable |
 | Pointing Device | Right PMW3389 · Live WebHID |
 | Display | ST7789 TFT LCD (LVGL) |
 | Lighting | Backlight |
@@ -20,9 +21,9 @@ Thank you for choosing **ergokeeb**. This guide covers first-time connection, tr
 
 ## 1. First-Time Connection
 
-> **Important Safety Tip:** Always connect the **TRRS cable** between both halves **before** plugging in the **USB-C cable** (and unplug USB-C before unplugging TRRS) to protect the split link.
+> **Important Tip:** Use a **data-capable USB-C to USB-C cable** to link the left and right halves together (charge-only USB-C cables will not carry split data).
 
-1. Place both halves comfortably on your desk and plug the **TRRS cable** firmly into both halves.
+1. Place both halves comfortably on your desk and link both halves with the **USB-C interconnect cable**.
 2. **USB-C Connection:** Either Left or Right half (EE_HANDS — plug USB-C into whichever side you prefer).
 3. Your OS recognizes the keyboard automatically as a standard USB HID device — **no drivers required**.
 4. Confirm the display powers on and shows the active layer indicator.
@@ -30,7 +31,7 @@ Thank you for choosing **ergokeeb**. This guide covers first-time connection, tr
 ## 2. Trackball & Scroll Controls
 
 - **Right Trackball:** Cursor + Scroll · **1000 CPI** (Snipe: **400 CPI**)
-  - Layer overrides: L0 (BASE) → **Cursor Only**, L1 (NAV) → **Scroll Only**, L2 (NUM) → **Cursor Only**, L3 (SYM) → **Cursor Only**, L4 (MOUSE) → **Cursor Only**
+  - Layer overrides: L0 (BASE) → **Cursor Only**, L1 (Layer 1) → **Scroll Only**, L2 (Layer 2) → **Cursor Only**, L3 (Layer 3) → **Cursor Only**, L4 (Layer 4) → **Cursor Only**
 
 ### Auto-Mouse Layer
 
@@ -41,7 +42,7 @@ Thank you for choosing **ergokeeb**. This guide covers first-time connection, tr
 ## 3. Customize Live in Your Browser
 
 1. Open **https://config.ergokeeb.com/** in **Google Chrome**, **Microsoft Edge**, or **Brave** (WebHID required).
-2. Click **Connect ErgoKeeb** and select **EKBOX TB right** from the browser popup.
+2. Click **Connect Keyboard** and select **EKBOX TB right** from the browser popup.
 3. Adjust **Trackball & Scroll** modes, CPI, scroll speed, Auto-Mouse layer, and **2-key Auto-Mouse toggle** live — then click **Save to Keyboard** to store in EEPROM permanently.
 4. Use the **Keymap**, **Combos**, **Tap Dance**, **Macros**, and **Key Overrides** tabs to customize your layout (no reflashing needed).
 
@@ -54,11 +55,6 @@ Thank you for choosing **ergokeeb**. This guide covers first-time connection, tr
 | Layer | Name | Key Highlights |
 | --- | --- | --- |
 | **L0** | BASE | Base typing layer (alphas, punctuation, home-row mods / thumb layer-taps) |
-| **L1** | NAV | 0 mapped keys |
-| **L2** | NUM | 0 mapped keys |
-| **L3** | SYM | 0 mapped keys |
-| **L4** | MOUSE | 0 mapped keys |
-| **L5** | EXTRA | 0 mapped keys |
 
 ## 5. Entering Bootloader / Updating Firmware
 
@@ -70,7 +66,7 @@ Only enter bootloader mode when updating `.uf2` firmware:
 
 ## 6. Troubleshooting & FAQ
 
-- **One half does not respond:** Unplug USB-C, reseat the TRRS cable completely until it clicks, then reconnect USB-C.
+- **One half does not respond:** Unplug USB-C, reseat the **USB-C interconnect cable** firmly between both halves, and confirm it is a **data-capable** cable (not charge-only).
 - **Left/Right halves are swapped:** Reflash `*_left.uf2` to the Left half and `*_right.uf2` to the Right half so EEPROM handedness matches.
 - **Browser says WebHID unavailable:** Open the configurator in Chrome, Edge, or Brave (Firefox and Safari do not support WebHID yet).
 - **Trackball settings reset after power cycle:** Remember to click **Save to Keyboard** in the configurator so changes persist to EEPROM.
