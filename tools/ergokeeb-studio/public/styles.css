@@ -103,6 +103,8 @@ code {
   width: 100%;
 }
 .target-km-row { display: flex; gap: 6px; align-items: center; }
+.target-actions-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.target-actions-row .btn { justify-content: center; padding-left: 6px; padding-right: 6px; }
 .target-meta { display: flex; gap: 5px; flex-wrap: wrap; }
 
 .nav-menu { display: flex; flex-direction: column; gap: 4px; flex: 1; }

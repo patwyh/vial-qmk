@@ -26,9 +26,11 @@
           <span class="pill pill-emerald" id="toolchainPill">QMK MSYS</span>
         </div>
         <select id="boardSelect" class="sidebar-select" title="Select keyboard under ergokeeb/"></select>
-        <div class="target-km-row">
-          <select id="keymapSelect" class="sidebar-select" title="Select keymap"></select>
-          <button id="btnOpenCloneModal" class="btn btn-xs btn-secondary" title="Clone an existing keyboard into a new keyboard">+ Clone</button>
+        <select id="keymapSelect" class="sidebar-select" title="Select keymap"></select>
+        <div class="target-actions-row">
+          <button id="btnOpenCloneModal" class="btn btn-xs btn-secondary" title="Clone an existing keyboard into a new standalone keyboard">+ Clone</button>
+          <button id="btnOpenRenameModal" class="btn btn-xs btn-secondary" title="Rename keyboard folder and auto-update all related files">Rename</button>
+          <button id="btnOpenDeleteModal" class="btn btn-xs btn-danger" title="Delete this keyboard folder">Delete</button>
         </div>
         <div class="target-meta" id="targetMetaBadges"></div>
       </div>
@@ -2026,11 +2028,17 @@
         <button id="btnCloseCloneModal" class="btn-icon">&times;</button>
       </div>
       <div class="modal-body">
-        <p class="card-desc">Create a standalone new keyboard folder under <code>keyboards/ergokeeb/</code> from any existing model, complete with its own USB PID and fresh Vial UID.</p>
+        <p class="card-desc">Create a standalone new keyboard folder under <code>keyboards/ergokeeb/</code> from any existing model. The selected keymap (even if shared) is copied locally into <code>keymaps/default</code> inside the new folder.</p>
 
-        <div class="form-group">
-          <label for="cloneSourceSelect">Source Keyboard to Clone</label>
-          <select id="cloneSourceSelect"></select>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="cloneSourceSelect">Source Keyboard to Clone</label>
+            <select id="cloneSourceSelect"></select>
+          </div>
+          <div class="form-group">
+            <label for="cloneSourceKeymap">Keymap to Copy as <code>default</code></label>
+            <select id="cloneSourceKeymap"></select>
+          </div>
         </div>
 
         <div class="form-row-2">
@@ -2067,6 +2075,103 @@
       <div class="modal-footer">
         <button id="btnCancelCloneModal" class="btn btn-secondary">Cancel</button>
         <button id="btnConfirmClone" class="btn btn-primary">Clone &amp; Open Keyboard</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Rename Keyboard Folder & Related Files -->
+  <div id="renameModal" class="modal-backdrop hidden">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2>Rename Keyboard</h2>
+        <button id="btnCloseRenameModal" class="btn-icon">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="card-desc">Renames the folder under <code>keyboards/ergokeeb/</code> and automatically updates board-named <code>.c</code>/<code>.h</code> files, <code>rules.mk</code> paths, <code>ergokeeb_settings.json</code>, published firmware/manuals, and compiled <code>.uf2</code> artifacts.</p>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>Current Target</label>
+            <input type="text" id="renameCurrentTarget" class="mono" readonly />
+          </div>
+          <div class="form-group">
+            <label>Current Folder</label>
+            <input type="text" id="renameCurrentFolder" class="mono" readonly />
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="renameNewSlug">New Folder Slug * (<code>ergokeeb/&lt;slug&gt;</code>)</label>
+            <input type="text" id="renameNewSlug" class="mono" placeholder="e.g. ekcorne_tp_dual" />
+          </div>
+          <div class="form-group">
+            <label for="renameDisplayName">New Display Name (optional)</label>
+            <input type="text" id="renameDisplayName" placeholder="Leave blank to keep current" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Resulting Target Preview</label>
+          <div id="renameTargetPreview" class="mono" style="padding:7px 10px;border-radius:6px;background:var(--bg-input);border:1px solid var(--border);font-size:12px;">—</div>
+        </div>
+
+        <label class="toggle-row" style="margin-bottom:6px;">
+          <span>Update <code>config.ergokeeb.com</code> published releases &amp; manuals</span>
+          <input type="checkbox" id="renameUpdatePublished" checked />
+        </label>
+        <label class="toggle-row">
+          <span>Rename matching compiled <code>.uf2</code> files in repo root</span>
+          <input type="checkbox" id="renameUpdateArtifacts" checked />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCancelRenameModal" class="btn btn-secondary">Cancel</button>
+        <button id="btnConfirmRename" class="btn btn-primary">Rename Keyboard</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Delete Keyboard Folder -->
+  <div id="deleteModal" class="modal-backdrop hidden">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2>Delete Keyboard</h2>
+        <button id="btnCloseDeleteModal" class="btn-icon">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="conflict-banner err" style="margin-bottom:12px;">
+          <strong>Warning:</strong> This permanently deletes the keyboard folder from disk. Commit/back up to GitHub first if you may want to restore it later.
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>Keyboard Target</label>
+            <input type="text" id="deleteTargetKeyboard" class="mono" readonly />
+          </div>
+          <div class="form-group">
+            <label>Folder to Delete</label>
+            <input type="text" id="deleteTargetFolder" class="mono" readonly />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="deleteConfirmInput">Type <code id="deleteConfirmSlugLabel">slug</code> to confirm deletion</label>
+          <input type="text" id="deleteConfirmInput" class="mono" autocomplete="off" placeholder="Type folder slug to unlock Delete" />
+        </div>
+
+        <label class="toggle-row" style="margin-bottom:6px;">
+          <span>Remove published releases &amp; manuals from <code>config.ergokeeb.com</code></span>
+          <input type="checkbox" id="deleteRemovePublished" checked />
+        </label>
+        <label class="toggle-row">
+          <span>Delete matching compiled <code>.uf2</code> files in repo root</span>
+          <input type="checkbox" id="deleteRemoveArtifacts" checked />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCancelDeleteModal" class="btn btn-secondary">Cancel</button>
+        <button id="btnConfirmDelete" class="btn btn-danger" disabled>Delete Keyboard</button>
       </div>
     </div>
   </div>

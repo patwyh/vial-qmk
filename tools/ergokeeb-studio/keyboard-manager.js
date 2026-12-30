@@ -669,17 +669,26 @@ function loadOrSynthesizeSettings(repoRoot, keyboard, keymap) {
     return { paths, settings };
 }
 
-function copyDirRecursive(src, dest) {
+function escapeRegExp(str) {
+    return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function copyDirRecursiveFiltered(src, dest, skipNames = new Set()) {
     fs.mkdirSync(dest, { recursive: true });
     for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+        if (skipNames.has(entry.name)) continue;
         const srcPath = path.join(src, entry.name);
         const destPath = path.join(dest, entry.name);
         if (entry.isDirectory()) {
-            copyDirRecursive(srcPath, destPath);
+            copyDirRecursiveFiltered(srcPath, destPath, skipNames);
         } else {
             fs.copyFileSync(srcPath, destPath);
         }
     }
+}
+
+function copyDirRecursive(src, dest) {
+    copyDirRecursiveFiltered(src, dest, new Set());
 }
 
 function generateRandomVialUid() {
@@ -909,14 +918,17 @@ function cloneKeyboard(repoRoot, options) {
 
     fs.mkdirSync(destDir, { recursive: true });
 
+    const cloneSkip = new Set(['keymaps', 'QUICK_SETUP_GUIDE.md', 'QUICK_SETUP_GUIDE.html']);
+
     // If cloning a subvariant (e.g. ergokeeb/ekgo/standard), copy parent files first, then overlay merged keyboard.json
     const srcParts = sourceKeyboard.split('/');
     if (srcParts.length > 2) {
         const parentDir = path.join(repoRoot, 'keyboards', srcParts[0], srcParts[1]);
         for (const entry of fs.readdirSync(parentDir, { withFileTypes: true })) {
+            if (cloneSkip.has(entry.name)) continue;
             if (entry.isDirectory()) {
-                if (entry.name === 'keymaps' || entry.name === 'tests') {
-                    copyDirRecursive(path.join(parentDir, entry.name), path.join(destDir, entry.name));
+                if (entry.name === 'tests') {
+                    copyDirRecursiveFiltered(path.join(parentDir, entry.name), path.join(destDir, entry.name));
                 }
             } else if (entry.name !== 'info.json' && entry.name !== 'keyboard.json') {
                 fs.copyFileSync(path.join(parentDir, entry.name), path.join(destDir, entry.name));
@@ -929,7 +941,7 @@ function cloneKeyboard(repoRoot, options) {
         merged.usb = { ...(merged.usb || {}), vid, pid };
         fs.writeFileSync(path.join(destDir, 'keyboard.json'), JSON.stringify(merged, null, 4) + '\n', 'utf8');
     } else {
-        copyDirRecursive(srcPaths.leafDir, destDir);
+        copyDirRecursiveFiltered(srcPaths.leafDir, destDir, cloneSkip);
         const kbJsonPath = path.join(destDir, 'keyboard.json');
         const merged = deepMerge({}, srcPaths.mergedJson);
         merged.keyboard_name = keyboardName;
@@ -947,7 +959,7 @@ function cloneKeyboard(repoRoot, options) {
         const newH = path.join(destDir, `${rawSlug}.h`);
         if (fs.existsSync(oldC) && !fs.existsSync(newC)) fs.renameSync(oldC, newC);
         if (fs.existsSync(oldH) && !fs.existsSync(newH)) fs.renameSync(oldH, newH);
-        const incRe = new RegExp(`#include\\s+"${oldLeafName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.h"`, 'g');
+        const incRe = new RegExp(`#include\\s+"${escapeRegExp(oldLeafName)}\\.h"`, 'g');
         for (const entry of fs.readdirSync(destDir, { withFileTypes: true })) {
             if (!entry.isFile() || !/\.(c|h)$/i.test(entry.name)) continue;
             const fp = path.join(destDir, entry.name);
@@ -958,48 +970,54 @@ function cloneKeyboard(repoRoot, options) {
         }
     }
 
-    // Ensure local keymaps/default exists so cloned keyboard is 100% self-contained
+    // ALWAYS copy the selected keymap (whether local or shared under ergokeeb/keymaps/) as local keymaps/default
     const destDefaultKm = path.join(destDir, 'keymaps', 'default');
-    if (!fs.existsSync(destDefaultKm)) {
-        if (fs.existsSync(srcPaths.keymapDir)) {
-            copyDirRecursive(srcPaths.keymapDir, destDefaultKm);
+    if (fs.existsSync(srcPaths.keymapDir)) {
+        copyDirRecursiveFiltered(srcPaths.keymapDir, destDefaultKm);
+    } else {
+        fs.mkdirSync(destDefaultKm, { recursive: true });
+    }
+
+    // Rewrite any hardcoded keyboards/ergokeeb/<oldLeafName>/ paths in rules.mk files
+    if (oldLeafName && oldLeafName !== rawSlug) {
+        const oldRulesPrefix = `keyboards/ergokeeb/${oldLeafName}/`;
+        const newRulesPrefix = `keyboards/ergokeeb/${rawSlug}/`;
+        for (const mkPath of [path.join(destDir, 'rules.mk'), path.join(destDefaultKm, 'rules.mk')]) {
+            if (!fs.existsSync(mkPath)) continue;
+            const txt = fs.readFileSync(mkPath, 'utf8');
+            if (txt.includes(oldRulesPrefix)) {
+                fs.writeFileSync(mkPath, txt.split(oldRulesPrefix).join(newRulesPrefix), 'utf8');
+            }
         }
     }
 
-    // Update vial.json name, VID, PID across all local keymaps
-    const destKeymapsRoot = path.join(destDir, 'keymaps');
+    // Update vial.json name, VID, PID and generate fresh VIAL_KEYBOARD_UID in local keymaps/default
     let generatedUidStr = null;
-    if (fs.existsSync(destKeymapsRoot)) {
-        for (const kmEntry of fs.readdirSync(destKeymapsRoot, { withFileTypes: true })) {
-            if (!kmEntry.isDirectory()) continue;
-            const kmDir = path.join(destKeymapsRoot, kmEntry.name);
-            const vjPath = path.join(kmDir, 'vial.json');
-            if (fs.existsSync(vjPath)) {
-                try {
-                    const vj = readJsonc(vjPath);
-                    vj.name = keyboardName;
-                    vj.vendorId = vid;
-                    vj.productId = pid;
-                    fs.writeFileSync(vjPath, JSON.stringify(vj, null, 4) + '\n', 'utf8');
-                } catch {
-                    // keep original if unreadable
-                }
-            }
-            const cfgPath = path.join(kmDir, 'config.h');
-            if (newUid && fs.existsSync(cfgPath)) {
-                generatedUidStr = generateUniqueVialUid(usedUids);
-                let cfg = fs.readFileSync(cfgPath, 'utf8');
-                if (/#define\s+VIAL_KEYBOARD_UID\s+\{[^}]+\}/.test(cfg)) {
-                    cfg = cfg.replace(
-                        /#define\s+VIAL_KEYBOARD_UID\s+\{[^}]+\}/,
-                        `#define VIAL_KEYBOARD_UID ${generatedUidStr}`
-                    );
-                } else {
-                    cfg += `\n#define VIAL_KEYBOARD_UID ${generatedUidStr}\n`;
-                }
-                fs.writeFileSync(cfgPath, cfg, 'utf8');
-            }
+    const vjPath = path.join(destDefaultKm, 'vial.json');
+    if (fs.existsSync(vjPath)) {
+        try {
+            const vj = readJsonc(vjPath);
+            vj.name = keyboardName;
+            vj.vendorId = vid;
+            vj.productId = pid;
+            fs.writeFileSync(vjPath, JSON.stringify(vj, null, 4) + '\n', 'utf8');
+        } catch {
+            // keep original if unreadable
         }
+    }
+    const kmCfgPath = path.join(destDefaultKm, 'config.h');
+    if (newUid) {
+        generatedUidStr = generateUniqueVialUid(usedUids);
+        let cfg = fs.existsSync(kmCfgPath) ? fs.readFileSync(kmCfgPath, 'utf8') : '#pragma once\n';
+        if (/#define\s+VIAL_KEYBOARD_UID\s+\{[^}]+\}/.test(cfg)) {
+            cfg = cfg.replace(
+                /#define\s+VIAL_KEYBOARD_UID\s+\{[^}]+\}/,
+                `#define VIAL_KEYBOARD_UID ${generatedUidStr}`
+            );
+        } else {
+            cfg = cfg.replace(/\s*$/, '\n') + `\n#define VIAL_KEYBOARD_UID ${generatedUidStr}\n`;
+        }
+        fs.writeFileSync(kmCfgPath, cfg, 'utf8');
     }
 
     // Write fresh ergokeeb_settings.json for the cloned keyboard
@@ -1023,12 +1041,277 @@ function cloneKeyboard(repoRoot, options) {
     return {
         keyboard: newKeyboard,
         keymap: 'default',
+        copiedFromKeymap: srcPaths.keymap,
         slug: rawSlug,
         keyboardName,
         vid,
         pid,
         vialUid: generatedUidStr,
         destDir,
+    };
+}
+
+/**
+ * Rename an existing keyboard folder under keyboards/ergokeeb/, auto-updating
+ * board-named C/H files, internal references, settings, published releases, manuals, and root UF2s.
+ */
+function renameKeyboard(repoRoot, options = {}) {
+    const sourceKeyboard = String(options.sourceKeyboard || '').trim();
+    const newSlug = String(options.newSlug || '').trim().toLowerCase();
+    const newDisplayName = String(options.displayName || '').trim();
+    const updatePublished = options.updatePublished !== false;
+    const updateArtifacts = options.updateArtifacts !== false;
+
+    if (!/^ergokeeb\/[a-zA-Z0-9_/-]+$/.test(sourceKeyboard) || sourceKeyboard.includes('..')) {
+        throw new Error(`Invalid source keyboard identifier: "${sourceKeyboard}"`);
+    }
+    if (!/^[a-z0-9][a-z0-9_-]{1,40}$/.test(newSlug)) {
+        throw new Error('New keyboard folder slug must be 2–41 lowercase letters, digits, "_" or "-".');
+    }
+    if (['keymaps', 'lib'].includes(newSlug)) {
+        throw new Error(`Reserved folder name: ${newSlug}`);
+    }
+
+    const parts = sourceKeyboard.split('/');
+    const oldTopSlug = parts[1];
+    const variantRest = parts.slice(2);
+    if (!oldTopSlug || ['keymaps', 'lib'].includes(oldTopSlug)) {
+        throw new Error(`Cannot rename protected folder: ${oldTopSlug || sourceKeyboard}`);
+    }
+    if (newSlug === oldTopSlug) {
+        throw new Error('New folder slug is the same as the current folder name.');
+    }
+
+    const ergokeebDir = path.resolve(repoRoot, 'keyboards', 'ergokeeb');
+    const oldTopDir = path.resolve(ergokeebDir, oldTopSlug);
+    const newTopDir = path.resolve(ergokeebDir, newSlug);
+
+    if (!oldTopDir.startsWith(ergokeebDir + path.sep) || !newTopDir.startsWith(ergokeebDir + path.sep)) {
+        throw new Error('Invalid path boundary for rename operation.');
+    }
+    if (!fs.existsSync(oldTopDir)) {
+        throw new Error(`Keyboard folder not found: keyboards/ergokeeb/${oldTopSlug}`);
+    }
+    if (fs.existsSync(newTopDir)) {
+        throw new Error(`Target keyboard folder already exists: keyboards/ergokeeb/${newSlug}`);
+    }
+
+    fs.renameSync(oldTopDir, newTopDir);
+
+    const renamedFiles = [];
+    // Rename top-level <oldTopSlug>.c / <oldTopSlug>.h
+    for (const ext of ['.c', '.h']) {
+        const oldFile = path.join(newTopDir, `${oldTopSlug}${ext}`);
+        const newFile = path.join(newTopDir, `${newSlug}${ext}`);
+        if (fs.existsSync(oldFile) && !fs.existsSync(newFile)) {
+            fs.renameSync(oldFile, newFile);
+            renamedFiles.push(`${oldTopSlug}${ext} -> ${newSlug}${ext}`);
+        }
+    }
+
+    // Walk text files inside newTopDir and update internal references
+    const incRe = new RegExp(`#include\\s+"${escapeRegExp(oldTopSlug)}\\.h"`, 'g');
+    const kbPathRe = new RegExp(`keyboards/ergokeeb/${escapeRegExp(oldTopSlug)}/`, 'g');
+    const kbRefRe = new RegExp(`ergokeeb/${escapeRegExp(oldTopSlug)}(?=[/:\\s"'` + '`' + `<)]|$)`, 'g');
+    const filePrefixRe = new RegExp(`ergokeeb_${escapeRegExp(oldTopSlug)}_`, 'g');
+
+    function walkAndUpdate(dir) {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                walkAndUpdate(full);
+                continue;
+            }
+            if (!/\.(c|h|mk|json|md|html)$/i.test(entry.name)) continue;
+            let text = fs.readFileSync(full, 'utf8');
+            const orig = text;
+            text = text
+                .replace(incRe, `#include "${newSlug}.h"`)
+                .replace(kbPathRe, `keyboards/ergokeeb/${newSlug}/`)
+                .replace(kbRefRe, `ergokeeb/${newSlug}`)
+                .replace(filePrefixRe, `ergokeeb_${newSlug}_`);
+
+            if (entry.name === 'ergokeeb_settings.json') {
+                try {
+                    const obj = JSON.parse(text);
+                    if (typeof obj.keyboard === 'string') {
+                        obj.keyboard = obj.keyboard.replace(/^ergokeeb\/[^/]+/, `ergokeeb/${newSlug}`);
+                    }
+                    if (newDisplayName && obj.metadata) {
+                        obj.metadata.keyboardName = newDisplayName;
+                    }
+                    text = JSON.stringify(obj, null, 2) + '\n';
+                } catch {
+                    // keep text replacement
+                }
+            }
+
+            if (text !== orig) {
+                fs.writeFileSync(full, text, 'utf8');
+            }
+        }
+    }
+    walkAndUpdate(newTopDir);
+
+    const newKeyboard = ['ergokeeb', newSlug, ...variantRest].join('/');
+
+    // Update display name in keyboard.json/info.json and local keymaps/*/vial.json if requested
+    if (newDisplayName) {
+        try {
+            const paths = resolveKeyboardPaths(repoRoot, newKeyboard);
+            const kbJsonPath = paths.editableKeyboardJsonPath;
+            if (kbJsonPath && fs.existsSync(kbJsonPath)) {
+                let raw = fs.readFileSync(kbJsonPath, 'utf8');
+                if (/"keyboard_name"\s*:\s*"[^"]*"/.test(raw)) {
+                    raw = raw.replace(/"keyboard_name"\s*:\s*"[^"]*"/, `"keyboard_name": ${JSON.stringify(newDisplayName)}`);
+                    fs.writeFileSync(kbJsonPath, raw, 'utf8');
+                } else {
+                    const obj = readJsonc(kbJsonPath) || {};
+                    obj.keyboard_name = newDisplayName;
+                    fs.writeFileSync(kbJsonPath, JSON.stringify(obj, null, 4) + '\n', 'utf8');
+                }
+            }
+        } catch {
+            // Non-fatal
+        }
+
+        const kmDirs = [];
+        const walkVial = (dir) => {
+            for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, e.name);
+                if (e.isDirectory()) walkVial(full);
+                else if (e.name === 'vial.json') kmDirs.push(full);
+            }
+        };
+        walkVial(newTopDir);
+        for (const vjPath of kmDirs) {
+            try {
+                let raw = fs.readFileSync(vjPath, 'utf8');
+                if (/"name"\s*:\s*"[^"]*"/.test(raw)) {
+                    raw = raw.replace(/"name"\s*:\s*"[^"]*"/, `"name": ${JSON.stringify(newDisplayName)}`);
+                    fs.writeFileSync(vjPath, raw, 'utf8');
+                }
+            } catch {
+                // Non-fatal
+            }
+        }
+    }
+
+    let publishedUpdated = { updatedCount: 0, renamedFiles: [] };
+    if (updatePublished) {
+        const { renamePublishedReleases } = require('./firmware-publisher');
+        publishedUpdated = renamePublishedReleases(repoRoot, oldTopSlug, newSlug, newDisplayName);
+    }
+
+    const renamedArtifacts = [];
+    if (updateArtifacts) {
+        const oldArtPrefix = `ergokeeb_${oldTopSlug}_`;
+        const newArtPrefix = `ergokeeb_${newSlug}_`;
+        for (const entry of fs.readdirSync(repoRoot, { withFileTypes: true })) {
+            if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.uf2')) continue;
+            if (!entry.name.startsWith(oldArtPrefix)) continue;
+            const nextName = newArtPrefix + entry.name.slice(oldArtPrefix.length);
+            const src = path.join(repoRoot, entry.name);
+            const dst = path.join(repoRoot, nextName);
+            if (!fs.existsSync(dst)) {
+                fs.renameSync(src, dst);
+                renamedArtifacts.push(`${entry.name} -> ${nextName}`);
+            }
+        }
+    }
+
+    return {
+        oldKeyboard: sourceKeyboard,
+        newKeyboard,
+        oldSlug: oldTopSlug,
+        newSlug,
+        displayName: newDisplayName || null,
+        renamedFiles,
+        publishedUpdated,
+        renamedArtifacts,
+    };
+}
+
+/**
+ * Safely delete a keyboard folder under keyboards/ergokeeb/, optionally removing
+ * its published releases/manuals and root compiled .uf2 artifacts.
+ */
+function deleteKeyboard(repoRoot, options = {}) {
+    const keyboard = String(options.keyboard || '').trim();
+    const removePublished = options.removePublished !== false;
+    const removeArtifacts = options.removeArtifacts !== false;
+
+    if (!/^ergokeeb\/[a-zA-Z0-9_/-]+$/.test(keyboard) || keyboard.includes('..')) {
+        throw new Error(`Invalid keyboard identifier: "${keyboard}"`);
+    }
+
+    const parts = keyboard.split('/');
+    const topSlug = parts[1];
+    if (!topSlug || ['keymaps', 'lib'].includes(topSlug)) {
+        throw new Error(`Refusing to delete protected folder: ${topSlug || keyboard}`);
+    }
+
+    const allBoards = discoverAllKeyboards(repoRoot);
+    if (allBoards.length <= 1 && allBoards.some((b) => b.keyboard === keyboard)) {
+        throw new Error('Cannot delete the last remaining keyboard under keyboards/ergokeeb/.');
+    }
+
+    const ergokeebDir = path.resolve(repoRoot, 'keyboards', 'ergokeeb');
+    const topDir = path.resolve(ergokeebDir, topSlug);
+    let targetDir = topDir;
+    let removePrefix = `ergokeeb/${topSlug}`;
+
+    if (parts.length >= 3) {
+        const variantSubdirs = fs.existsSync(topDir)
+            ? fs.readdirSync(topDir, { withFileTypes: true })
+                .filter((d) => d.isDirectory() && !['keymaps', 'tests', 'lib'].includes(d.name))
+                .filter((d) => fs.existsSync(path.join(topDir, d.name, 'keyboard.json')) || fs.existsSync(path.join(topDir, d.name, 'info.json')))
+            : [];
+        if (variantSubdirs.length > 1) {
+            targetDir = path.resolve(repoRoot, 'keyboards', ...parts);
+            removePrefix = keyboard;
+        }
+    }
+
+    if (!targetDir.startsWith(ergokeebDir + path.sep) || targetDir === ergokeebDir) {
+        throw new Error('Safety block: Target directory is outside keyboards/ergokeeb/.');
+    }
+    const baseName = path.basename(targetDir);
+    if (['lib', 'keymaps'].includes(baseName) && path.dirname(targetDir) === ergokeebDir) {
+        throw new Error(`Safety block: Refusing to delete ${baseName}.`);
+    }
+    if (!fs.existsSync(targetDir)) {
+        throw new Error(`Keyboard directory not found: ${path.relative(repoRoot, targetDir).replace(/\\/g, '/')}`);
+    }
+
+    fs.rmSync(targetDir, { recursive: true, force: true });
+
+    let removedReleases = { removedIds: [] };
+    if (removePublished) {
+        const { removePublishedReleasesByKeyboard } = require('./firmware-publisher');
+        removedReleases = removePublishedReleasesByKeyboard(repoRoot, removePrefix);
+    }
+
+    const removedArtifacts = [];
+    if (removeArtifacts) {
+        const artPrefix = `${removePrefix.replace(/\//g, '_')}_`;
+        for (const entry of fs.readdirSync(repoRoot, { withFileTypes: true })) {
+            if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.uf2')) continue;
+            if (!entry.name.startsWith(artPrefix)) continue;
+            try {
+                fs.unlinkSync(path.join(repoRoot, entry.name));
+                removedArtifacts.push(entry.name);
+            } catch {
+                // Ignore unlink errors
+            }
+        }
+    }
+
+    return {
+        deletedKeyboard: keyboard,
+        deletedDir: path.relative(repoRoot, targetDir).replace(/\\/g, '/'),
+        removedReleases,
+        removedArtifacts,
     };
 }
 
@@ -1049,4 +1332,6 @@ module.exports = {
     loadOrSynthesizeSettings,
     autoAssignUniqueIds,
     cloneKeyboard,
+    renameKeyboard,
+    deleteKeyboard,
 };

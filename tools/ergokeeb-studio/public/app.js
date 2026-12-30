@@ -209,6 +209,24 @@ async function selectBoardAndKeymap(keyboard, keymap) {
 }
 
 // Clone Keyboard Modal
+function populateCloneKeymaps(sourceKb) {
+  const kmSel = $('cloneSourceKeymap');
+  if (!kmSel) return;
+  const info = Studio.boards.find((b) => b.keyboard === sourceKb);
+  const keymaps = info?.keymaps || ['default'];
+  kmSel.innerHTML = '';
+  const preferred = sourceKb === Studio.keyboard && keymaps.includes(Studio.keymap)
+    ? Studio.keymap
+    : (info?.defaultKeymap || keymaps[0] || 'default');
+  for (const km of keymaps) {
+    const opt = document.createElement('option');
+    opt.value = km;
+    opt.textContent = km;
+    if (km === preferred) opt.selected = true;
+    kmSel.appendChild(opt);
+  }
+}
+
 function openCloneModal() {
   const srcSel = $('cloneSourceSelect');
   srcSel.innerHTML = '';
@@ -219,6 +237,7 @@ function openCloneModal() {
     if (b.keyboard === Studio.keyboard) opt.selected = true;
     srcSel.appendChild(opt);
   }
+  populateCloneKeymaps(srcSel.value);
   const baseSlug = Studio.keyboard.replace(/^ergokeeb\//, '').replace(/\//g, '_');
   $('cloneNewSlug').value = `${baseSlug}_v2`;
   $('cloneKeyboardName').value = `${Studio.settings?.metadata?.keyboardName || 'EKBoard'} v2`;
@@ -240,7 +259,7 @@ function closeCloneModal() {
 async function confirmCloneKeyboard() {
   const payload = {
     sourceKeyboard: $('cloneSourceSelect').value,
-    sourceKeymap: Studio.keymap,
+    sourceKeymap: $('cloneSourceKeymap')?.value || Studio.keymap,
     newSlug: $('cloneNewSlug').value.trim(),
     keyboardName: $('cloneKeyboardName').value.trim(),
     manufacturer: $('cloneManufacturer').value.trim() || 'ergokeeb',
@@ -256,11 +275,119 @@ async function confirmCloneKeyboard() {
     Studio.boards = res.boards || Studio.boards;
     closeCloneModal();
     await selectBoardAndKeymap(res.cloned.keyboard, res.cloned.keymap);
-    showToast(`Cloned into ${res.cloned.keyboard} (new Vial UID generated)!`, 'success');
+    showToast(`Cloned into ${res.cloned.keyboard} (keymap "${res.cloned.copiedFromKeymap}" copied as local default)!`, 'success');
   } catch (err) {
     showToast(err.message, 'error');
   } finally {
     $('btnConfirmClone').disabled = false;
+  }
+}
+
+// Rename Keyboard Modal
+function updateRenamePreview() {
+  const preview = $('renameTargetPreview');
+  if (!preview) return;
+  const parts = String(Studio.keyboard || '').split('/');
+  const rest = parts.slice(2);
+  const slug = ($('renameNewSlug')?.value || '').trim().toLowerCase() || '<new_slug>';
+  preview.textContent = ['ergokeeb', slug, ...rest].join('/');
+}
+
+function openRenameModal() {
+  const parts = String(Studio.keyboard || '').split('/');
+  const topSlug = parts[1] || '';
+  $('renameCurrentTarget').value = Studio.keyboard;
+  $('renameCurrentFolder').value = `keyboards/ergokeeb/${topSlug}`;
+  $('renameNewSlug').value = topSlug;
+  $('renameDisplayName').value = Studio.settings?.metadata?.keyboardName || Studio.activeBoardInfo?.displayName || '';
+  $('renameUpdatePublished').checked = true;
+  $('renameUpdateArtifacts').checked = true;
+  updateRenamePreview();
+  $('renameModal').classList.remove('hidden');
+  $('renameNewSlug').select();
+}
+
+function closeRenameModal() {
+  $('renameModal').classList.add('hidden');
+}
+
+async function confirmRenameKeyboard() {
+  const newSlug = $('renameNewSlug').value.trim().toLowerCase();
+  if (!newSlug) return showToast('Enter a new folder slug.', 'error');
+
+  $('btnConfirmRename').disabled = true;
+  try {
+    const res = await api('/api/boards/rename', {
+      method: 'POST',
+      body: JSON.stringify({
+        sourceKeyboard: Studio.keyboard,
+        newSlug,
+        displayName: $('renameDisplayName').value.trim(),
+        updatePublished: $('renameUpdatePublished').checked,
+        updateArtifacts: $('renameUpdateArtifacts').checked,
+      }),
+    });
+    Studio.boards = res.boards || Studio.boards;
+    closeRenameModal();
+    await selectBoardAndKeymap(res.renamed.newKeyboard, Studio.keymap);
+    if (typeof loadPublishedReleases === 'function') await loadPublishedReleases();
+    const pubNote = res.renamed.publishedUpdated?.updatedCount
+      ? ` + updated ${res.renamed.publishedUpdated.updatedCount} published release(s)`
+      : '';
+    showToast(`Renamed to ${res.renamed.newKeyboard}${pubNote}!`, 'success');
+  } catch (err) {
+    showToast(`Rename failed: ${err.message}`, 'error');
+  } finally {
+    $('btnConfirmRename').disabled = false;
+  }
+}
+
+// Delete Keyboard Modal
+let _deleteConfirmExpectedSlug = '';
+
+function openDeleteModal() {
+  const parts = String(Studio.keyboard || '').split('/');
+  const topSlug = parts[1] || '';
+  _deleteConfirmExpectedSlug = topSlug;
+  $('deleteTargetKeyboard').value = Studio.keyboard;
+  $('deleteTargetFolder').value = `keyboards/ergokeeb/${topSlug}`;
+  $('deleteConfirmSlugLabel').textContent = topSlug;
+  $('deleteConfirmInput').value = '';
+  $('deleteRemovePublished').checked = true;
+  $('deleteRemoveArtifacts').checked = true;
+  $('btnConfirmDelete').disabled = true;
+  $('deleteModal').classList.remove('hidden');
+  $('deleteConfirmInput').focus();
+}
+
+function closeDeleteModal() {
+  $('deleteModal').classList.add('hidden');
+}
+
+async function confirmDeleteKeyboard() {
+  if ($('deleteConfirmInput').value.trim() !== _deleteConfirmExpectedSlug) return;
+  $('btnConfirmDelete').disabled = true;
+  try {
+    const res = await api('/api/boards/delete', {
+      method: 'POST',
+      body: JSON.stringify({
+        keyboard: Studio.keyboard,
+        removePublished: $('deleteRemovePublished').checked,
+        removeArtifacts: $('deleteRemoveArtifacts').checked,
+      }),
+    });
+    Studio.boards = res.boards || [];
+    closeDeleteModal();
+    const nextBoard = Studio.boards[0];
+    if (nextBoard) {
+      await selectBoardAndKeymap(nextBoard.keyboard, nextBoard.defaultKeymap);
+    }
+    if (typeof loadPublishedReleases === 'function') await loadPublishedReleases();
+    showToast(`Deleted ${res.deleted.deletedKeyboard} (${res.deleted.deletedDir}).`, 'info');
+  } catch (err) {
+    showToast(`Delete failed: ${err.message}`, 'error');
+  } finally {
+    $('btnConfirmDelete').disabled = $('deleteConfirmInput').value.trim() !== _deleteConfirmExpectedSlug;
   }
 }
 
@@ -1982,9 +2109,24 @@ async function initApp() {
   $('boardSelect').addEventListener('change', (e) => selectBoardAndKeymap(e.target.value, null));
   $('keymapSelect').addEventListener('change', (e) => selectBoardAndKeymap(Studio.keyboard, e.target.value));
   $('btnOpenCloneModal').addEventListener('click', openCloneModal);
+  $('cloneSourceSelect')?.addEventListener('change', (e) => populateCloneKeymaps(e.target.value));
   $('btnCloseCloneModal').addEventListener('click', closeCloneModal);
   $('btnCancelCloneModal').addEventListener('click', closeCloneModal);
   $('btnConfirmClone').addEventListener('click', confirmCloneKeyboard);
+
+  $('btnOpenRenameModal')?.addEventListener('click', openRenameModal);
+  $('btnCloseRenameModal')?.addEventListener('click', closeRenameModal);
+  $('btnCancelRenameModal')?.addEventListener('click', closeRenameModal);
+  $('btnConfirmRename')?.addEventListener('click', confirmRenameKeyboard);
+  $('renameNewSlug')?.addEventListener('input', updateRenamePreview);
+
+  $('btnOpenDeleteModal')?.addEventListener('click', openDeleteModal);
+  $('btnCloseDeleteModal')?.addEventListener('click', closeDeleteModal);
+  $('btnCancelDeleteModal')?.addEventListener('click', closeDeleteModal);
+  $('btnConfirmDelete')?.addEventListener('click', confirmDeleteKeyboard);
+  $('deleteConfirmInput')?.addEventListener('input', (e) => {
+    $('btnConfirmDelete').disabled = e.target.value.trim() !== _deleteConfirmExpectedSlug;
+  });
   $('btnAutoAssignIds')?.addEventListener('click', autoAssignAllUniqueIds);
 
   $('btnSave').addEventListener('click', () => saveSettings());

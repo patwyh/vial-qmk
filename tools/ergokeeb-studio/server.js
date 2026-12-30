@@ -15,6 +15,8 @@ const {
     loadOrSynthesizeSettings,
     autoAssignUniqueIds,
     cloneKeyboard,
+    renameKeyboard,
+    deleteKeyboard,
     resolveKeyboardPaths,
 } = require('./keyboard-manager');
 const { previewGeneratedFiles, detectPointingMode, applySettingsToKeyboard } = require('./config-generator');
@@ -350,8 +352,21 @@ function runScrollUnitTests(keyboard, keymap) {
             const paths = resolveKeyboardPaths(REPO_ROOT, keyboard, keymap);
             testSrc = path.join(paths.settingsDir, 'tests', 'test_trackball_scroll.c');
             if (!fs.existsSync(testSrc)) {
-                // Fall back to canonical dual-trackball unit test suite if this board doesn't have its own copy
+                // Fall back to canonical dual-trackball unit test suite (or any board with tests)
                 testSrc = path.join(REPO_ROOT, 'keyboards', 'ergokeeb', 'rev4_1_trackball_dual', 'tests', 'test_trackball_scroll.c');
+                if (!fs.existsSync(testSrc)) {
+                    const ekDir = path.join(REPO_ROOT, 'keyboards', 'ergokeeb');
+                    if (fs.existsSync(ekDir)) {
+                        for (const entry of fs.readdirSync(ekDir, { withFileTypes: true })) {
+                            if (!entry.isDirectory()) continue;
+                            const candidate = path.join(ekDir, entry.name, 'tests', 'test_trackball_scroll.c');
+                            if (fs.existsSync(candidate)) {
+                                testSrc = candidate;
+                                break;
+                            }
+                        }
+                    }
+                }
             }
         } catch (err) {
             return resolve({ ok: false, error: err.message, output: '', tests: [] });
@@ -409,18 +424,22 @@ async function handleApi(req, res, urlObj) {
 
     // GET /api/info
     if (req.method === 'GET' && pathname === '/api/info') {
+        const boards = discoverAllKeyboards(REPO_ROOT);
+        const resolvedDefault = boards.some((b) => b.keyboard === DEFAULT_KEYBOARD)
+            ? DEFAULT_KEYBOARD
+            : boards[0]?.keyboard || DEFAULT_KEYBOARD;
         return sendJson(res, 200, {
             brand: 'ErgoKeeb',
             appName: 'ErgoKeeb Firmware Studio',
             repoRoot: REPO_ROOT,
-            defaultKeyboard: DEFAULT_KEYBOARD,
+            defaultKeyboard: resolvedDefault,
             defaultKeymap: DEFAULT_KEYMAP,
             toolchain: {
                 qmkMsysAvailable: fs.existsSync(QMK_MSYS_BASH),
                 mingwGccAvailable: fs.existsSync(MINGW_GCC),
                 qmkMsysPath: QMK_MSYS_BASH,
             },
-            boards: discoverAllKeyboards(REPO_ROOT),
+            boards,
             build: {
                 running: buildState.running,
                 status: buildState.status,
@@ -461,6 +480,36 @@ async function handleApi(req, res, urlObj) {
             return sendJson(res, 201, {
                 ok: true,
                 cloned,
+                boards: discoverAllKeyboards(REPO_ROOT),
+            });
+        } catch (err) {
+            return sendJson(res, 400, { error: err.message });
+        }
+    }
+
+    // POST /api/boards/rename
+    if (req.method === 'POST' && pathname === '/api/boards/rename') {
+        try {
+            const body = await readJsonBody(req);
+            const renamed = renameKeyboard(REPO_ROOT, body);
+            return sendJson(res, 200, {
+                ok: true,
+                renamed,
+                boards: discoverAllKeyboards(REPO_ROOT),
+            });
+        } catch (err) {
+            return sendJson(res, 400, { error: err.message });
+        }
+    }
+
+    // POST /api/boards/delete
+    if (req.method === 'POST' && pathname === '/api/boards/delete') {
+        try {
+            const body = await readJsonBody(req);
+            const deleted = deleteKeyboard(REPO_ROOT, body);
+            return sendJson(res, 200, {
+                ok: true,
+                deleted,
                 boards: discoverAllKeyboards(REPO_ROOT),
             });
         } catch (err) {

@@ -843,6 +843,169 @@ async function uploadLatestToConfigurator(repoRoot, options = {}) {
     };
 }
 
+function escapeRegExp(str) {
+    return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function renamePublishedReleases(repoRoot, oldTopSlug, newTopSlug, newDisplayName = '') {
+    const manifest = readRawManifest(repoRoot);
+    const fwDir = getFirmwareDir(repoRoot);
+    const oldExact = `ergokeeb/${oldTopSlug}`;
+    const oldPrefixPath = `ergokeeb/${oldTopSlug}/`;
+    const oldFilePrefix = `ergokeeb_${oldTopSlug}_`;
+    const newFilePrefix = `ergokeeb_${newTopSlug}_`;
+    const renamedFiles = [];
+    let updatedCount = 0;
+
+    const kbRefRe = new RegExp(`ergokeeb/${escapeRegExp(oldTopSlug)}(?=[/:\\s"'` + '`' + `<)]|$)`, 'g');
+    const fileRefRe = new RegExp(`ergokeeb_${escapeRegExp(oldTopSlug)}_`, 'g');
+
+    function renameFileEntry(f, targetRelDir = '') {
+        const oldRel = fileRelPath(f);
+        if (!oldRel) return f;
+        let nextFilename = f.filename;
+        if (nextFilename.startsWith(oldFilePrefix)) {
+            nextFilename = newFilePrefix + nextFilename.slice(oldFilePrefix.length);
+        }
+        const nextRel = targetRelDir ? toPosix(path.join(targetRelDir, nextFilename)) : nextFilename;
+        if (nextRel !== oldRel) {
+            const oldAbs = path.join(fwDir, oldRel);
+            const newAbs = path.join(fwDir, nextRel);
+            if (fs.existsSync(oldAbs) && !fs.existsSync(newAbs)) {
+                fs.mkdirSync(path.dirname(newAbs), { recursive: true });
+                fs.renameSync(oldAbs, newAbs);
+                renamedFiles.push({ from: oldRel, to: nextRel });
+            }
+        }
+        return {
+            ...f,
+            filename: nextFilename,
+            relPath: nextRel,
+            url: buildFirmwareUrl(nextRel),
+        };
+    }
+
+    manifest.releases = manifest.releases.map((rel) => {
+        if (rel.keyboard !== oldExact && !String(rel.keyboard || '').startsWith(oldPrefixPath)) {
+            return rel;
+        }
+        updatedCount++;
+        const oldId = rel.id;
+        const newKeyboard = rel.keyboard.replace(/^ergokeeb\/[^/]+/, `ergokeeb/${newTopSlug}`);
+        const newId = newKeyboard.replace(/\//g, '_');
+
+        const nextFiles = (rel.files || []).map((f) => renameFileEntry(f, ''));
+
+        // Rename history directory if present
+        const oldHistDir = path.join(fwDir, 'history', oldId);
+        const newHistDir = path.join(fwDir, 'history', newId);
+        if (oldId !== newId && fs.existsSync(oldHistDir) && !fs.existsSync(newHistDir)) {
+            fs.mkdirSync(path.dirname(newHistDir), { recursive: true });
+            fs.renameSync(oldHistDir, newHistDir);
+            renamedFiles.push({ from: `history/${oldId}`, to: `history/${newId}` });
+        }
+
+        const nextHistory = (rel.history || []).map((h) => {
+            const histRelDir = toPosix(path.join('history', newId, h.historyId));
+            return {
+                ...h,
+                files: (h.files || []).map((f) => {
+                    const oldRel = fileRelPath(f);
+                    const mappedOldRel = oldId !== newId && oldRel.startsWith(`history/${oldId}/`)
+                        ? `history/${newId}/${oldRel.slice(`history/${oldId}/`.length)}`
+                        : oldRel;
+                    return renameFileEntry({ ...f, relPath: mappedOldRel }, histRelDir);
+                }),
+            };
+        });
+
+        let nextManual = rel.manual || null;
+        if (nextManual && typeof nextManual === 'object') {
+            const safeNewId = slugifySegment(newId, 'keyboard').replace(/\./g, '_');
+            const oldHtmlRel = toPosix(nextManual.htmlRelPath || '');
+            const oldMdRel = toPosix(nextManual.mdRelPath || '');
+            const newHtmlFilename = `${safeNewId}_manual.html`;
+            const newMdFilename = `${safeNewId}_manual.md`;
+            const newHtmlRel = `manuals/${newHtmlFilename}`;
+            const newMdRel = `manuals/${newMdFilename}`;
+
+            const updateManualFile = (srcRel, dstRel) => {
+                if (!srcRel) return;
+                const srcAbs = path.join(fwDir, srcRel);
+                const dstAbs = path.join(fwDir, dstRel);
+                if (!fs.existsSync(srcAbs)) return;
+                let txt = fs.readFileSync(srcAbs, 'utf8');
+                txt = txt.replace(kbRefRe, `ergokeeb/${newTopSlug}`).replace(fileRefRe, newFilePrefix);
+                if (dstRel !== srcRel && !fs.existsSync(dstAbs)) {
+                    fs.mkdirSync(path.dirname(dstAbs), { recursive: true });
+                    fs.writeFileSync(dstAbs, txt, 'utf8');
+                    fs.unlinkSync(srcAbs);
+                    renamedFiles.push({ from: srcRel, to: dstRel });
+                } else {
+                    fs.writeFileSync(srcAbs, txt, 'utf8');
+                }
+            };
+
+            updateManualFile(oldHtmlRel, newHtmlRel);
+            updateManualFile(oldMdRel, newMdRel);
+
+            const htmlAbs = path.join(fwDir, newHtmlRel);
+            const mdAbs = path.join(fwDir, newMdRel);
+            nextManual = {
+                ...nextManual,
+                title: newDisplayName ? `${newDisplayName} — Quick Setup Guide` : nextManual.title,
+                htmlFilename: newHtmlFilename,
+                htmlRelPath: newHtmlRel,
+                htmlUrl: buildFirmwareUrl(newHtmlRel),
+                htmlSizeBytes: fs.existsSync(htmlAbs) ? fs.statSync(htmlAbs).size : nextManual.htmlSizeBytes,
+                mdFilename: newMdFilename,
+                mdRelPath: newMdRel,
+                mdUrl: buildFirmwareUrl(newMdRel),
+                mdSizeBytes: fs.existsSync(mdAbs) ? fs.statSync(mdAbs).size : nextManual.mdSizeBytes,
+                updatedAt: new Date().toISOString(),
+            };
+        }
+
+        return {
+            ...rel,
+            id: newId,
+            keyboard: newKeyboard,
+            displayName: newDisplayName || rel.displayName,
+            files: nextFiles,
+            history: nextHistory,
+            manual: nextManual,
+        };
+    });
+
+    if (updatedCount > 0) {
+        manifest.releases.sort((a, b) => String(a.displayName || '').localeCompare(String(b.displayName || '')));
+        manifest.updatedAt = new Date().toISOString();
+        writeRawManifest(repoRoot, manifest);
+        pruneUnreferencedFiles(repoRoot, manifest);
+    }
+
+    return { updatedCount, renamedFiles };
+}
+
+function removePublishedReleasesByKeyboard(repoRoot, keyboardPrefix) {
+    const manifest = readRawManifest(repoRoot);
+    const prefix = String(keyboardPrefix || '').replace(/\/+$/, '');
+    const removedIds = [];
+    manifest.releases = manifest.releases.filter((rel) => {
+        const match = rel.keyboard === prefix || String(rel.keyboard || '').startsWith(`${prefix}/`);
+        if (match) removedIds.push(rel.id);
+        return !match;
+    });
+
+    if (removedIds.length > 0) {
+        manifest.updatedAt = new Date().toISOString();
+        writeRawManifest(repoRoot, manifest);
+        pruneUnreferencedFiles(repoRoot, manifest);
+    }
+
+    return { removedIds };
+}
+
 module.exports = {
     FIRMWARE_REL_DIR,
     MANIFEST_REL_PATH,
@@ -854,5 +1017,7 @@ module.exports = {
     publishManualForKeyboard,
     removeManualForKeyboard,
     removeLatestRelease,
+    renamePublishedReleases,
+    removePublishedReleasesByKeyboard,
     uploadLatestToConfigurator,
 };
