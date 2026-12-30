@@ -1,4 +1,4 @@
-# EKBOX TB right — Customer User Manual
+# EKBOX TB right — Quick Setup Guide
 
 Thank you for choosing **ergokeeb**. This guide covers first-time connection, trackball controls, live customization, and firmware updates for your **EKBOX TB right**.
 
@@ -6,7 +6,7 @@ Thank you for choosing **ergokeeb**. This guide covers first-time connection, tr
 
 | Specification | Details |
 | --- | --- |
-| Model / Firmware | `ergokeeb/ekbox_tb_r:ekbox` |
+| Model / Firmware | `ergokeeb/ekbox_tb_r:default` |
 | USB ID | `0x4653:0x0013` (v1.1.0) |
 | Controller | RP2040 (`rp2040` bootloader) |
 | Layout | Split 36 keys (8×5 matrix, 8 layers) |
@@ -30,8 +30,8 @@ Thank you for choosing **ergokeeb**. This guide covers first-time connection, tr
 
 ## 2. Trackball & Scroll Controls
 
-- **Right Trackball:** Cursor + Scroll · **1000 CPI** (Snipe: **400 CPI**)
-  - Layer overrides: L0 (BASE) → **Cursor Only**, L1 (Layer 1) → **Scroll Only**, L2 (Layer 2) → **Cursor Only**, L3 (Layer 3) → **Cursor Only**, L4 (Layer 4) → **Cursor Only**
+- **Right Trackball:** Cursor Only · **1000 CPI** (Snipe: **400 CPI**)
+  - Layer overrides: L1 (NAV) → **Scroll Only**
 
 ### Auto-Mouse Layer
 
@@ -55,6 +55,11 @@ Thank you for choosing **ergokeeb**. This guide covers first-time connection, tr
 | Layer | Name | Key Highlights |
 | --- | --- | --- |
 | **L0** | BASE | Base typing layer (alphas, punctuation, home-row mods / thumb layer-taps) |
+| **L1** | NAV | 0 mapped keys |
+| **L2** | NUM | 0 mapped keys |
+| **L3** | SYM | 0 mapped keys |
+| **L4** | MOUSE | 0 mapped keys |
+| **L5** | EXTRA | 0 mapped keys |
 
 ## 5. Entering Bootloader / Updating Firmware
 

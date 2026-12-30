@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-30T11:58:17.308Z",
+  "updatedAt": "2026-12-30T11:58:45.934Z",
   "releases": [
     {
       "id": "ergokeeb_ekbox",
@@ -172,19 +172,19 @@
       "manual": {
         "title": "EKBOX TB right — Quick Setup Guide",
         "language": "en",
-        "style": "detailed_manual",
+        "style": "customer_card",
         "engine": "local",
-        "updatedAt": "2026-12-30T02:07:29.403Z",
+        "updatedAt": "2026-12-30T11:58:45.934Z",
         "htmlFilename": "ergokeeb_ekbox_tb_r_manual.html",
         "htmlRelPath": "manuals/ergokeeb_ekbox_tb_r_manual.html",
         "htmlUrl": "./firmware/manuals/ergokeeb_ekbox_tb_r_manual.html",
-        "htmlSizeBytes": 98773,
-        "htmlSha256Short": "7988bfb48823",
+        "htmlSizeBytes": 98943,
+        "htmlSha256Short": "2c0b534313dd",
         "mdFilename": "ergokeeb_ekbox_tb_r_manual.md",
         "mdRelPath": "manuals/ergokeeb_ekbox_tb_r_manual.md",
         "mdUrl": "./firmware/manuals/ergokeeb_ekbox_tb_r_manual.md",
-        "mdSizeBytes": 4109,
-        "mdSha256Short": "2626a188988e"
+        "mdSizeBytes": 4136,
+        "mdSha256Short": "1ac317c8b955"
       },
       "history": [
         {
