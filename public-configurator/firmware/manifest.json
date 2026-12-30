@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-30T04:01:06.960Z",
+  "updatedAt": "2026-12-30T04:05:47.850Z",
   "releases": [
     {
       "id": "ergokeeb_ekbox",
@@ -275,7 +275,23 @@
           "sha256Short": "5b4ba15801a1"
         }
       ],
-      "manual": null,
+      "manual": {
+        "title": "EKCorne Trackpad Right — Quick Setup Guide",
+        "language": "en",
+        "style": "customer_card",
+        "engine": "local",
+        "updatedAt": "2026-12-30T04:05:47.849Z",
+        "htmlFilename": "ergokeeb_ekcorne_tp_r_manual.html",
+        "htmlRelPath": "manuals/ergokeeb_ekcorne_tp_r_manual.html",
+        "htmlUrl": "./firmware/manuals/ergokeeb_ekcorne_tp_r_manual.html",
+        "htmlSizeBytes": 98375,
+        "htmlSha256Short": "3463041823fa",
+        "mdFilename": "ergokeeb_ekcorne_tp_r_manual.md",
+        "mdRelPath": "manuals/ergokeeb_ekcorne_tp_r_manual.md",
+        "mdUrl": "./firmware/manuals/ergokeeb_ekcorne_tp_r_manual.md",
+        "mdSizeBytes": 3771,
+        "mdSha256Short": "c6dcaf0d510a"
+      },
       "history": []
     }
   ]
