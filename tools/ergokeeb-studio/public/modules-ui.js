@@ -194,7 +194,11 @@
   // =========================================================================
   // 2. DISPLAY CONTENT MANAGER
   // =========================================================================
-  const dispState = { data: null };
+  const dispState = {
+    data: null,
+    pendingFile: null,
+    pendingPreviewUrl: null,
+  };
 
   function renderDisplayPreview() {
     const d = dispState.data?.display;
@@ -204,6 +208,12 @@
     const sEl = $('oledPreviewSlave');
     const layers = Array.isArray(d.layerNames) && d.layerNames.length ? d.layerNames : ['BASE'];
     const w = d.widgets || {};
+    const activeMediaUrl = dispState.pendingPreviewUrl || (d.media?.enabled ? d.media.previewDataUrl : null);
+    const activeMediaSide = dispState.pendingPreviewUrl
+      ? ($('dispMediaSide')?.value || (d.type === 'tft_lvgl' ? 'master' : 'slave'))
+      : (d.media?.side || (d.type === 'tft_lvgl' ? 'master' : 'slave'));
+    const showOnMaster = Boolean(activeMediaUrl && (activeMediaSide === 'master' || activeMediaSide === 'both'));
+    const showOnSlave = Boolean(activeMediaUrl && (activeMediaSide === 'slave' || activeMediaSide === 'both'));
 
     if (!d.enabled || d.type === 'none') {
       mEl.className = 'oled-screen';
@@ -214,30 +224,38 @@
     }
 
     if (d.type === 'tft_lvgl') {
-      mEl.className = 'oled-screen tft-mode';
-      sEl.className = 'oled-screen tft-mode';
-      mEl.innerHTML = `
-        <div style="text-align:center;font-weight:700;color:#67e8f9;">${escapeHtml(d.brandTitle || 'ERGOKEEB')}</div>
-        <div class="tft-layer-pill">0 ${escapeHtml(layers[0] || 'BASE')}</div>
-        <div class="tft-wpm-ring"><strong>78</strong><span style="color:#64748b">WPM</span></div>
-        <div style="text-align:center;font-size:11px;color:#94a3b8">${d.tft?.width || 172}×${d.tft?.height || 320} ST7789</div>
-        <div class="tft-mods-row">
-          <div class="tft-mod-pill on">SFT</div><div class="tft-mod-pill">CTL</div>
-          <div class="tft-mod-pill">ALT</div><div class="tft-mod-pill">GUI</div>
-        </div>
-      `;
-      sEl.innerHTML = `
-        <div style="text-align:center;font-weight:700;color:#10b981;margin-top:20px;">${escapeHtml(d.brandTitle || 'ERGOKEEB')}</div>
-        <div style="text-align:center;font-size:12px;color:#cbd5e1;">${escapeHtml(d.customSubtitle || '')}</div>
-        <div style="text-align:center;font-size:11px;color:#64748b;">${escapeHtml(d.slaveCustomText || 'LVGL Display')}</div>
-        <div style="text-align:center;font-size:10px;color:#38bdf8;margin-bottom:10px;">BL LVL: ${d.tft?.backlightLevel ?? 3}</div>
-      `;
+      if (showOnMaster) {
+        mEl.className = 'oled-screen tft-mode has-media';
+        mEl.innerHTML = `<img class="tft-media-img" src="${escapeHtml(activeMediaUrl)}" alt="TFT Master Media Preview" />`;
+      } else {
+        mEl.className = 'oled-screen tft-mode';
+        mEl.innerHTML = `
+          <div style="text-align:center;font-weight:700;color:#67e8f9;">${escapeHtml(d.brandTitle || 'ERGOKEEB')}</div>
+          <div class="tft-layer-pill">0 ${escapeHtml(layers[0] || 'BASE')}</div>
+          <div class="tft-wpm-ring"><strong>78</strong><span style="color:#64748b">WPM</span></div>
+          <div style="text-align:center;font-size:11px;color:#94a3b8">${d.tft?.width || 172}×${d.tft?.height || 320} ST7789</div>
+          <div class="tft-mods-row">
+            <div class="tft-mod-pill on">SFT</div><div class="tft-mod-pill">CTL</div>
+            <div class="tft-mod-pill">ALT</div><div class="tft-mod-pill">GUI</div>
+          </div>
+        `;
+      }
+      if (showOnSlave) {
+        sEl.className = 'oled-screen tft-mode has-media';
+        sEl.innerHTML = `<img class="tft-media-img" src="${escapeHtml(activeMediaUrl)}" alt="TFT Slave Media Preview" />`;
+      } else {
+        sEl.className = 'oled-screen tft-mode';
+        sEl.innerHTML = `
+          <div style="text-align:center;font-weight:700;color:#10b981;margin-top:20px;">${escapeHtml(d.brandTitle || 'ERGOKEEB')}</div>
+          <div style="text-align:center;font-size:12px;color:#cbd5e1;">${escapeHtml(d.customSubtitle || '')}</div>
+          <div style="text-align:center;font-size:11px;color:#64748b;">${escapeHtml(d.slaveCustomText || 'LVGL Display')}</div>
+          <div style="text-align:center;font-size:10px;color:#38bdf8;margin-bottom:10px;">BL LVL: ${d.tft?.backlightLevel ?? 3}</div>
+        `;
+      }
       return;
     }
 
     // OLED 128x32 preview
-    mEl.className = 'oled-screen';
-    sEl.className = 'oled-screen';
     const cpi = Studio.settings?.trackball?.rightCpi || 1000;
     const leftScroll = Studio.settings?.trackball?.leftScrollDefault !== false;
     const mLines = [];
@@ -250,13 +268,26 @@
     if (w.showMods !== false) mLines.push('SFT --- ALT ---');
     else if (w.showAutoMouse !== false) mLines.push('AM: ON');
 
-    mEl.textContent = mLines.join('\n') || '(blank)';
-    sEl.textContent = [
-      (d.brandTitle || 'ERGOKEEB').slice(0, 16),
-      (d.customSubtitle || 'EKCorne TB').slice(0, 20),
-      (d.slaveCustomText || 'Dual Trackball').slice(0, 20),
-      `AM: ${Studio.settings?.autoMouse?.enabled !== false ? 'ON' : 'OFF'}`,
-    ].join('\n');
+    if (showOnMaster) {
+      mEl.className = 'oled-screen has-media';
+      mEl.innerHTML = `<img class="oled-media-img" src="${escapeHtml(activeMediaUrl)}" alt="OLED Master Media Preview" />`;
+    } else {
+      mEl.className = 'oled-screen';
+      mEl.textContent = mLines.join('\n') || '(blank)';
+    }
+
+    if (showOnSlave) {
+      sEl.className = 'oled-screen has-media';
+      sEl.innerHTML = `<img class="oled-media-img" src="${escapeHtml(activeMediaUrl)}" alt="OLED Slave Media Preview" />`;
+    } else {
+      sEl.className = 'oled-screen';
+      sEl.textContent = [
+        (d.brandTitle || 'ERGOKEEB').slice(0, 16),
+        (d.customSubtitle || 'EKCorne TB').slice(0, 20),
+        (d.slaveCustomText || 'Dual Trackball').slice(0, 20),
+        `AM: ${Studio.settings?.autoMouse?.enabled !== false ? 'ON' : 'OFF'}`,
+      ].join('\n');
+    }
   }
 
   function renderDisplayForm() {
@@ -306,6 +337,52 @@
       $('tftDisplayC').value = res.displayCSource || '';
     }
 
+    // Show Display Media uploader ONLY when display is enabled
+    const mediaVisible = Boolean(d.enabled && d.type !== 'none');
+    $('dispMediaCard')?.classList.toggle('hidden', !mediaVisible);
+    $('dispMediaTftOpts')?.classList.toggle('hidden', !isTft);
+    $('dispMediaOledOpts')?.classList.toggle('hidden', isTft);
+
+    const media = d.media;
+    if ($('dispMediaSide')) {
+      $('dispMediaSide').value = media?.side || (isTft ? 'master' : 'slave');
+    }
+    if (media) {
+      if ($('dispMediaFit')) $('dispMediaFit').value = media.fit || 'contain';
+      if ($('dispMediaMaxFrames')) $('dispMediaMaxFrames').value = media.maxFrames ?? 24;
+      if ($('dispMediaDelayOverride')) $('dispMediaDelayOverride').value = media.delayOverride ?? 0;
+      if ($('dispMediaFormat') && media.format) $('dispMediaFormat').value = media.format;
+      if ($('dispMediaDither') && media.dither) $('dispMediaDither').value = media.dither;
+      if ($('dispMediaThreshold') && media.threshold !== undefined) $('dispMediaThreshold').value = media.threshold;
+      if ($('dispMediaInvert')) $('dispMediaInvert').checked = Boolean(media.invert);
+    }
+
+    const badge = $('dispMediaBadge');
+    const metaEl = $('dispMediaMeta');
+    const rmBtn = $('btnRemoveDisplayMedia');
+    if (media?.enabled) {
+      if (badge) {
+        badge.textContent = `${media.isAnimated ? 'GIF' : 'IMG'} · ${media.width}×${media.height} · ${media.frames}F`;
+        badge.className = 'pill pill-emerald';
+      }
+      if (metaEl) {
+        const kb = ((media.bytes || 0) / 1024).toFixed(1);
+        const outFile = media.headerRelPath || media.qgfCRelPath || '';
+        metaEl.textContent = `${media.originalName} · ${kb} KB · ${outFile}`;
+      }
+      rmBtn?.classList.remove('hidden');
+    } else {
+      if (badge) {
+        badge.textContent = 'NONE';
+        badge.className = 'pill pill-violet';
+      }
+      if (metaEl) metaEl.textContent = 'No custom media installed.';
+      rmBtn?.classList.add('hidden');
+    }
+    if ($('btnUploadDisplayMedia')) {
+      $('btnUploadDisplayMedia').disabled = !dispState.pendingFile;
+    }
+
     renderDisplayPreview();
   }
 
@@ -341,6 +418,7 @@
         d.tft.offsetY = Number($('tftOffsetY').value);
         d.tft.backlightLevel = Number($('tftBacklight').value);
       }
+      $('dispMediaCard')?.classList.toggle('hidden', !(d.enabled && d.type !== 'none'));
       renderDisplayPreview();
     };
 
@@ -348,12 +426,113 @@
       'dispEnabled', 'dispManagedOled', 'dispBrandTitle', 'dispSubtitle', 'dispSlaveText',
       'dispLayerNames', 'dispMasterRot', 'dispSlaveRot', 'dispTimeoutMs', 'dispBrightness',
       'dispWBrand', 'dispWLayer', 'dispWTbMode', 'dispWCpi', 'dispWMods', 'dispWAutoMouse', 'dispWWpm',
-      'tftWidth', 'tftHeight', 'tftOffsetX', 'tftOffsetY', 'tftBacklight',
+      'tftWidth', 'tftHeight', 'tftOffsetX', 'tftOffsetY', 'tftBacklight', 'dispMediaSide',
     ].forEach((id) => {
       const el = $(id);
       if (el) {
         el.addEventListener('input', sync);
         el.addEventListener('change', sync);
+      }
+    });
+
+    function selectPendingMediaFile(file) {
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) {
+        showToast('File too large (max 5 MB).', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        dispState.pendingFile = {
+          name: file.name,
+          size: file.size,
+          dataUrl: String(reader.result || ''),
+        };
+        dispState.pendingPreviewUrl = dispState.pendingFile.dataUrl;
+        if ($('dispMediaFileInfo')) {
+          $('dispMediaFileInfo').textContent = `Selected: ${file.name} (${(file.size / 1024).toFixed(1)} KB) — click Upload & Convert`;
+        }
+        if ($('btnUploadDisplayMedia')) $('btnUploadDisplayMedia').disabled = false;
+        renderDisplayPreview();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    $('dispMediaFileInput')?.addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      if (f) selectPendingMediaFile(f);
+    });
+
+    const dz = $('dispMediaDropzone');
+    if (dz) {
+      dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('dragover'); });
+      dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+      dz.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dz.classList.remove('dragover');
+        const f = e.dataTransfer?.files?.[0];
+        if (f) selectPendingMediaFile(f);
+      });
+    }
+
+    $('btnUploadDisplayMedia')?.addEventListener('click', async () => {
+      if (!dispState.pendingFile) return showToast('Choose an image or GIF file first.', 'error');
+      const btn = $('btnUploadDisplayMedia');
+      const prevTxt = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Converting…';
+      try {
+        dispState.data = await api('/api/display/media', {
+          method: 'POST',
+          body: JSON.stringify({
+            keyboard: Studio.keyboard,
+            keymap: Studio.keymap,
+            filename: dispState.pendingFile.name,
+            dataBase64: dispState.pendingFile.dataUrl,
+            side: $('dispMediaSide')?.value || 'slave',
+            fit: $('dispMediaFit')?.value || 'contain',
+            maxFrames: Number($('dispMediaMaxFrames')?.value || 24),
+            delayOverride: Number($('dispMediaDelayOverride')?.value || 0),
+            format: $('dispMediaFormat')?.value || 'rgb565',
+            dither: $('dispMediaDither')?.value || 'floyd',
+            threshold: Number($('dispMediaThreshold')?.value || 128),
+            invert: Boolean($('dispMediaInvert')?.checked),
+          }),
+        });
+        if (Studio.settings) Studio.settings.display = dispState.data.display;
+        dispState.pendingFile = null;
+        dispState.pendingPreviewUrl = null;
+        if ($('dispMediaFileInput')) $('dispMediaFileInput').value = '';
+        if ($('dispMediaFileInfo')) $('dispMediaFileInfo').textContent = 'Converted & embedded into firmware! Rebuild UF2 to flash.';
+        renderDisplayForm();
+        showToast('Image / GIF converted and embedded into firmware files!', 'success');
+      } catch (err) {
+        showToast(`Upload failed: ${err.message}`, 'error');
+      } finally {
+        btn.textContent = prevTxt;
+        btn.disabled = !dispState.pendingFile;
+      }
+    });
+
+    $('btnRemoveDisplayMedia')?.addEventListener('click', async () => {
+      const ok = await window.studioConfirm(
+        'Remove the custom image/GIF from this keyboard display and restore the default renderer?',
+        { title: 'Remove Display Media', confirmLabel: 'Remove', danger: true }
+      );
+      if (!ok) return;
+      try {
+        dispState.data = await api(
+          `/api/display/media?keyboard=${encodeURIComponent(Studio.keyboard)}&keymap=${encodeURIComponent(Studio.keymap)}`,
+          { method: 'DELETE' }
+        );
+        if (Studio.settings) Studio.settings.display = dispState.data.display;
+        dispState.pendingFile = null;
+        dispState.pendingPreviewUrl = null;
+        if ($('dispMediaFileInfo')) $('dispMediaFileInfo').textContent = 'Max 5 MB · Supports PNG, JPG, WebP, BMP, animated GIF';
+        renderDisplayForm();
+        showToast('Custom display media removed.', 'info');
+      } catch (err) {
+        showToast(err.message, 'error');
       }
     });
 
@@ -381,6 +560,8 @@
 
   async function loadDisplay(silent = false) {
     try {
+      dispState.pendingFile = null;
+      dispState.pendingPreviewUrl = null;
       dispState.data = await api(
         `/api/display?keyboard=${encodeURIComponent(Studio.keyboard)}&keymap=${encodeURIComponent(Studio.keymap)}`
       );

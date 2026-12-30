@@ -1,7 +1,45 @@
 // ErgoKeeb Firmware Studio - Display Content Manager (OLED SSD1306 & TFT LVGL)
 const fs = require('fs');
 const path = require('path');
+const { execFile } = require('child_process');
 const { resolveKeyboardPaths, loadOrSynthesizeSettings } = require('./keyboard-manager');
+
+const QMK_MSYS_BASH = 'C:\\QMK_MSYS\\usr\\bin\\bash.exe';
+const CONVERTER_SCRIPT = path.join(__dirname, 'display-media-converter.py');
+const MAX_MEDIA_BYTES = 5 * 1024 * 1024; // 5 MB
+
+function toMsysPath(winPath) {
+    return String(winPath || '')
+        .replace(/\\/g, '/')
+        .replace(/^([a-zA-Z]):\//, (_, drv) => `/${drv.toLowerCase()}/`);
+}
+
+function shellQuote(s) {
+    return `'${String(s || '').replace(/'/g, `'\\''`)}'`;
+}
+
+function runMsysCommand(repoRoot, bashCmd, timeoutMs = 120000) {
+    return new Promise((resolve, reject) => {
+        execFile(
+            QMK_MSYS_BASH,
+            ['-lc', bashCmd],
+            {
+                cwd: repoRoot,
+                env: { ...process.env, MSYSTEM: 'MINGW64' },
+                timeout: timeoutMs,
+                maxBuffer: 8 * 1024 * 1024,
+                windowsHide: true,
+            },
+            (err, stdout, stderr) => {
+                if (err) {
+                    const detail = String(stderr || stdout || err.message || '').trim();
+                    return reject(new Error(detail || err.message));
+                }
+                resolve({ stdout: String(stdout || ''), stderr: String(stderr || '') });
+            }
+        );
+    });
+}
 
 function escapeCString(str, maxLen = 21) {
     return String(str || '')
@@ -54,6 +92,16 @@ function generateOledDisplayHeader(displayCfg) {
         '',
         '#if defined(OLED_ENABLE) && defined(ERGOKEEB_MANAGED_OLED)',
         '',
+        ...(d.media?.enabled
+            ? [
+                '#if defined(__has_include)',
+                '#  if __has_include("ergokeeb_oled_media.h")',
+                '#    include "ergokeeb_oled_media.h"',
+                '#  endif',
+                '#endif',
+                '',
+            ]
+            : []),
         'static const char *ergokeeb_oled_layer_name(uint8_t layer) {',
         '    switch (layer) {',
         layerCases,
@@ -68,6 +116,10 @@ function generateOledDisplayHeader(displayCfg) {
         '',
         'static inline bool ergokeeb_oled_render(bool left_scroll, uint16_t right_cpi, bool snipe_active, bool auto_mouse_on) {',
         '    if (is_keyboard_master()) {',
+        '#    if defined(ERGOKEEB_OLED_MEDIA_ENABLED) && (ERGOKEEB_OLED_MEDIA_SIDE == 1 || ERGOKEEB_OLED_MEDIA_SIDE == 2)',
+        '        ergokeeb_oled_render_media();',
+        '        return false;',
+        '#    endif',
         '#    if ERGOKEEB_OLED_SHOW_BRAND',
         '        oled_write_ln_P(PSTR(ERGOKEEB_OLED_BRAND_TITLE), false);',
         '#    endif',
@@ -99,6 +151,10 @@ function generateOledDisplayHeader(displayCfg) {
         '        oled_write_ln_P(auto_mouse_on ? PSTR("ON") : PSTR("OFF"), false);',
         '#    endif',
         '    } else {',
+        '#    if defined(ERGOKEEB_OLED_MEDIA_ENABLED) && (ERGOKEEB_OLED_MEDIA_SIDE == 0 || ERGOKEEB_OLED_MEDIA_SIDE == 2)',
+        '        ergokeeb_oled_render_media();',
+        '        return false;',
+        '#    endif',
         '        oled_write_ln_P(PSTR(ERGOKEEB_OLED_BRAND_TITLE), false);',
         '        oled_write_ln_P(PSTR(ERGOKEEB_OLED_SUBTITLE), false);',
         '        oled_write_ln_P(PSTR(ERGOKEEB_OLED_SLAVE_TEXT), false);',
@@ -132,6 +188,19 @@ function readDisplayConfig(repoRoot, keyboard, keymap) {
             if (extracted.filter(Boolean).length) {
                 settings.display.layerNames = extracted.map((x) => x || 'LAYER');
             }
+        }
+    }
+
+    // Attach live base64 previewDataUrl if media preview file exists on disk
+    if (settings.display.media && settings.display.media.previewRelPath) {
+        const previewAbs = path.join(repoRoot, settings.display.media.previewRelPath);
+        if (fs.existsSync(previewAbs)) {
+            const ext = path.extname(previewAbs).toLowerCase();
+            const mime = ext === '.gif' ? 'image/gif' : 'image/png';
+            settings.display.media = {
+                ...settings.display.media,
+                previewDataUrl: `data:${mime};base64,${fs.readFileSync(previewAbs).toString('base64')}`,
+            };
         }
     }
 
@@ -210,8 +279,248 @@ function saveDisplayConfig(repoRoot, keyboard, keymap, payload) {
     return readDisplayConfig(repoRoot, keyboard, keymap);
 }
 
+function updateTftKeymapForMedia(keymapPath, isAnimated) {
+    if (!fs.existsSync(keymapPath)) return;
+    let src = fs.readFileSync(keymapPath, 'utf8');
+
+    // Ensure #include "image/ergokeeb_media.qgf.h"
+    if (!src.includes('"image/ergokeeb_media.qgf.h"')) {
+        if (src.includes('#include "image/ekbox.qgf.h"')) {
+            src = src.replace('#include "image/ekbox.qgf.h"', '#include "image/ekbox.qgf.h"\n#include "image/ergokeeb_media.qgf.h"');
+        } else if (src.includes('#include <qp.h>')) {
+            src = src.replace('#include <qp.h>', '#include <qp.h>\n#include "image/ergokeeb_media.qgf.h"');
+        }
+    }
+
+    const drawLine = isAnimated
+        ? '        qp_animate(display, LCD_OFFSETX, LCD_OFFSETY, testimg);'
+        : '        qp_drawimage(display, LCD_OFFSETX, LCD_OFFSETY, testimg);';
+
+    const managedBlock = [
+        '/* ERGOKEEB_MEDIA_START */',
+        '    testimg = qp_load_image_mem(gfx_ergokeeb_media);',
+        '    if (testimg != NULL) {',
+        drawLine,
+        '    }',
+        '    /* ERGOKEEB_MEDIA_END */',
+    ].join('\n');
+
+    const managedRe = /\/\* ERGOKEEB_MEDIA_START \*\/[\s\S]*?\/\* ERGOKEEB_MEDIA_END \*\//;
+    const defaultBlockRe = /testimg\s*=\s*qp_load_image_mem\s*\(\s*gfx_ekbox\s*\)\s*;\s*if\s*\(\s*testimg\s*!=\s*NULL\s*\)\s*\{\s*qp_(?:drawimage|animate)\s*\([^;]*\)\s*;\s*\}/;
+    if (managedRe.test(src)) {
+        src = src.replace(managedRe, managedBlock);
+    } else if (defaultBlockRe.test(src)) {
+        src = src.replace(defaultBlockRe, managedBlock);
+    }
+    fs.writeFileSync(keymapPath, src, 'utf8');
+}
+
+function restoreTftKeymapAfterMediaRemoval(keymapPath) {
+    if (!fs.existsSync(keymapPath)) return;
+    let src = fs.readFileSync(keymapPath, 'utf8');
+    src = src.replace(/\r?\n#include\s+"image\/ergokeeb_media\.qgf\.h"/g, '');
+    const managedRe = /\/\* ERGOKEEB_MEDIA_START \*\/[\s\S]*?\/\* ERGOKEEB_MEDIA_END \*\//;
+    if (managedRe.test(src)) {
+        const restoreBlock = [
+            'testimg = qp_load_image_mem(gfx_ekbox);',
+            '    if (testimg != NULL) {',
+            '        qp_drawimage(display, LCD_OFFSETX, LCD_OFFSETY, testimg);',
+            '    }',
+        ].join('\n');
+        src = src.replace(managedRe, restoreBlock);
+    }
+    fs.writeFileSync(keymapPath, src, 'utf8');
+}
+
+async function uploadDisplayMedia(repoRoot, keyboard, keymap, payload = {}) {
+    const { paths, settings } = loadOrSynthesizeSettings(repoRoot, keyboard, keymap);
+    const disp = settings.display || {};
+    if (!disp.enabled || disp.type === 'none') {
+        throw new Error('Enable the display first before uploading an image or GIF.');
+    }
+
+    const rawB64 = String(payload.dataBase64 || '').replace(/^data:[^;]+;base64,/, '').trim();
+    if (!rawB64) {
+        throw new Error('Missing image/GIF file data.');
+    }
+    const buf = Buffer.from(rawB64, 'base64');
+    if (!buf.length || buf.length > MAX_MEDIA_BYTES) {
+        throw new Error(`Invalid file size (must be between 1 byte and ${Math.round(MAX_MEDIA_BYTES / (1024 * 1024))} MB).`);
+    }
+
+    const originalName = String(payload.filename || 'upload.png').trim();
+    const ext = path.extname(originalName).toLowerCase() || '.png';
+    if (!['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'].includes(ext)) {
+        throw new Error(`Unsupported file type "${ext}". Use PNG, JPG, WebP, BMP, or GIF.`);
+    }
+
+    const isTft = disp.type === 'tft_lvgl';
+    const outDir = isTft ? path.join(paths.keymapDir, 'image') : paths.settingsDir;
+    fs.mkdirSync(outDir, { recursive: true });
+    const tmpInputPath = path.join(outDir, `_upload_src${ext}`);
+    fs.writeFileSync(tmpInputPath, buf);
+
+    const side = ['slave', 'master', 'both'].includes(payload.side) ? payload.side : (isTft ? 'master' : 'slave');
+    const fit = ['contain', 'cover', 'stretch'].includes(payload.fit) ? payload.fit : 'contain';
+    const dither = payload.dither === 'threshold' ? 'threshold' : 'floyd';
+    const threshold = clampInt(payload.threshold, 0, 255, 128);
+    const invert = payload.invert ? 1 : 0;
+    const maxFrames = clampInt(payload.maxFrames, 1, 60, 24);
+    const delayOverride = clampInt(payload.delayOverride, 0, 5000, 0);
+    const format = ['rgb565', 'pal256', 'pal16'].includes(payload.format) ? payload.format : 'rgb565';
+    const width = isTft ? clampInt(disp.tft?.width, 32, 480, 172) : 128;
+    const height = isTft ? clampInt(disp.tft?.height, 32, 480, 320) : 32;
+
+    try {
+        const cmdParts = [
+            'python3',
+            shellQuote(toMsysPath(CONVERTER_SCRIPT)),
+            '--mode', isTft ? 'tft' : 'oled',
+            '--input', shellQuote(toMsysPath(tmpInputPath)),
+            '--out-dir', shellQuote(toMsysPath(outDir)),
+            '--width', String(width),
+            '--height', String(height),
+            '--fit', fit,
+            '--dither', dither,
+            '--threshold', String(threshold),
+            '--invert', String(invert),
+            '--max-frames', String(maxFrames),
+            '--delay-override', String(delayOverride),
+            '--side', side,
+            '--format', format,
+            '--repo-root', shellQuote(toMsysPath(repoRoot)),
+        ];
+        const { stdout } = await runMsysCommand(repoRoot, cmdParts.join(' '), 120000);
+        const jsonLine = stdout.split(/\r?\n/).map((l) => l.trim()).reverse().find((l) => l.startsWith('{') && l.endsWith('}'));
+        if (!jsonLine) {
+            throw new Error(`Converter returned unexpected output: ${stdout.slice(0, 400)}`);
+        }
+        const conv = JSON.parse(jsonLine);
+        if (!conv.ok) {
+            throw new Error(conv.error || 'Image conversion failed.');
+        }
+
+        const previewRelPath = path.relative(repoRoot, conv.previewPath).replace(/\\/g, '/');
+
+        if (!isTft) {
+            const headerRelPath = path.relative(repoRoot, conv.headerPath).replace(/\\/g, '/');
+            disp.managedOled = true;
+            disp.media = {
+                enabled: true,
+                mode: 'oled',
+                originalName,
+                side,
+                fit,
+                dither,
+                threshold,
+                invert: Boolean(invert),
+                maxFrames,
+                delayOverride,
+                width: conv.width,
+                height: conv.height,
+                frames: conv.frames,
+                isAnimated: conv.isAnimated,
+                bytes: conv.bytes,
+                headerRelPath,
+                previewRelPath,
+                updatedAt: new Date().toISOString(),
+            };
+            settings.display = disp;
+            saveDisplayConfig(repoRoot, keyboard, keymap, { display: disp });
+        } else {
+            const qgfCRelPath = path.relative(repoRoot, conv.qgfCPath).replace(/\\/g, '/');
+            const qgfHRelPath = path.relative(repoRoot, conv.qgfHPath).replace(/\\/g, '/');
+
+            // Ensure SRC += image/ergokeeb_media.qgf.c in keymap rules.mk
+            if (fs.existsSync(paths.keymapRulesMkPath)) {
+                let rmk = fs.readFileSync(paths.keymapRulesMkPath, 'utf8');
+                if (!/image\/ergokeeb_media\.qgf\.c/.test(rmk)) {
+                    rmk = rmk.trimEnd() + '\nSRC += image/ergokeeb_media.qgf.c\n';
+                    fs.writeFileSync(paths.keymapRulesMkPath, rmk, 'utf8');
+                }
+            }
+
+            // Ensure pal256 support in config.h if needed
+            if (format === 'pal256' && fs.existsSync(paths.configHPath)) {
+                let cfg = fs.readFileSync(paths.configHPath, 'utf8');
+                if (!/QUANTUM_PAINTER_SUPPORTS_256_PALETTE/.test(cfg)) {
+                    cfg = cfg.trimEnd() + '\n#define QUANTUM_PAINTER_SUPPORTS_256_PALETTE TRUE\n';
+                    fs.writeFileSync(paths.configHPath, cfg, 'utf8');
+                }
+            }
+
+            updateTftKeymapForMedia(paths.keymapCPath, conv.isAnimated);
+
+            disp.media = {
+                enabled: true,
+                mode: 'tft_lvgl',
+                originalName,
+                side,
+                fit,
+                format,
+                maxFrames,
+                delayOverride,
+                width: conv.width,
+                height: conv.height,
+                frames: conv.frames,
+                isAnimated: conv.isAnimated,
+                bytes: conv.bytes,
+                qgfCRelPath,
+                qgfHRelPath,
+                previewRelPath,
+                updatedAt: new Date().toISOString(),
+            };
+            settings.display = disp;
+            fs.writeFileSync(paths.settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf8');
+        }
+    } finally {
+        try {
+            if (fs.existsSync(tmpInputPath)) fs.unlinkSync(tmpInputPath);
+        } catch {
+            // ignore cleanup errors
+        }
+    }
+
+    return readDisplayConfig(repoRoot, keyboard, keymap);
+}
+
+function removeDisplayMedia(repoRoot, keyboard, keymap) {
+    const { paths, settings } = loadOrSynthesizeSettings(repoRoot, keyboard, keymap);
+    const disp = settings.display || {};
+
+    // Remove OLED generated files
+    for (const f of ['ergokeeb_oled_media.h', 'ergokeeb_media_preview.png', 'ergokeeb_media_preview.gif']) {
+        const p = path.join(paths.settingsDir, f);
+        try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {}
+    }
+
+    // Remove TFT generated files
+    const imgDir = path.join(paths.keymapDir, 'image');
+    for (const f of ['ergokeeb_media.png', 'ergokeeb_media.gif', 'ergokeeb_media.qgf.c', 'ergokeeb_media.qgf.h']) {
+        const p = path.join(imgDir, f);
+        try { if (fs.existsSync(p)) fs.unlinkSync(p); } catch {}
+    }
+
+    // Remove SRC line from keymap rules.mk
+    if (fs.existsSync(paths.keymapRulesMkPath)) {
+        const rmk = fs.readFileSync(paths.keymapRulesMkPath, 'utf8');
+        const cleaned = rmk.replace(/^\s*SRC\s*\+?=\s*image\/ergokeeb_media\.qgf\.c\s*\r?\n?/gm, '');
+        if (cleaned !== rmk) fs.writeFileSync(paths.keymapRulesMkPath, cleaned, 'utf8');
+    }
+
+    // Restore TFT keymap.c draw block
+    restoreTftKeymapAfterMediaRemoval(paths.keymapCPath);
+
+    disp.media = null;
+    settings.display = disp;
+    saveDisplayConfig(repoRoot, keyboard, keymap, { display: disp });
+    return readDisplayConfig(repoRoot, keyboard, keymap);
+}
+
 module.exports = {
     generateOledDisplayHeader,
     readDisplayConfig,
     saveDisplayConfig,
+    uploadDisplayMedia,
+    removeDisplayMedia,
 };

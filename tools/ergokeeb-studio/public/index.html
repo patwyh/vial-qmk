@@ -1016,6 +1016,92 @@
             </div>
           </div>
 
+          <div class="card hidden" id="dispMediaCard">
+            <div class="card-header">
+              <div>
+                <h2>Custom Display Image / Animated GIF</h2>
+                <p class="card-desc" style="margin-bottom:0;">Upload a static image (PNG/JPG/WebP/BMP) or animated <strong>GIF</strong> to display on your keyboard screen. Automatically converts to OLED 1-bit C header or TFT Quantum Painter QGF format.</p>
+              </div>
+              <span class="pill pill-violet" id="dispMediaBadge">NONE</span>
+            </div>
+
+            <div class="media-dropzone" id="dispMediaDropzone">
+              <input type="file" id="dispMediaFileInput" accept=".png,.jpg,.jpeg,.webp,.bmp,.gif,image/*" />
+              <div class="media-dropzone-text">
+                <strong>Click to choose</strong> or drag &amp; drop an image / GIF here
+                <div class="half-meta" id="dispMediaFileInfo">Max 5 MB · Supports PNG, JPG, WebP, BMP, animated GIF</div>
+              </div>
+            </div>
+
+            <div class="form-row-4" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px;">
+              <div class="form-group">
+                <label for="dispMediaSide">Display On</label>
+                <select id="dispMediaSide">
+                  <option value="slave">Slave Half</option>
+                  <option value="master">Master Half</option>
+                  <option value="both">Both Halves</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="dispMediaFit">Resize / Fit Mode</label>
+                <select id="dispMediaFit">
+                  <option value="contain">Contain (Letterbox)</option>
+                  <option value="cover">Cover (Crop to Fill)</option>
+                  <option value="stretch">Stretch</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="dispMediaMaxFrames">Max GIF Frames</label>
+                <input type="number" id="dispMediaMaxFrames" min="1" max="60" value="24" />
+              </div>
+              <div class="form-group">
+                <label for="dispMediaDelayOverride">Frame Delay (ms, 0=auto)</label>
+                <input type="number" id="dispMediaDelayOverride" min="0" max="5000" step="10" value="0" />
+              </div>
+            </div>
+
+            <div id="dispMediaTftOpts" class="form-row-2 hidden">
+              <div class="form-group">
+                <label for="dispMediaFormat">TFT QGF Format</label>
+                <select id="dispMediaFormat">
+                  <option value="rgb565">RGB565 (Full Color)</option>
+                  <option value="pal256">PAL256 (Compact for GIFs)</option>
+                  <option value="pal16">PAL16 (Ultra-Compact)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>Output Files</label>
+                <div class="half-meta mono" style="padding-top:8px;">keymaps/&lt;km&gt;/image/ergokeeb_media.qgf.{c,h}</div>
+              </div>
+            </div>
+
+            <div id="dispMediaOledOpts" class="form-row-3 hidden" style="align-items:end;">
+              <div class="form-group">
+                <label for="dispMediaDither">OLED B/W Conversion</label>
+                <select id="dispMediaDither">
+                  <option value="floyd">Floyd-Steinberg Dither</option>
+                  <option value="threshold">Hard Threshold</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="dispMediaThreshold">Threshold (0–255)</label>
+                <input type="number" id="dispMediaThreshold" min="0" max="255" value="128" />
+              </div>
+              <label class="toggle-row" style="height:38px;">
+                <span>Invert Black / White</span>
+                <input type="checkbox" id="dispMediaInvert" />
+              </label>
+            </div>
+
+            <div class="inline-actions" style="margin-top:10px;flex-wrap:wrap;justify-content:space-between;">
+              <div class="inline-actions">
+                <button type="button" id="btnUploadDisplayMedia" class="btn btn-primary" disabled>Upload &amp; Convert to Firmware</button>
+                <button type="button" id="btnRemoveDisplayMedia" class="btn btn-danger hidden">Remove Media</button>
+              </div>
+              <span class="half-meta mono" id="dispMediaMeta">No custom media installed.</span>
+            </div>
+          </div>
+
           <div class="grid-2">
             <div class="card">
               <div class="card-header">
