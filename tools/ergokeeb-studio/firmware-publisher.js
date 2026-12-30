@@ -4,6 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { discoverAllKeyboards } = require('./keyboard-manager');
+const { getSavedGuide, saveGuideToKeyboard, extractKeyboardGuideSpec, renderPrintableGuideHtml } = require('./guide-manager');
 
 const FIRMWARE_REL_DIR = 'public-configurator/firmware';
 const MANIFEST_REL_PATH = 'public-configurator/firmware/manifest.json';
@@ -105,7 +106,8 @@ function pruneDirRecursive(rootDir, currentDir, keepSet) {
             continue;
         }
         if (keepSet.has(rel)) continue;
-        if (!entry.name.toLowerCase().endsWith('.uf2')) continue;
+        const lower = entry.name.toLowerCase();
+        if (!lower.endsWith('.uf2') && !lower.endsWith('.html') && !lower.endsWith('.md')) continue;
         try {
             fs.unlinkSync(full);
         } catch {
@@ -129,6 +131,8 @@ function pruneUnreferencedFiles(repoRoot, manifest) {
                 if (rp) keep.add(rp);
             }
         }
+        if (rel.manual?.htmlRelPath) keep.add(toPosix(rel.manual.htmlRelPath));
+        if (rel.manual?.mdRelPath) keep.add(toPosix(rel.manual.mdRelPath));
     }
     pruneDirRecursive(fwDir, fwDir, keep);
 }
@@ -289,6 +293,52 @@ function annotateFileList(fwDir, files) {
     });
 }
 
+function writeManualFilesForRelease(repoRoot, releaseId, markdown, html) {
+    const fwDir = getFirmwareDir(repoRoot);
+    const manualsDir = path.join(fwDir, 'manuals');
+    fs.mkdirSync(manualsDir, { recursive: true });
+
+    const safeId = slugifySegment(releaseId, 'keyboard').replace(/\./g, '_');
+    const htmlFilename = `${safeId}_manual.html`;
+    const mdFilename = `${safeId}_manual.md`;
+    const htmlRelPath = `manuals/${htmlFilename}`;
+    const mdRelPath = `manuals/${mdFilename}`;
+
+    const mdBuf = Buffer.from(String(markdown || ''), 'utf8');
+    const htmlBuf = Buffer.from(String(html || ''), 'utf8');
+
+    fs.writeFileSync(path.join(fwDir, htmlRelPath), htmlBuf);
+    fs.writeFileSync(path.join(fwDir, mdRelPath), mdBuf);
+
+    return {
+        htmlFilename,
+        htmlRelPath,
+        htmlUrl: buildFirmwareUrl(htmlRelPath),
+        htmlSizeBytes: htmlBuf.length,
+        htmlSha256Short: crypto.createHash('sha256').update(htmlBuf).digest('hex').slice(0, 12),
+        mdFilename,
+        mdRelPath,
+        mdUrl: buildFirmwareUrl(mdRelPath),
+        mdSizeBytes: mdBuf.length,
+        mdSha256Short: crypto.createHash('sha256').update(mdBuf).digest('hex').slice(0, 12),
+    };
+}
+
+function annotateManual(fwDir, manual) {
+    if (!manual || typeof manual !== 'object') return null;
+    const htmlRel = toPosix(manual.htmlRelPath || '');
+    const mdRel = toPosix(manual.mdRelPath || '');
+    return {
+        ...manual,
+        htmlRelPath: htmlRel,
+        mdRelPath: mdRel,
+        htmlUrl: manual.htmlUrl || (htmlRel ? buildFirmwareUrl(htmlRel) : ''),
+        mdUrl: manual.mdUrl || (mdRel ? buildFirmwareUrl(mdRel) : ''),
+        htmlExistsOnDisk: Boolean(htmlRel && fs.existsSync(path.join(fwDir, htmlRel))),
+        mdExistsOnDisk: Boolean(mdRel && fs.existsSync(path.join(fwDir, mdRel))),
+    };
+}
+
 async function getFirmwareManifest(repoRoot) {
     const manifest = readRawManifest(repoRoot);
     const fwDir = getFirmwareDir(repoRoot);
@@ -296,6 +346,7 @@ async function getFirmwareManifest(repoRoot) {
     const annotatedReleases = manifest.releases.map((rel) => ({
         ...rel,
         files: annotateFileList(fwDir, rel.files),
+        manual: annotateManual(fwDir, rel.manual),
         history: (rel.history || []).map((h) => ({
             ...h,
             files: annotateFileList(fwDir, h.files),
@@ -429,6 +480,34 @@ async function markArtifactAsLatest(repoRoot, options = {}) {
 
     const writtenFiles = preparedFiles.map((item) => writePreparedUf2(repoRoot, item));
 
+    // Preserve existing published manual, or auto-attach saved QUICK_SETUP_GUIDE.md if present
+    let manual = prev?.manual || null;
+    if (!manual) {
+        try {
+            const saved = getSavedGuide(repoRoot, keyboard, keymap);
+            if (saved?.exists && saved.markdown.trim()) {
+                let htmlContent = '';
+                if (saved.htmlPath && fs.existsSync(saved.htmlPath)) {
+                    htmlContent = fs.readFileSync(saved.htmlPath, 'utf8');
+                }
+                if (!htmlContent.trim()) {
+                    const spec = extractKeyboardGuideSpec(repoRoot, keyboard, keymap);
+                    htmlContent = renderPrintableGuideHtml(saved.markdown, spec);
+                }
+                const written = writeManualFilesForRelease(repoRoot, releaseId, saved.markdown, htmlContent);
+                manual = {
+                    title: `${displayName} — Quick Setup Guide`,
+                    language: 'en',
+                    engine: 'local',
+                    updatedAt: saved.updatedAt || new Date().toISOString(),
+                    ...written,
+                };
+            }
+        } catch {
+            // Non-fatal: manual can still be published later from the Guide tab
+        }
+    }
+
     const release = {
         id: releaseId,
         keyboard,
@@ -441,6 +520,7 @@ async function markArtifactAsLatest(repoRoot, options = {}) {
         eeHands,
         publishedAt: new Date().toISOString(),
         files: writtenFiles,
+        manual,
         history,
     };
 
@@ -559,6 +639,126 @@ async function deleteHistoryEntry(repoRoot, releaseId, historyId) {
     return { ok: true, removedHistoryId: targetHistory, ...status };
 }
 
+async function publishManualForKeyboard(repoRoot, options = {}) {
+    const keyboard = String(options.keyboard || '').trim();
+    const keymap = String(options.keymap || 'default').trim();
+    const markdown = String(options.markdown || '');
+
+    if (!/^ergokeeb\/[a-zA-Z0-9_/-]+$/.test(keyboard) || keyboard.includes('..')) {
+        throw new Error(`Invalid keyboard identifier: "${keyboard}" (must start with ergokeeb/)`);
+    }
+    if (!/^[a-zA-Z0-9_-]+$/.test(keymap) || keymap.includes('..')) {
+        throw new Error(`Invalid keymap identifier: "${keymap}"`);
+    }
+    if (!markdown.trim()) {
+        throw new Error('Manual Markdown content is empty. Generate a guide first.');
+    }
+
+    const boards = discoverAllKeyboards(repoRoot);
+    const boardMeta = boards.find((b) => b.keyboard === keyboard) || null;
+    const releaseId = keyboard.replace(/\//g, '_');
+
+    const language = String(options.language || 'en').trim();
+    const style = String(options.style || 'customer_card').trim();
+    const engine = String(options.engine || 'local').trim();
+    const configuratorUrl = String(options.configuratorUrl || CONFIGURATOR_URL).trim();
+
+    let html = String(options.html || '').trim();
+    let spec = null;
+    try {
+        spec = extractKeyboardGuideSpec(repoRoot, keyboard, keymap);
+    } catch {
+        spec = { keyboard, keyboardName: boardMeta?.displayName || keyboard };
+    }
+    if (!html) {
+        html = renderPrintableGuideHtml(markdown, spec, { language, configuratorUrl });
+    }
+
+    const displayName = String(
+        options.displayName || boardMeta?.displayName || spec?.keyboardName || keyboard.replace(/^ergokeeb\//, '')
+    ).trim();
+
+    // Optionally persist QUICK_SETUP_GUIDE.{md,html} into the keyboard directory as well
+    if (options.saveToBoard !== false) {
+        try {
+            saveGuideToKeyboard(repoRoot, keyboard, keymap, markdown, html);
+        } catch {
+            // Continue publishing even if board-folder copy cannot be written
+        }
+    }
+
+    const written = writeManualFilesForRelease(repoRoot, releaseId, markdown, html);
+    const manual = {
+        title: String(options.title || `${displayName} — Quick Setup Guide`).trim(),
+        language,
+        style,
+        engine,
+        updatedAt: new Date().toISOString(),
+        ...written,
+    };
+
+    const manifest = readRawManifest(repoRoot);
+    const existingIdx = manifest.releases.findIndex((r) => r.id === releaseId || r.keyboard === keyboard);
+
+    let release;
+    if (existingIdx >= 0) {
+        release = {
+            ...manifest.releases[existingIdx],
+            manual,
+        };
+        manifest.releases[existingIdx] = release;
+    } else {
+        release = {
+            id: releaseId,
+            keyboard,
+            keymap,
+            displayName,
+            version: 'manual',
+            notes: '',
+            pointingType: String(boardMeta?.pointingType || 'none'),
+            processor: String(boardMeta?.processor || 'RP2040'),
+            eeHands: false,
+            publishedAt: new Date().toISOString(),
+            files: [],
+            manual,
+            history: [],
+        };
+        manifest.releases.push(release);
+    }
+
+    manifest.releases.sort((a, b) => String(a.displayName || '').localeCompare(String(b.displayName || '')));
+    manifest.schemaVersion = 2;
+    manifest.updatedAt = new Date().toISOString();
+
+    writeRawManifest(repoRoot, manifest);
+    pruneUnreferencedFiles(repoRoot, manifest);
+
+    const status = await getFirmwareManifest(repoRoot);
+    return { ok: true, release, manual, ...status };
+}
+
+async function removeManualForKeyboard(repoRoot, releaseId) {
+    const target = String(releaseId || '').trim();
+    if (!target) {
+        throw new Error('Release ID is required.');
+    }
+    const manifest = readRawManifest(repoRoot);
+    const relIdx = manifest.releases.findIndex((r) => r.id === target || r.keyboard === target);
+    if (relIdx < 0) {
+        throw new Error(`Published release "${target}" not found.`);
+    }
+    manifest.releases[relIdx] = {
+        ...manifest.releases[relIdx],
+        manual: null,
+    };
+    manifest.updatedAt = new Date().toISOString();
+    writeRawManifest(repoRoot, manifest);
+    pruneUnreferencedFiles(repoRoot, manifest);
+
+    const status = await getFirmwareManifest(repoRoot);
+    return { ok: true, removedReleaseId: target, ...status };
+}
+
 async function removeLatestRelease(repoRoot, releaseId) {
     const target = String(releaseId || '').trim();
     if (!target) {
@@ -651,6 +851,8 @@ module.exports = {
     markArtifactAsLatest,
     promoteHistoryToLatest,
     deleteHistoryEntry,
+    publishManualForKeyboard,
+    removeManualForKeyboard,
     removeLatestRelease,
     uploadLatestToConfigurator,
 };

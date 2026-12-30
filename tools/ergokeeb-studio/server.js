@@ -43,6 +43,8 @@ const {
     markArtifactAsLatest,
     promoteHistoryToLatest,
     deleteHistoryEntry,
+    publishManualForKeyboard,
+    removeManualForKeyboard,
     removeLatestRelease,
     uploadLatestToConfigurator,
 } = require('./firmware-publisher');
@@ -56,6 +58,7 @@ const MINGW_GCC = 'C:\\QMK_MSYS\\mingw64\\bin\\gcc.exe';
 
 const MIME_TYPES = {
     '.html': 'text/html; charset=utf-8',
+    '.md': 'text/markdown; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
     '.js': 'application/javascript; charset=utf-8',
     '.json': 'application/json; charset=utf-8',
@@ -942,6 +945,37 @@ async function handleApi(req, res, urlObj) {
             const releaseId = decodeURIComponent(delHistMatch[1]);
             const historyId = decodeURIComponent(delHistMatch[2]);
             const result = await deleteHistoryEntry(REPO_ROOT, releaseId, historyId);
+            return sendJson(res, 200, result);
+        } catch (err) {
+            return sendJson(res, 404, { error: err.message });
+        }
+    }
+
+    // POST /api/releases/publish-manual
+    if (req.method === 'POST' && pathname === '/api/releases/publish-manual') {
+        try {
+            const body = await readJsonBody(req);
+            const result = await publishManualForKeyboard(REPO_ROOT, body);
+            if (body.uploadNow) {
+                const displayName = result.release?.displayName || body.keyboard || 'keyboard';
+                const uploadRes = await uploadLatestToConfigurator(REPO_ROOT, {
+                    includeConfiguratorUi: Boolean(body.includeConfiguratorUi),
+                    commitMessage: `docs(manual): publish AI setup guide for ${displayName}`,
+                });
+                return sendJson(res, 200, { ...uploadRes, release: result.release, manual: result.manual });
+            }
+            return sendJson(res, 200, result);
+        } catch (err) {
+            return sendJson(res, 400, { error: err.message });
+        }
+    }
+
+    // DELETE /api/releases/:id/manual
+    const delManualMatch = req.method === 'DELETE' && pathname.match(/^\/api\/releases\/([^/]+)\/manual$/);
+    if (delManualMatch) {
+        try {
+            const releaseId = decodeURIComponent(delManualMatch[1]);
+            const result = await removeManualForKeyboard(REPO_ROOT, releaseId);
             return sendJson(res, 200, result);
         } catch (err) {
             return sendJson(res, 404, { error: err.message });

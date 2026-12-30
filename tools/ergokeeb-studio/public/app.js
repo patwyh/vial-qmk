@@ -1545,10 +1545,12 @@ function renderPublishedReleases() {
   for (const rel of releases) {
     const card = document.createElement('div');
     card.className = 'published-release-card';
-    const primary = (rel.files || [])[0];
-    const totalKb = (rel.files || []).reduce((acc, f) => acc + (f.sizeBytes || 0), 0) / 1024;
-    const filesLabel = rel.eeHands ? `${(rel.files || []).length} files (EE_HANDS)` : '1 file';
+    const files = Array.isArray(rel.files) ? rel.files : [];
+    const primary = files[0];
+    const totalKb = files.reduce((acc, f) => acc + (f.sizeBytes || 0), 0) / 1024;
+    const filesLabel = !files.length ? 'Manual only' : rel.eeHands ? `${files.length} files (EE_HANDS)` : '1 file';
     const historyList = Array.isArray(rel.history) ? rel.history : [];
+    const hasManual = Boolean(rel.manual && (rel.manual.htmlUrl || rel.manual.mdUrl));
 
     card.innerHTML = `
       <div class="published-release-row">
@@ -1557,13 +1559,17 @@ function renderPublishedReleases() {
             <span>${escapeHtml(rel.displayName || rel.keyboard)}</span>
             <span class="pill pill-cyan">${escapeHtml(rel.version || 'latest')}</span>
             ${rel.eeHands ? '<span class="pill pill-violet">L+R</span>' : ''}
+            ${hasManual ? '<span class="pill pill-emerald">📘 MANUAL</span>' : ''}
             ${historyList.length ? `<span class="pill pill-amber">${historyList.length} OLD</span>` : ''}
           </div>
           <div class="published-release-meta mono">
-            ${escapeHtml(rel.keyboard)}:${escapeHtml(rel.keymap)} · ${filesLabel} · ${totalKb.toFixed(1)} KB${primary?.sha256Short ? ` · ${primary.sha256Short}` : ''}
+            ${escapeHtml(rel.keyboard)}:${escapeHtml(rel.keymap)} · ${filesLabel}${files.length ? ` · ${totalKb.toFixed(1)} KB` : ''}${primary?.sha256Short ? ` · ${primary.sha256Short}` : ''}
           </div>
         </div>
-        <button type="button" class="btn btn-xs btn-danger btn-remove-release">Remove</button>
+        <div class="artifact-actions">
+          ${hasManual ? '<button type="button" class="btn btn-xs btn-secondary btn-remove-manual">Remove Manual</button>' : ''}
+          <button type="button" class="btn btn-xs btn-danger btn-remove-release">Remove</button>
+        </div>
       </div>
       ${historyList.length ? `
         <details class="pub-history-details">
@@ -1572,6 +1578,18 @@ function renderPublishedReleases() {
         </details>
       ` : ''}
     `;
+
+    card.querySelector('.btn-remove-manual')?.addEventListener('click', async () => {
+      if (!confirm(`Remove the published manual for "${rel.displayName}" from config.ergokeeb.com?`)) return;
+      try {
+        const res = await api(`/api/releases/${encodeURIComponent(rel.id)}/manual`, { method: 'DELETE' });
+        Studio.releasesData = res;
+        renderPublishedReleases();
+        showToast(`Removed manual for ${rel.displayName}.`, 'info');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
 
     card.querySelector('.btn-remove-release').addEventListener('click', async () => {
       if (!confirm(`Remove "${rel.displayName}" (and its archived history) from config.ergokeeb.com downloads?`)) return;
@@ -1653,6 +1671,7 @@ async function loadPublishedReleases() {
     showToast(`Failed to load published releases: ${err.message}`, 'error');
   }
 }
+window.loadPublishedReleases = loadPublishedReleases;
 
 function appendPublishLog(lines) {
   const pre = $('publishUploadLog');

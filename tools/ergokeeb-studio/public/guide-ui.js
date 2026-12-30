@@ -6,6 +6,8 @@
     config: null,
     markdown: '',
     html: '',
+    engineUsed: 'local',
+    provider: 'local',
     viewMode: 'preview', // preview | markdown
     generating: false,
     dirtyMd: false,
@@ -281,6 +283,8 @@
       guideState.spec = res.spec;
       guideState.markdown = res.markdown;
       guideState.html = res.html;
+      guideState.engineUsed = res.engineUsed || 'local';
+      guideState.provider = res.provider || 'local';
       guideState.dirtyMd = false;
       guideState.viewMode = 'preview';
 
@@ -417,6 +421,55 @@
         showToast(`Save failed: ${err.message}`, 'error');
       }
     });
+
+    async function publishGuide(uploadNow) {
+      if (!guideState.markdown) return showToast('Generate or load a guide first.', 'error');
+      if (guideState.dirtyMd || !guideState.html) await refreshHtmlFromMarkdown();
+
+      const btn = el(uploadNow ? 'btnPublishAndUploadGuide' : 'btnPublishGuideToSite');
+      const prevText = btn ? btn.textContent : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = uploadNow ? 'Publishing & Uploading…' : 'Publishing…';
+      }
+      try {
+        const res = await api('/api/releases/publish-manual', {
+          method: 'POST',
+          body: JSON.stringify({
+            keyboard: Studio.keyboard,
+            keymap: Studio.keymap,
+            markdown: guideState.markdown,
+            html: guideState.html,
+            language: el('guideLanguage')?.value || 'en',
+            style: el('guideStyle')?.value || 'customer_card',
+            engine: guideState.engineUsed === 'ai' ? guideState.provider : 'local',
+            configuratorUrl: el('guideConfiguratorUrl')?.value.trim() || 'https://config.ergokeeb.com/',
+            saveToBoard: true,
+            uploadNow: Boolean(uploadNow),
+          }),
+        });
+        showToast(
+          uploadNow
+            ? `Published & pushed manual for ${res.release?.displayName || Studio.keyboard} to config.ergokeeb.com!`
+            : `Published manual for ${res.release?.displayName || Studio.keyboard} to Firmware Downloads (ready to upload).`,
+          'success'
+        );
+        await loadGuide(true);
+        if (typeof window.loadPublishedReleases === 'function') {
+          await window.loadPublishedReleases();
+        }
+      } catch (err) {
+        showToast(`Publish failed: ${err.message}`, 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = prevText;
+        }
+      }
+    }
+
+    el('btnPublishGuideToSite')?.addEventListener('click', () => publishGuide(false));
+    el('btnPublishAndUploadGuide')?.addEventListener('click', () => publishGuide(true));
   }
 
   window.addEventListener('DOMContentLoaded', () => {
