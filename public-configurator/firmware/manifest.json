@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-30T03:30:31.118Z",
+  "updatedAt": "2026-12-30T03:58:26.681Z",
   "releases": [
     {
       "id": "ergokeeb_rev4_1_trackpad_standard",
@@ -292,6 +292,32 @@
         "mdSizeBytes": 3880,
         "mdSha256Short": "f2dd3bb71cb1"
       }
+    },
+    {
+      "id": "ergokeeb_ekcorne_tp_r",
+      "keyboard": "ergokeeb/ekcorne_tp_r",
+      "keymap": "default",
+      "displayName": "EKCorne Trackpad Right",
+      "version": "v2026.12.30",
+      "notes": "",
+      "pointingType": "trackpad",
+      "processor": "RP2040",
+      "eeHands": false,
+      "publishedAt": "2026-12-30T03:58:26.681Z",
+      "files": [
+        {
+          "filename": "ergokeeb_ekcorne_tp_r_default.uf2",
+          "relPath": "ergokeeb_ekcorne_tp_r_default.uf2",
+          "role": "standard",
+          "label": "Standard UF2",
+          "url": "./firmware/ergokeeb_ekcorne_tp_r_default.uf2",
+          "sizeBytes": 188928,
+          "sha256": "5b4ba15801a170e32f1def2da47197445a8dc851eb9ce6d5b557683cacee3ad5",
+          "sha256Short": "5b4ba15801a1"
+        }
+      ],
+      "manual": null,
+      "history": []
     }
   ]
 }
