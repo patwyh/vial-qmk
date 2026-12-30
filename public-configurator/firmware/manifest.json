@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-30T04:05:47.850Z",
+  "updatedAt": "2026-12-30T04:10:38.610Z",
   "releases": [
     {
       "id": "ergokeeb_ekbox",
@@ -280,7 +280,7 @@
         "language": "en",
         "style": "customer_card",
         "engine": "local",
-        "updatedAt": "2026-12-30T04:05:47.849Z",
+        "updatedAt": "2026-12-30T04:10:38.609Z",
         "htmlFilename": "ergokeeb_ekcorne_tp_r_manual.html",
         "htmlRelPath": "manuals/ergokeeb_ekcorne_tp_r_manual.html",
         "htmlUrl": "./firmware/manuals/ergokeeb_ekcorne_tp_r_manual.html",
