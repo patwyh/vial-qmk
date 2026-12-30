@@ -1014,26 +1014,37 @@
                 <div class="oled-screen" id="oledPreviewSlave"></div>
               </div>
             </div>
+            <div class="disp-preview-controls hidden" id="dispPreviewControls">
+              <div id="dispPreviewLayerWrap" class="hidden" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="bridge-label">PREVIEW LAYER</span>
+                <div class="sim-layer-pills" id="dispPreviewLayerPills"></div>
+              </div>
+              <div id="dispPreviewSlideWrap" class="hidden" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="pill pill-cyan" id="dispPreviewSlideInfo">Slide 1 / 1</span>
+                <button type="button" class="btn btn-xs btn-secondary" id="btnDispNextSlide">Next Slide ▸</button>
+              </div>
+            </div>
           </div>
 
           <div class="card hidden" id="dispMediaCard">
             <div class="card-header">
               <div>
-                <h2>Custom Display Image / Animated GIF</h2>
-                <p class="card-desc" style="margin-bottom:0;">Upload a static image (PNG/JPG/WebP/BMP) or animated <strong>GIF</strong> to display on your keyboard screen. Automatically converts to OLED 1-bit C header or TFT Quantum Painter QGF format.</p>
+                <h2>Custom Display Media Library (Image / GIF / Slideshow / Per-Layer)</h2>
+                <p class="card-desc" style="margin-bottom:0;">Upload one or more images/animated <strong>GIFs</strong>, then choose <strong>Single</strong>, <strong>Multi-Image Slideshow</strong>, or <strong>Specific Image per Layer</strong>. Automatically embeds into OLED 1-bit C header or TFT Quantum Painter QGF files.</p>
               </div>
-              <span class="pill pill-violet" id="dispMediaBadge">NONE</span>
+              <span class="pill pill-violet" id="dispMediaBadge">0 ITEMS</span>
             </div>
 
-            <div class="media-dropzone" id="dispMediaDropzone">
-              <input type="file" id="dispMediaFileInput" accept=".png,.jpg,.jpeg,.webp,.bmp,.gif,image/*" />
-              <div class="media-dropzone-text">
-                <strong>Click to choose</strong> or drag &amp; drop an image / GIF here
-                <div class="half-meta" id="dispMediaFileInfo">Max 5 MB · Supports PNG, JPG, WebP, BMP, animated GIF</div>
+            <!-- Playback Mode & Controls -->
+            <div class="form-row-4" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px;">
+              <div class="form-group">
+                <label for="dispMediaPlayMode">Playback Mode</label>
+                <select id="dispMediaPlayMode">
+                  <option value="single">Single Image / GIF</option>
+                  <option value="slideshow">Multi-Image Slideshow</option>
+                  <option value="per_layer">Specific Image per Layer</option>
+                </select>
               </div>
-            </div>
-
-            <div class="form-row-4" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px;">
               <div class="form-group">
                 <label for="dispMediaSide">Display On</label>
                 <select id="dispMediaSide">
@@ -1042,6 +1053,28 @@
                   <option value="both">Both Halves</option>
                 </select>
               </div>
+              <div class="form-group" id="dispMediaSlideMsGroup">
+                <label for="dispMediaSlideMs">Slide Interval (ms)</label>
+                <input type="number" id="dispMediaSlideMs" min="500" max="60000" step="500" value="5000" />
+              </div>
+              <div class="form-group hidden" id="dispMediaFallbackGroup">
+                <label for="dispMediaFallbackId">Unassigned Layer Shows</label>
+                <select id="dispMediaFallbackId">
+                  <option value="">Normal Text / HUD</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Upload Dropzone (Supports Multiple Files) -->
+            <div class="media-dropzone" id="dispMediaDropzone">
+              <input type="file" id="dispMediaFileInput" accept=".png,.jpg,.jpeg,.webp,.bmp,.gif,image/*" multiple />
+              <div class="media-dropzone-text">
+                <strong>Click to choose</strong> or drag &amp; drop one or more images / GIFs here
+                <div class="half-meta" id="dispMediaFileInfo">Max 5 MB each · Supports PNG, JPG, WebP, BMP, animated GIF (multi-select enabled)</div>
+              </div>
+            </div>
+
+            <div class="form-row-3" style="margin-top:12px;">
               <div class="form-group">
                 <label for="dispMediaFit">Resize / Fit Mode</label>
                 <select id="dispMediaFit">
@@ -1071,7 +1104,7 @@
               </div>
               <div class="form-group">
                 <label>Output Files</label>
-                <div class="half-meta mono" style="padding-top:8px;">keymaps/&lt;km&gt;/image/ergokeeb_media.qgf.{c,h}</div>
+                <div class="half-meta mono" style="padding-top:8px;">keymaps/&lt;km&gt;/ergokeeb_tft_media.h + image/*.qgf.{c,h}</div>
               </div>
             </div>
 
@@ -1094,11 +1127,30 @@
             </div>
 
             <div class="inline-actions" style="margin-top:10px;flex-wrap:wrap;justify-content:space-between;">
-              <div class="inline-actions">
-                <button type="button" id="btnUploadDisplayMedia" class="btn btn-primary" disabled>Upload &amp; Convert to Firmware</button>
-                <button type="button" id="btnRemoveDisplayMedia" class="btn btn-danger hidden">Remove Media</button>
+              <div class="inline-actions" style="flex-wrap:wrap;">
+                <button type="button" id="btnUploadDisplayMedia" class="btn btn-primary" disabled>Upload &amp; Add to Library</button>
+                <button type="button" id="btnSaveDisplayMediaCfg" class="btn btn-emerald">Apply Mode &amp; Mapping</button>
+                <button type="button" id="btnRemoveDisplayMedia" class="btn btn-danger hidden">Clear All Media</button>
               </div>
               <span class="half-meta mono" id="dispMediaMeta">No custom media installed.</span>
+            </div>
+
+            <!-- Uploaded Media Library Grid -->
+            <div class="divider"></div>
+            <div class="card-header" style="margin-bottom:8px;">
+              <span class="half-meta" style="font-weight:700;letter-spacing:0.05em;">MEDIA LIBRARY (ORDER = SLIDESHOW ORDER)</span>
+              <span class="half-meta" id="dispMediaTotalKb">0 KB total</span>
+            </div>
+            <div id="dispMediaLibrary" class="media-library-grid"></div>
+
+            <!-- Per-Layer Image Mapping Grid -->
+            <div id="dispMediaLayerMapSection" class="hidden" style="margin-top:14px;">
+              <div class="divider"></div>
+              <div class="card-header" style="margin-bottom:8px;">
+                <span class="half-meta" style="font-weight:700;letter-spacing:0.05em;">PER-LAYER IMAGE ASSIGNMENT</span>
+                <span class="half-meta">Choose which uploaded image/GIF displays on each active layer</span>
+              </div>
+              <div id="dispMediaLayerMapGrid" class="media-layer-grid"></div>
             </div>
           </div>
 

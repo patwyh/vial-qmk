@@ -196,9 +196,55 @@
   // =========================================================================
   const dispState = {
     data: null,
-    pendingFile: null,
+    pendingFiles: [],
     pendingPreviewUrl: null,
+    previewLayer: 0,
+    slidePreviewIdx: 0,
+    slideTimer: null,
   };
+
+  function clearSlidePreviewTimer() {
+    if (dispState.slideTimer) {
+      clearInterval(dispState.slideTimer);
+      dispState.slideTimer = null;
+    }
+  }
+
+  function resolvePreviewMediaItem(media) {
+    if (!media || !media.enabled || !Array.isArray(media.items) || !media.items.length) return null;
+    if (media.playMode === 'slideshow') {
+      const idx = dispState.slidePreviewIdx % media.items.length;
+      return media.items[idx] || null;
+    }
+    if (media.playMode === 'per_layer') {
+      const mappedId = media.layerMap?.[String(dispState.previewLayer)];
+      if (mappedId) {
+        const hit = media.items.find((it) => it.id === mappedId);
+        if (hit) return hit;
+      }
+      if (media.fallbackItemId) {
+        return media.items.find((it) => it.id === media.fallbackItemId) || null;
+      }
+      return null; // fall back to normal HUD
+    }
+    return media.items.find((it) => it.id === media.activeItemId) || media.items[0] || null;
+  }
+
+  function syncSlideshowTimer() {
+    clearSlidePreviewTimer();
+    const d = dispState.data?.display;
+    const media = d?.media;
+    if (!d?.enabled || d.type === 'none' || !media?.enabled || media.playMode !== 'slideshow' || (media.items || []).length <= 1) {
+      return;
+    }
+    if (dispState.pendingPreviewUrl) return;
+    const interval = Math.max(800, Math.min(60000, Number(media.slideIntervalMs) || 5000));
+    dispState.slideTimer = setInterval(() => {
+      if (Studio.activeTab !== 'display') return;
+      dispState.slidePreviewIdx = (dispState.slidePreviewIdx + 1) % media.items.length;
+      renderDisplayPreview();
+    }, interval);
+  }
 
   function renderDisplayPreview() {
     const d = dispState.data?.display;
@@ -208,12 +254,45 @@
     const sEl = $('oledPreviewSlave');
     const layers = Array.isArray(d.layerNames) && d.layerNames.length ? d.layerNames : ['BASE'];
     const w = d.widgets || {};
-    const activeMediaUrl = dispState.pendingPreviewUrl || (d.media?.enabled ? d.media.previewDataUrl : null);
+    const media = d.media || { items: [] };
+    const previewItem = resolvePreviewMediaItem(media);
+    const activeMediaUrl = dispState.pendingPreviewUrl || previewItem?.previewDataUrl || null;
     const activeMediaSide = dispState.pendingPreviewUrl
       ? ($('dispMediaSide')?.value || (d.type === 'tft_lvgl' ? 'master' : 'slave'))
-      : (d.media?.side || (d.type === 'tft_lvgl' ? 'master' : 'slave'));
+      : (media.side || (d.type === 'tft_lvgl' ? 'master' : 'slave'));
     const showOnMaster = Boolean(activeMediaUrl && (activeMediaSide === 'master' || activeMediaSide === 'both'));
     const showOnSlave = Boolean(activeMediaUrl && (activeMediaSide === 'slave' || activeMediaSide === 'both'));
+
+    // Update preview controls strip (per-layer pills / slideshow indicator)
+    const ctrlBar = $('dispPreviewControls');
+    const layerWrap = $('dispPreviewLayerWrap');
+    const slideWrap = $('dispPreviewSlideWrap');
+    const showLayerCtrl = Boolean(d.enabled && d.type !== 'none' && media.enabled && media.playMode === 'per_layer' && media.items.length);
+    const showSlideCtrl = Boolean(d.enabled && d.type !== 'none' && media.enabled && media.playMode === 'slideshow' && media.items.length);
+    ctrlBar?.classList.toggle('hidden', !showLayerCtrl && !showSlideCtrl);
+    layerWrap?.classList.toggle('hidden', !showLayerCtrl);
+    slideWrap?.classList.toggle('hidden', !showSlideCtrl);
+    if (showLayerCtrl && $('dispPreviewLayerPills')) {
+      const pEl = $('dispPreviewLayerPills');
+      pEl.innerHTML = '';
+      const count = Math.max(6, Math.min(8, layers.length));
+      for (let i = 0; i < count; i++) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `sim-layer-pill ${dispState.previewLayer === i ? 'active' : ''}`;
+        b.textContent = `L${i}`;
+        b.title = `Preview Layer ${i} (${layers[i] || ''})`;
+        b.addEventListener('click', () => {
+          dispState.previewLayer = i;
+          renderDisplayPreview();
+        });
+        pEl.appendChild(b);
+      }
+    }
+    if (showSlideCtrl && $('dispPreviewSlideInfo')) {
+      const idx = (dispState.slidePreviewIdx % media.items.length) + 1;
+      $('dispPreviewSlideInfo').textContent = `Slide ${idx} / ${media.items.length} · ${((media.slideIntervalMs || 5000) / 1000).toFixed(1)}s`;
+    }
 
     if (!d.enabled || d.type === 'none') {
       mEl.className = 'oled-screen';
@@ -223,6 +302,9 @@
       return;
     }
 
+    const previewLyr = showLayerCtrl ? dispState.previewLayer : 0;
+    const previewLyrName = layers[previewLyr] || `L${previewLyr}`;
+
     if (d.type === 'tft_lvgl') {
       if (showOnMaster) {
         mEl.className = 'oled-screen tft-mode has-media';
@@ -231,7 +313,7 @@
         mEl.className = 'oled-screen tft-mode';
         mEl.innerHTML = `
           <div style="text-align:center;font-weight:700;color:#67e8f9;">${escapeHtml(d.brandTitle || 'ERGOKEEB')}</div>
-          <div class="tft-layer-pill">0 ${escapeHtml(layers[0] || 'BASE')}</div>
+          <div class="tft-layer-pill">${previewLyr} ${escapeHtml(previewLyrName)}</div>
           <div class="tft-wpm-ring"><strong>78</strong><span style="color:#64748b">WPM</span></div>
           <div style="text-align:center;font-size:11px;color:#94a3b8">${d.tft?.width || 172}×${d.tft?.height || 320} ST7789</div>
           <div class="tft-mods-row">
@@ -260,7 +342,7 @@
     const leftScroll = Studio.settings?.trackball?.leftScrollDefault !== false;
     const mLines = [];
     if (w.showBrand !== false) mLines.push((d.brandTitle || 'ERGOKEEB').slice(0, 16));
-    if (w.showLayer !== false) mLines.push(`LYR: ${(layers[0] || 'BASE').slice(0, 12)}`);
+    if (w.showLayer !== false) mLines.push(`LYR: ${previewLyrName.slice(0, 12)}`);
     if (w.showTrackballMode !== false || w.showCpi !== false) {
       const sideStr = leftScroll ? 'L:SCRL ' : 'L:CURS ';
       mLines.push(w.showCpi !== false ? `${sideStr}C:${cpi}` : sideStr);
@@ -337,53 +419,177 @@
       $('tftDisplayC').value = res.displayCSource || '';
     }
 
-    // Show Display Media uploader ONLY when display is enabled
+    // Show Display Media library ONLY when display is enabled
     const mediaVisible = Boolean(d.enabled && d.type !== 'none');
     $('dispMediaCard')?.classList.toggle('hidden', !mediaVisible);
     $('dispMediaTftOpts')?.classList.toggle('hidden', !isTft);
     $('dispMediaOledOpts')?.classList.toggle('hidden', isTft);
 
-    const media = d.media;
-    if ($('dispMediaSide')) {
-      $('dispMediaSide').value = media?.side || (isTft ? 'master' : 'slave');
-    }
-    if (media) {
-      if ($('dispMediaFit')) $('dispMediaFit').value = media.fit || 'contain';
-      if ($('dispMediaMaxFrames')) $('dispMediaMaxFrames').value = media.maxFrames ?? 24;
-      if ($('dispMediaDelayOverride')) $('dispMediaDelayOverride').value = media.delayOverride ?? 0;
-      if ($('dispMediaFormat') && media.format) $('dispMediaFormat').value = media.format;
-      if ($('dispMediaDither') && media.dither) $('dispMediaDither').value = media.dither;
-      if ($('dispMediaThreshold') && media.threshold !== undefined) $('dispMediaThreshold').value = media.threshold;
-      if ($('dispMediaInvert')) $('dispMediaInvert').checked = Boolean(media.invert);
+    const media = d.media || { items: [], layerMap: {}, playMode: 'single', side: isTft ? 'master' : 'slave', slideIntervalMs: 5000 };
+    const items = Array.isArray(media.items) ? media.items : [];
+    const playMode = media.playMode || 'single';
+
+    if ($('dispMediaPlayMode')) $('dispMediaPlayMode').value = playMode;
+    if ($('dispMediaSide')) $('dispMediaSide').value = media.side || (isTft ? 'master' : 'slave');
+    if ($('dispMediaSlideMs')) $('dispMediaSlideMs').value = media.slideIntervalMs ?? 5000;
+    $('dispMediaSlideMsGroup')?.classList.toggle('hidden', playMode !== 'slideshow');
+    $('dispMediaFallbackGroup')?.classList.toggle('hidden', playMode !== 'per_layer');
+    $('dispMediaLayerMapSection')?.classList.toggle('hidden', playMode !== 'per_layer');
+
+    // Populate Fallback dropdown
+    const fbSel = $('dispMediaFallbackId');
+    if (fbSel) {
+      fbSel.innerHTML = '<option value="">Normal Text / HUD</option>';
+      items.forEach((it, idx) => {
+        const opt = document.createElement('option');
+        opt.value = it.id;
+        opt.textContent = `#${idx + 1} ${it.originalName}`;
+        if (it.id === media.fallbackItemId) opt.selected = true;
+        fbSel.appendChild(opt);
+      });
     }
 
+    const totalKb = items.reduce((acc, it) => acc + (Number(it.bytes) || 0), 0) / 1024;
     const badge = $('dispMediaBadge');
     const metaEl = $('dispMediaMeta');
+    const totalEl = $('dispMediaTotalKb');
     const rmBtn = $('btnRemoveDisplayMedia');
-    if (media?.enabled) {
+    if (totalEl) totalEl.textContent = `${totalKb.toFixed(1)} KB total (${items.length} item${items.length === 1 ? '' : 's'})`;
+    if (items.length > 0) {
       if (badge) {
-        badge.textContent = `${media.isAnimated ? 'GIF' : 'IMG'} · ${media.width}×${media.height} · ${media.frames}F`;
+        const modeTag = playMode === 'slideshow' ? 'SLIDESHOW' : playMode === 'per_layer' ? 'PER-LAYER' : 'SINGLE';
+        badge.textContent = `${modeTag} · ${items.length} ITEM${items.length === 1 ? '' : 'S'}`;
         badge.className = 'pill pill-emerald';
       }
-      if (metaEl) {
-        const kb = ((media.bytes || 0) / 1024).toFixed(1);
-        const outFile = media.headerRelPath || media.qgfCRelPath || '';
-        metaEl.textContent = `${media.originalName} · ${kb} KB · ${outFile}`;
-      }
+      if (metaEl) metaEl.textContent = `${totalKb.toFixed(1)} KB flash · ${isTft ? 'ergokeeb_tft_media.h' : 'ergokeeb_oled_media.h'}`;
       rmBtn?.classList.remove('hidden');
     } else {
       if (badge) {
-        badge.textContent = 'NONE';
+        badge.textContent = '0 ITEMS';
         badge.className = 'pill pill-violet';
       }
       if (metaEl) metaEl.textContent = 'No custom media installed.';
       rmBtn?.classList.add('hidden');
     }
     if ($('btnUploadDisplayMedia')) {
-      $('btnUploadDisplayMedia').disabled = !dispState.pendingFile;
+      $('btnUploadDisplayMedia').disabled = !dispState.pendingFiles.length;
+    }
+
+    // Render Media Library Grid
+    const libEl = $('dispMediaLibrary');
+    if (libEl) {
+      libEl.innerHTML = '';
+      if (!items.length) {
+        libEl.innerHTML = '<div class="empty-muted" style="grid-column:1 / -1;">No images/GIFs uploaded yet. Drop one or more files above and click Upload &amp; Add to Library.</div>';
+      } else {
+        items.forEach((it, idx) => {
+          const isAct = playMode === 'single' && it.id === media.activeItemId;
+          const card = document.createElement('div');
+          card.className = `media-lib-item ${isAct ? 'active' : ''}`;
+          const kb = ((it.bytes || 0) / 1024).toFixed(1);
+          card.innerHTML = `
+            <div class="media-lib-thumb">
+              ${it.previewDataUrl ? `<img src="${escapeHtml(it.previewDataUrl)}" alt="${escapeHtml(it.originalName)}" />` : '<span class="half-meta">No preview</span>'}
+            </div>
+            <div class="media-lib-name" title="${escapeHtml(it.originalName)}">#${idx + 1} ${escapeHtml(it.originalName)}</div>
+            <div class="media-lib-meta">${it.isAnimated ? `GIF ${it.frames}F` : 'IMG'} · ${it.width}×${it.height} · ${kb} KB</div>
+            <div class="media-lib-actions">
+              <button type="button" class="btn btn-xs ${isAct ? 'btn-emerald' : 'btn-secondary'} ml-use">${isAct ? 'Active' : 'Use'}</button>
+              <button type="button" class="btn btn-xs btn-ghost ml-up" ${idx === 0 ? 'disabled' : ''} title="Move earlier">↑</button>
+              <button type="button" class="btn btn-xs btn-ghost ml-down" ${idx === items.length - 1 ? 'disabled' : ''} title="Move later">↓</button>
+              <button type="button" class="btn btn-xs btn-danger ml-del" title="Delete item">×</button>
+            </div>
+          `;
+          card.querySelector('.ml-use').addEventListener('click', () => saveMediaConfigPatch({ activeItemId: it.id, playMode: 'single' }));
+          card.querySelector('.ml-up').addEventListener('click', () => {
+            const ids = items.map((x) => x.id);
+            [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
+            saveMediaConfigPatch({ itemOrder: ids });
+          });
+          card.querySelector('.ml-down').addEventListener('click', () => {
+            const ids = items.map((x) => x.id);
+            [ids[idx + 1], ids[idx]] = [ids[idx], ids[idx + 1]];
+            saveMediaConfigPatch({ itemOrder: ids });
+          });
+          card.querySelector('.ml-del').addEventListener('click', async () => {
+            const ok = await window.studioConfirm(`Remove "${it.originalName}" from the Display Media Library?`, {
+              title: 'Delete Media Item',
+              confirmLabel: 'Delete',
+              danger: true,
+            });
+            if (!ok) return;
+            try {
+              dispState.data = await api(
+                `/api/display/media?keyboard=${encodeURIComponent(Studio.keyboard)}&keymap=${encodeURIComponent(Studio.keymap)}&id=${encodeURIComponent(it.id)}`,
+                { method: 'DELETE' }
+              );
+              if (Studio.settings) Studio.settings.display = dispState.data.display;
+              renderDisplayForm();
+              showToast(`Removed "${it.originalName}".`, 'info');
+            } catch (err) {
+              showToast(err.message, 'error');
+            }
+          });
+          libEl.appendChild(card);
+        });
+      }
+    }
+
+    // Render Per-Layer Assignment Grid
+    const lmEl = $('dispMediaLayerMapGrid');
+    if (lmEl) {
+      lmEl.innerHTML = '';
+      const layerNames = Array.isArray(d.layerNames) && d.layerNames.length ? d.layerNames : ['BASE', 'NAV', 'NUM', 'SYM', 'MOUSE', 'EXTRA'];
+      const count = Math.max(6, Math.min(8, layerNames.length));
+      for (let l = 0; l < count; l++) {
+        const row = document.createElement('div');
+        row.className = 'media-layer-row';
+        const curVal = media.layerMap?.[String(l)] || '';
+        const optionsHtml = [
+          `<option value="">${media.fallbackItemId ? '(Use Fallback Image)' : 'Normal Text / HUD'}</option>`,
+          ...items.map((it, idx) => `<option value="${escapeHtml(it.id)}" ${curVal === it.id ? 'selected' : ''}>#${idx + 1} ${escapeHtml(it.originalName)}</option>`),
+        ].join('');
+        row.innerHTML = `<label>L${l} ${escapeHtml(layerNames[l] || '')}</label><select data-layer="${l}">${optionsHtml}</select>`;
+        row.querySelector('select').addEventListener('change', (e) => {
+          const nextMap = { ...(dispState.data.display.media.layerMap || {}) };
+          if (e.target.value) nextMap[String(l)] = e.target.value;
+          else delete nextMap[String(l)];
+          dispState.data.display.media.layerMap = nextMap;
+          dispState.previewLayer = l;
+          renderDisplayPreview();
+        });
+        lmEl.appendChild(row);
+      }
     }
 
     renderDisplayPreview();
+    syncSlideshowTimer();
+  }
+
+  async function saveMediaConfigPatch(patch = {}) {
+    if (!dispState.data) return;
+    const media = dispState.data.display.media || {};
+    try {
+      dispState.data = await api('/api/display/media/config', {
+        method: 'PUT',
+        body: JSON.stringify({
+          keyboard: Studio.keyboard,
+          keymap: Studio.keymap,
+          playMode: patch.playMode ?? $('dispMediaPlayMode')?.value ?? media.playMode ?? 'single',
+          side: patch.side ?? $('dispMediaSide')?.value ?? media.side ?? 'slave',
+          slideIntervalMs: Number(patch.slideIntervalMs ?? $('dispMediaSlideMs')?.value ?? media.slideIntervalMs ?? 5000),
+          activeItemId: patch.activeItemId ?? media.activeItemId ?? '',
+          fallbackItemId: patch.fallbackItemId ?? $('dispMediaFallbackId')?.value ?? media.fallbackItemId ?? '',
+          layerMap: patch.layerMap ?? media.layerMap ?? {},
+          ...(patch.itemOrder ? { itemOrder: patch.itemOrder } : {}),
+        }),
+      });
+      if (Studio.settings) Studio.settings.display = dispState.data.display;
+      renderDisplayForm();
+      showToast('Display media mode & layer mapping applied!', 'success');
+    } catch (err) {
+      showToast(`Failed saving media config: ${err.message}`, 'error');
+    }
   }
 
   function bindDisplayControls() {
@@ -435,32 +641,64 @@
       }
     });
 
-    function selectPendingMediaFile(file) {
-      if (!file) return;
-      if (file.size > 5 * 1024 * 1024) {
-        showToast('File too large (max 5 MB).', 'error');
-        return;
+    $('dispMediaPlayMode')?.addEventListener('change', (e) => {
+      if (!dispState.data?.display?.media) return;
+      dispState.data.display.media.playMode = e.target.value;
+      renderDisplayForm();
+    });
+    $('dispMediaFallbackId')?.addEventListener('change', (e) => {
+      if (!dispState.data?.display?.media) return;
+      dispState.data.display.media.fallbackItemId = e.target.value;
+      renderDisplayPreview();
+    });
+    $('btnDispNextSlide')?.addEventListener('click', () => {
+      const items = dispState.data?.display?.media?.items || [];
+      if (!items.length) return;
+      dispState.slidePreviewIdx = (dispState.slidePreviewIdx + 1) % items.length;
+      renderDisplayPreview();
+    });
+    $('btnSaveDisplayMediaCfg')?.addEventListener('click', () => saveMediaConfigPatch());
+
+    function selectPendingMediaFiles(fileList) {
+      const files = Array.from(fileList || []).filter(Boolean);
+      if (!files.length) return;
+      const valid = [];
+      for (const f of files) {
+        if (f.size > 5 * 1024 * 1024) {
+          showToast(`Skipped "${f.name}" (max 5 MB).`, 'error');
+          continue;
+        }
+        valid.push(f);
       }
-      const reader = new FileReader();
-      reader.onload = () => {
-        dispState.pendingFile = {
-          name: file.name,
-          size: file.size,
-          dataUrl: String(reader.result || ''),
-        };
-        dispState.pendingPreviewUrl = dispState.pendingFile.dataUrl;
+      if (!valid.length) return;
+
+      Promise.all(
+        valid.map(
+          (file) =>
+            new Promise((resolve) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ name: file.name, size: file.size, dataUrl: String(reader.result || '') });
+              reader.readAsDataURL(file);
+            })
+        )
+      ).then((loaded) => {
+        dispState.pendingFiles = loaded;
+        dispState.pendingPreviewUrl = loaded[0].dataUrl;
         if ($('dispMediaFileInfo')) {
-          $('dispMediaFileInfo').textContent = `Selected: ${file.name} (${(file.size / 1024).toFixed(1)} KB) — click Upload & Convert`;
+          const totalKb = (loaded.reduce((a, x) => a + x.size, 0) / 1024).toFixed(1);
+          $('dispMediaFileInfo').textContent =
+            loaded.length === 1
+              ? `Selected: ${loaded[0].name} (${totalKb} KB) — click Upload & Add to Library`
+              : `Selected ${loaded.length} files (${totalKb} KB total) — click Upload & Add to Library`;
         }
         if ($('btnUploadDisplayMedia')) $('btnUploadDisplayMedia').disabled = false;
+        clearSlidePreviewTimer();
         renderDisplayPreview();
-      };
-      reader.readAsDataURL(file);
+      });
     }
 
     $('dispMediaFileInput')?.addEventListener('change', (e) => {
-      const f = e.target.files?.[0];
-      if (f) selectPendingMediaFile(f);
+      selectPendingMediaFiles(e.target.files);
     });
 
     const dz = $('dispMediaDropzone');
@@ -470,54 +708,58 @@
       dz.addEventListener('drop', (e) => {
         e.preventDefault();
         dz.classList.remove('dragover');
-        const f = e.dataTransfer?.files?.[0];
-        if (f) selectPendingMediaFile(f);
+        selectPendingMediaFiles(e.dataTransfer?.files);
       });
     }
 
     $('btnUploadDisplayMedia')?.addEventListener('click', async () => {
-      if (!dispState.pendingFile) return showToast('Choose an image or GIF file first.', 'error');
+      if (!dispState.pendingFiles.length) return showToast('Choose one or more image/GIF files first.', 'error');
       const btn = $('btnUploadDisplayMedia');
       const prevTxt = btn.textContent;
       btn.disabled = true;
-      btn.textContent = 'Converting…';
+      let uploadedCount = 0;
       try {
-        dispState.data = await api('/api/display/media', {
-          method: 'POST',
-          body: JSON.stringify({
-            keyboard: Studio.keyboard,
-            keymap: Studio.keymap,
-            filename: dispState.pendingFile.name,
-            dataBase64: dispState.pendingFile.dataUrl,
-            side: $('dispMediaSide')?.value || 'slave',
-            fit: $('dispMediaFit')?.value || 'contain',
-            maxFrames: Number($('dispMediaMaxFrames')?.value || 24),
-            delayOverride: Number($('dispMediaDelayOverride')?.value || 0),
-            format: $('dispMediaFormat')?.value || 'rgb565',
-            dither: $('dispMediaDither')?.value || 'floyd',
-            threshold: Number($('dispMediaThreshold')?.value || 128),
-            invert: Boolean($('dispMediaInvert')?.checked),
-          }),
-        });
+        for (let i = 0; i < dispState.pendingFiles.length; i++) {
+          const pf = dispState.pendingFiles[i];
+          btn.textContent = dispState.pendingFiles.length > 1 ? `Converting ${i + 1}/${dispState.pendingFiles.length}…` : 'Converting…';
+          dispState.data = await api('/api/display/media', {
+            method: 'POST',
+            body: JSON.stringify({
+              keyboard: Studio.keyboard,
+              keymap: Studio.keymap,
+              filename: pf.name,
+              dataBase64: pf.dataUrl,
+              side: $('dispMediaSide')?.value || 'slave',
+              fit: $('dispMediaFit')?.value || 'contain',
+              maxFrames: Number($('dispMediaMaxFrames')?.value || 24),
+              delayOverride: Number($('dispMediaDelayOverride')?.value || 0),
+              format: $('dispMediaFormat')?.value || 'rgb565',
+              dither: $('dispMediaDither')?.value || 'floyd',
+              threshold: Number($('dispMediaThreshold')?.value || 128),
+              invert: Boolean($('dispMediaInvert')?.checked),
+            }),
+          });
+          uploadedCount++;
+        }
         if (Studio.settings) Studio.settings.display = dispState.data.display;
-        dispState.pendingFile = null;
+        dispState.pendingFiles = [];
         dispState.pendingPreviewUrl = null;
         if ($('dispMediaFileInput')) $('dispMediaFileInput').value = '';
-        if ($('dispMediaFileInfo')) $('dispMediaFileInfo').textContent = 'Converted & embedded into firmware! Rebuild UF2 to flash.';
+        if ($('dispMediaFileInfo')) $('dispMediaFileInfo').textContent = `Added ${uploadedCount} file(s) to library! Rebuild UF2 to flash.`;
         renderDisplayForm();
-        showToast('Image / GIF converted and embedded into firmware files!', 'success');
+        showToast(`Converted & added ${uploadedCount} image/GIF item(s) to Display Media Library!`, 'success');
       } catch (err) {
         showToast(`Upload failed: ${err.message}`, 'error');
       } finally {
         btn.textContent = prevTxt;
-        btn.disabled = !dispState.pendingFile;
+        btn.disabled = !dispState.pendingFiles.length;
       }
     });
 
     $('btnRemoveDisplayMedia')?.addEventListener('click', async () => {
       const ok = await window.studioConfirm(
-        'Remove the custom image/GIF from this keyboard display and restore the default renderer?',
-        { title: 'Remove Display Media', confirmLabel: 'Remove', danger: true }
+        'Clear ALL custom images/GIFs from this keyboard display and restore the default renderer?',
+        { title: 'Clear All Display Media', confirmLabel: 'Clear All', danger: true }
       );
       if (!ok) return;
       try {
@@ -526,11 +768,12 @@
           { method: 'DELETE' }
         );
         if (Studio.settings) Studio.settings.display = dispState.data.display;
-        dispState.pendingFile = null;
+        dispState.pendingFiles = [];
         dispState.pendingPreviewUrl = null;
-        if ($('dispMediaFileInfo')) $('dispMediaFileInfo').textContent = 'Max 5 MB · Supports PNG, JPG, WebP, BMP, animated GIF';
+        dispState.slidePreviewIdx = 0;
+        if ($('dispMediaFileInfo')) $('dispMediaFileInfo').textContent = 'Max 5 MB each · Supports PNG, JPG, WebP, BMP, animated GIF (multi-select enabled)';
         renderDisplayForm();
-        showToast('Custom display media removed.', 'info');
+        showToast('Cleared all custom display media.', 'info');
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -560,8 +803,10 @@
 
   async function loadDisplay(silent = false) {
     try {
-      dispState.pendingFile = null;
+      clearSlidePreviewTimer();
+      dispState.pendingFiles = [];
       dispState.pendingPreviewUrl = null;
+      dispState.slidePreviewIdx = 0;
       dispState.data = await api(
         `/api/display?keyboard=${encodeURIComponent(Studio.keyboard)}&keymap=${encodeURIComponent(Studio.keymap)}`
       );

@@ -21,7 +21,7 @@ const {
 } = require('./keyboard-manager');
 const { previewGeneratedFiles, detectPointingMode, applySettingsToKeyboard } = require('./config-generator');
 const { readPinConfiguration, savePinConfiguration } = require('./pins-manager');
-const { readDisplayConfig, saveDisplayConfig, uploadDisplayMedia, removeDisplayMedia } = require('./display-manager');
+const { readDisplayConfig, saveDisplayConfig, uploadDisplayMedia, updateDisplayMediaConfig, removeDisplayMedia } = require('./display-manager');
 const { readKeyboardLayoutAndKeymap, saveKeyboardLayoutAndKeymap } = require('./layout-manager');
 const {
     savePrefs: saveBackupPrefs,
@@ -640,11 +640,24 @@ async function handleApi(req, res, urlObj) {
         }
     }
 
+    // PUT /api/display/media/config
+    if (req.method === 'PUT' && pathname === '/api/display/media/config') {
+        try {
+            const body = await readJsonBody(req);
+            const { kb, km } = sanitizeTarget(body.keyboard, body.keymap);
+            const updated = updateDisplayMediaConfig(REPO_ROOT, kb, km, body);
+            return sendJson(res, 200, { ok: true, ...updated, savedAt: new Date().toISOString() });
+        } catch (err) {
+            return sendJson(res, 400, { error: err.message });
+        }
+    }
+
     // DELETE /api/display/media
     if (req.method === 'DELETE' && pathname === '/api/display/media') {
         try {
             const { kb, km } = sanitizeTarget(urlObj.searchParams.get('keyboard'), urlObj.searchParams.get('keymap'));
-            const updated = removeDisplayMedia(REPO_ROOT, kb, km);
+            const itemId = urlObj.searchParams.get('id') || null;
+            const updated = removeDisplayMedia(REPO_ROOT, kb, km, itemId);
             return sendJson(res, 200, { ok: true, ...updated, savedAt: new Date().toISOString() });
         } catch (err) {
             return sendJson(res, 400, { error: err.message });
