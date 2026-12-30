@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-30T04:10:38.610Z",
+  "updatedAt": "2026-12-30T04:34:10.405Z",
   "releases": [
     {
       "id": "ergokeeb_ekbox",
@@ -280,17 +280,17 @@
         "language": "en",
         "style": "customer_card",
         "engine": "local",
-        "updatedAt": "2026-12-30T04:10:38.609Z",
+        "updatedAt": "2026-12-30T04:34:10.405Z",
         "htmlFilename": "ergokeeb_ekcorne_tp_r_manual.html",
         "htmlRelPath": "manuals/ergokeeb_ekcorne_tp_r_manual.html",
         "htmlUrl": "./firmware/manuals/ergokeeb_ekcorne_tp_r_manual.html",
-        "htmlSizeBytes": 98375,
-        "htmlSha256Short": "3463041823fa",
+        "htmlSizeBytes": 97884,
+        "htmlSha256Short": "1d73db98bf71",
         "mdFilename": "ergokeeb_ekcorne_tp_r_manual.md",
         "mdRelPath": "manuals/ergokeeb_ekcorne_tp_r_manual.md",
         "mdUrl": "./firmware/manuals/ergokeeb_ekcorne_tp_r_manual.md",
-        "mdSizeBytes": 3771,
-        "mdSha256Short": "c6dcaf0d510a"
+        "mdSizeBytes": 3492,
+        "mdSha256Short": "765f9bcd1ce9"
       },
       "history": []
     }

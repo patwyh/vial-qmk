@@ -51,15 +51,6 @@ Thank you for choosing **ergokeeb**. This guide covers first-time connection, tr
 
 - When editing sensitive settings (Macros / Combos / Security), hold **(0, 0) + (0, 1)** simultaneously for ~2 seconds until the progress bar fills.
 
-## 4. Default Layers Overview
-
-| Layer | Name | Key Highlights |
-| --- | --- | --- |
-| **L0** | BASE | Base typing layer (alphas, punctuation, home-row mods / thumb layer-taps) |
-| **L1** | NAV | 0 mapped keys |
-| **L2** | NUM | 0 mapped keys |
-| **L3** | SYM | 0 mapped keys |
-
 ## 5. Entering Bootloader / Updating Firmware
 
 Only enter bootloader mode when updating `.uf2` firmware:
