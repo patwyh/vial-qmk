@@ -24,18 +24,18 @@
         "layer_count": 8
     },
     "matrix_pins": {
+        "rows": [
+            "GP5",
+            "GP6",
+            "GP7",
+            "GP8"
+        ],
         "cols": [
             "GP22",
             "GP26",
             "GP27",
             "GP28",
             "GP29"
-        ],
-        "rows": [
-            "GP5",
-            "GP6",
-            "GP7",
-            "GP8"
         ]
     },
     "bootmagic": {
@@ -59,18 +59,18 @@
         },
         "matrix_pins": {
             "right": {
+                "rows": [
+                    "GP5",
+                    "GP6",
+                    "GP7",
+                    "GP8"
+                ],
                 "cols": [
                     "GP22",
                     "GP26",
                     "GP27",
                     "GP28",
                     "GP29"
-                ],
-                "rows": [
-                    "GP5",
-                    "GP6",
-                    "GP7",
-                    "GP8"
                 ]
             }
         },

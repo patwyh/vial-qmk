@@ -164,11 +164,11 @@
         <div style="font-size:11px;color:#64748b;margin-top:4px;">Generated 2026-12-30</div>
       </div>
     </div>
-    <h1>EKBOX TB right — Customer User Manual</h1>
+    <h1>EKBOX TB right — Quick Setup Guide</h1>
 <p>Thank you for choosing <strong>ergokeeb</strong>. This guide covers first-time connection, trackball controls, live customization, and firmware updates for your <strong>EKBOX TB right</strong>.</p>
 <h2>Hardware at a Glance</h2>
 <table><thead><tr><th>Specification</th><th>Details</th></tr></thead><tbody>
-<tr><td>Model / Firmware</td><td><code>ergokeeb/ekbox_tb_r:ekbox</code></td></tr>
+<tr><td>Model / Firmware</td><td><code>ergokeeb/ekbox_tb_r:default</code></td></tr>
 <tr><td>USB ID</td><td><code>0x4653:0x0013</code> (v1.1.0)</td></tr>
 <tr><td>Controller</td><td>RP2040 (<code>rp2040</code> bootloader)</td></tr>
 <tr><td>Layout</td><td>Split 36 keys (8×5 matrix, 8 layers)</td></tr>
@@ -184,7 +184,7 @@
 <blockquote><strong>Important Tip:</strong> Use a <strong>data-capable USB-C to USB-C cable</strong> to link the left and right halves together (charge-only USB-C cables will not carry split data).</blockquote>
 <ol><li>Place both halves comfortably on your desk and link both halves with the <strong>USB-C interconnect cable</strong>.</li><li><strong>USB-C Connection:</strong> Either Left or Right half (EE_HANDS — plug USB-C into whichever side you prefer).</li><li>Your OS recognizes the keyboard automatically as a standard USB HID device — <strong>no drivers required</strong>.</li><li>Confirm the display powers on and shows the active layer indicator.</li></ol>
 <h2>2. Trackball &amp; Scroll Controls</h2>
-<ul><li><strong>Right Trackball:</strong> Cursor + Scroll · <strong>1000 CPI</strong> (Snipe: <strong>400 CPI</strong>)</li><li class="sub-item">Layer overrides: L0 (BASE) → <strong>Cursor Only</strong>, L1 (Layer 1) → <strong>Scroll Only</strong>, L2 (Layer 2) → <strong>Cursor Only</strong>, L3 (Layer 3) → <strong>Cursor Only</strong>, L4 (Layer 4) → <strong>Cursor Only</strong></li></ul>
+<ul><li><strong>Right Trackball:</strong> Cursor Only · <strong>1000 CPI</strong> (Snipe: <strong>400 CPI</strong>)</li><li class="sub-item">Layer overrides: L1 (NAV) → <strong>Scroll Only</strong></li></ul>
 <h3>Auto-Mouse Layer</h3>
 <ul><li>Moving the trackball automatically switches to <strong>Layer 4</strong> (timeout <strong>650 ms</strong>, threshold <strong>10</strong>) so mouse click keys are ready immediately.</li><li>Scroll motion does <strong>not</strong> interrupt typing or active layers.</li><li><strong>Quick 2-Key Toggle:</strong> Press matrix keys <strong>(4, 6)</strong> + <strong>(4, 4)</strong> together to toggle the Auto-Mouse layer <strong>ON / OFF</strong> at any time.</li></ul>
 <h2>3. Customize Live in Your Browser</h2>
@@ -194,6 +194,11 @@
 <h2>4. Default Layers Overview</h2>
 <table><thead><tr><th>Layer</th><th>Name</th><th>Key Highlights</th></tr></thead><tbody>
 <tr><td><strong>L0</strong></td><td>BASE</td><td>Base typing layer (alphas, punctuation, home-row mods / thumb layer-taps)</td></tr>
+<tr><td><strong>L1</strong></td><td>NAV</td><td>0 mapped keys</td></tr>
+<tr><td><strong>L2</strong></td><td>NUM</td><td>0 mapped keys</td></tr>
+<tr><td><strong>L3</strong></td><td>SYM</td><td>0 mapped keys</td></tr>
+<tr><td><strong>L4</strong></td><td>MOUSE</td><td>0 mapped keys</td></tr>
+<tr><td><strong>L5</strong></td><td>EXTRA</td><td>0 mapped keys</td></tr>
 </tbody></table>
 <h2>5. Entering Bootloader / Updating Firmware</h2>
 <p>Only enter bootloader mode when updating <code>.uf2</code> firmware:</p>
