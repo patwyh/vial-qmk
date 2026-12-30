@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-30T03:29:26.935Z",
+  "updatedAt": "2026-12-30T03:30:31.118Z",
   "releases": [
     {
       "id": "ergokeeb_rev4_1_trackpad_standard",
@@ -151,19 +151,19 @@
       "manual": {
         "title": "EKBOX TB dual — Quick Setup Guide",
         "language": "en",
-        "style": "detailed_manual",
+        "style": "customer_card",
         "engine": "local",
-        "updatedAt": "2026-12-30T03:29:26.935Z",
+        "updatedAt": "2026-12-30T03:30:31.117Z",
         "htmlFilename": "ergokeeb_ekbox_tb_dual_manual.html",
         "htmlRelPath": "manuals/ergokeeb_ekbox_tb_dual_manual.html",
         "htmlUrl": "./firmware/manuals/ergokeeb_ekbox_tb_dual_manual.html",
-        "htmlSizeBytes": 98728,
-        "htmlSha256Short": "f255b491858e",
+        "htmlSizeBytes": 98725,
+        "htmlSha256Short": "603146aa541e",
         "mdFilename": "ergokeeb_ekbox_tb_dual_manual.md",
         "mdRelPath": "manuals/ergokeeb_ekbox_tb_dual_manual.md",
         "mdUrl": "./firmware/manuals/ergokeeb_ekbox_tb_dual_manual.md",
-        "mdSizeBytes": 3979,
-        "mdSha256Short": "10b281f15b10"
+        "mdSizeBytes": 3976,
+        "mdSha256Short": "3094f8fe9011"
       },
       "history": []
     },
