@@ -1,12 +1,12 @@
-# EKBOX dual TB — Customer User Manual
+# EKBOX TB dual — Quick Setup Guide
 
-Thank you for choosing **ergokeeb**. This guide covers first-time connection, trackball controls, live customization, and firmware updates for your **EKBOX dual TB**.
+Thank you for choosing **ergokeeb**. This guide covers first-time connection, trackball controls, live customization, and firmware updates for your **EKBOX TB dual**.
 
 ## Hardware at a Glance
 
 | Specification | Details |
 | --- | --- |
-| Model / Firmware | `ergokeeb/ekbox_dualtb:default` |
+| Model / Firmware | `ergokeeb/ekbox_tb_dual:default` |
 | USB ID | `0x4653:0x0007` (v1.1.0) |
 | Controller | RP2040 (`rp2040` bootloader) |
 | Layout | Split 36 keys (8×5 matrix, 8 layers) |
@@ -41,7 +41,7 @@ Thank you for choosing **ergokeeb**. This guide covers first-time connection, tr
 ## 3. Customize Live in Your Browser
 
 1. Open **https://config.ergokeeb.com/** in **Google Chrome**, **Microsoft Edge**, or **Brave** (WebHID required).
-2. Click **Connect Keyboard** and select **EKBOX dual TB** from the browser popup.
+2. Click **Connect Keyboard** and select **EKBOX TB dual** from the browser popup.
 3. Adjust **Trackball & Scroll** modes, CPI, scroll speed, Auto-Mouse layer, and **2-key Auto-Mouse toggle** live — then click **Save to Keyboard** to store in EEPROM permanently.
 4. Use the **Keymap**, **Combos**, **Tap Dance**, **Macros**, and **Key Overrides** tabs to customize your layout (no reflashing needed).
 

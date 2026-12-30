@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>EKBOX dual TB — Quick Setup Guide</title>
+<title>EKCorne Trackpad Right — Quick Setup Guide</title>
 <style>
   @page { margin: 14mm; size: A4; }
   * { box-sizing: border-box; }
@@ -160,49 +160,40 @@
         </div>
       </div>
       <div style="text-align:right;">
-        <span class="brand-tag">ergokeeb/ekbox_dualtb · 0x4653:0x0007</span>
+        <span class="brand-tag">ergokeeb/ekcorne_tp_r · 0x4653:0x0015</span>
         <div style="font-size:11px;color:#64748b;margin-top:4px;">Generated 2026-12-30</div>
       </div>
     </div>
-    <h1>EKBOX dual TB — Customer User Manual</h1>
-<p>Thank you for choosing <strong>ergokeeb</strong>. This guide covers first-time connection, trackball controls, live customization, and firmware updates for your <strong>EKBOX dual TB</strong>.</p>
+    <h1>EKCorne Trackpad Right — Quick Setup Guide</h1>
+<p>Thank you for choosing <strong>ergokeeb</strong>. This guide covers first-time connection, trackball controls, live customization, and firmware updates for your <strong>EKCorne Trackpad Right</strong>.</p>
 <h2>Hardware at a Glance</h2>
 <table><thead><tr><th>Specification</th><th>Details</th></tr></thead><tbody>
-<tr><td>Model / Firmware</td><td><code>ergokeeb/ekbox_dualtb:default</code></td></tr>
-<tr><td>USB ID</td><td><code>0x4653:0x0007</code> (v1.1.0)</td></tr>
+<tr><td>Model / Firmware</td><td><code>ergokeeb/ekcorne_tp_r:default</code></td></tr>
+<tr><td>USB ID</td><td><code>0x4653:0x0015</code> (v4.2.0)</td></tr>
 <tr><td>Controller</td><td>RP2040 (<code>rp2040</code> bootloader)</td></tr>
-<tr><td>Layout</td><td>Split 36 keys (8×5 matrix, 8 layers)</td></tr>
-<tr><td>USB-C Side</td><td>Either Left or Right (EE_HANDS)</td></tr>
+<tr><td>Layout</td><td>Split 44 keys (8×6 matrix, 6 layers)</td></tr>
+<tr><td>USB-C Side</td><td>Either Side (Pin GP21)</td></tr>
 <tr><td>Split Interconnect</td><td>USB-C to USB-C Cable</td></tr>
-<tr><td>Pointing Device</td><td>Dual PMW3389 (Left + Right) · Live WebHID</td></tr>
-<tr><td>Display</td><td>None</td></tr>
-<tr><td>Lighting</td><td>None</td></tr>
+<tr><td>Pointing Device</td><td>Right Cirque Pinnacle Trackpad · Live WebHID</td></tr>
+<tr><td>Display</td><td>OLED (I2C)</td></tr>
+<tr><td>Lighting</td><td>VialRGB Matrix</td></tr>
 <tr><td>Vial Configurator</td><td>Enabled (Live Remapping)</td></tr>
 </tbody></table>
 <hr />
 <h2>1. First-Time Connection</h2>
 <blockquote><strong>Important Tip:</strong> Use a <strong>data-capable USB-C to USB-C cable</strong> to link the left and right halves together (charge-only USB-C cables will not carry split data).</blockquote>
-<ol><li>Place both halves comfortably on your desk and link both halves with the <strong>USB-C interconnect cable</strong>.</li><li><strong>USB-C Connection:</strong> Either Left or Right half (EE_HANDS — plug USB-C into whichever side you prefer).</li><li>Your OS recognizes the keyboard automatically as a standard USB HID device — <strong>no drivers required</strong>.</li><li>Press a few keys to confirm typing works cleanly.</li></ol>
+<ol><li>Place both halves comfortably on your desk and link both halves with the <strong>USB-C interconnect cable</strong>.</li><li><strong>USB-C Connection:</strong> Either Left or Right half (hardware handedness pin GP21).</li><li>Your OS recognizes the keyboard automatically as a standard USB HID device — <strong>no drivers required</strong>.</li><li>Confirm the display powers on and shows the active layer indicator.</li></ol>
 <h2>2. Trackball &amp; Scroll Controls</h2>
-<ul><li><strong>Left Trackball:</strong> Scroll Only · <strong>1050 CPI</strong></li><li><strong>Right Trackball:</strong> Cursor Only · <strong>1000 CPI</strong> (Snipe: <strong>400 CPI</strong>)</li></ul>
-<h3>Auto-Mouse Layer</h3>
-<ul><li>Moving the trackball automatically switches to <strong>Layer 4</strong> (timeout <strong>650 ms</strong>, threshold <strong>10</strong>) so mouse click keys are ready immediately.</li><li>Scroll motion does <strong>not</strong> interrupt typing or active layers.</li></ul>
+<ul><li><strong>Right Trackball:</strong> Cursor Only · <strong>1000 CPI</strong> (Snipe: <strong>400 CPI</strong>)</li></ul>
+<h3>Cirque Pinnacle Trackpad Gestures</h3>
+<ul><li><strong>Sensor Diameter:</strong> 23 mm</li><li><strong>Tap-to-Click:</strong> Enabled (single tap = left click)</li><li><strong>Secondary Tap:</strong> Enabled (corner tap = right click)</li><li><strong>Circular Edge Scroll:</strong> Enabled (slide along outer edge)</li><li><strong>Inertial Cursor Glide:</strong> Enabled</li></ul>
 <h2>3. Customize Live in Your Browser</h2>
-<ol><li>Open <strong>https://config.ergokeeb.com/</strong> in <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong>, or <strong>Brave</strong> (WebHID required).</li><li>Click <strong>Connect Keyboard</strong> and select <strong>EKBOX dual TB</strong> from the browser popup.</li><li>Adjust <strong>Trackball &amp; Scroll</strong> modes, CPI, scroll speed, Auto-Mouse layer, and <strong>2-key Auto-Mouse toggle</strong> live — then click <strong>Save to Keyboard</strong> to store in EEPROM permanently.</li><li>Use the <strong>Keymap</strong>, <strong>Combos</strong>, <strong>Tap Dance</strong>, <strong>Macros</strong>, and <strong>Key Overrides</strong> tabs to customize your layout (no reflashing needed).</li></ol>
+<ol><li>Open <strong>https://config.ergokeeb.com/</strong> in <strong>Google Chrome</strong>, <strong>Microsoft Edge</strong>, or <strong>Brave</strong> (WebHID required).</li><li>Click <strong>Connect Keyboard</strong> and select <strong>EKCorne Trackpad Right</strong> from the browser popup.</li><li>Adjust <strong>Trackball &amp; Scroll</strong> modes, CPI, scroll speed, Auto-Mouse layer, and <strong>2-key Auto-Mouse toggle</strong> live — then click <strong>Save to Keyboard</strong> to store in EEPROM permanently.</li><li>Use the <strong>Keymap</strong>, <strong>Combos</strong>, <strong>Tap Dance</strong>, <strong>Macros</strong>, and <strong>Key Overrides</strong> tabs to customize your layout (no reflashing needed).</li></ol>
 <h3>Vial Security Unlock</h3>
 <ul><li>When editing sensitive settings (Macros / Combos / Security), hold <strong>(0, 0) + (0, 1)</strong> simultaneously for ~2 seconds until the progress bar fills.</li></ul>
-<h2>4. Default Layers Overview</h2>
-<table><thead><tr><th>Layer</th><th>Name</th><th>Key Highlights</th></tr></thead><tbody>
-<tr><td><strong>L0</strong></td><td>BASE</td><td>Base typing layer (alphas, punctuation, home-row mods / thumb layer-taps)</td></tr>
-<tr><td><strong>L1</strong></td><td>NAV</td><td>0 mapped keys</td></tr>
-<tr><td><strong>L2</strong></td><td>NUM</td><td>0 mapped keys</td></tr>
-<tr><td><strong>L3</strong></td><td>SYM</td><td>0 mapped keys</td></tr>
-<tr><td><strong>L4</strong></td><td>MOUSE</td><td>0 mapped keys</td></tr>
-<tr><td><strong>L5</strong></td><td>EXTRA</td><td>0 mapped keys</td></tr>
-</tbody></table>
 <h2>5. Entering Bootloader / Updating Firmware</h2>
 <p>Only enter bootloader mode when updating <code>.uf2</code> firmware:</p>
-<ul><li><strong>Double-tap Reset:</strong> Quickly double-tap the physical reset button on the half you want to update.</li><li><strong>Bootmagic:</strong> Unplug USB-C, then hold the corner key while plugging back in (Left: hold <strong>(0,1)</strong> · Right: hold <strong>(4,1)</strong>).</li><li>Drag and drop the matching <code>.uf2</code> file onto the <strong><code>RPI-RP2</code></strong> drive. The half reboots automatically.</li><li><em>Note for EE_HANDS boards:</em> Flash <code>*_left.uf2</code> to the <strong>Left</strong> half and <code>*_right.uf2</code> to the <strong>Right</strong> half once. After that, USB-C works on <strong>either side</strong>.</li></ul>
+<ul><li><strong>Double-tap Reset:</strong> Quickly double-tap the physical reset button on the half you want to update.</li><li><strong>Bootmagic:</strong> Unplug USB-C, then hold the corner key while plugging back in (Left: hold <strong>(0,1)</strong> · Right: hold <strong>(4,1)</strong>).</li><li>Drag and drop the matching <code>.uf2</code> file onto the <strong><code>RPI-RP2</code></strong> drive. The half reboots automatically.</li></ul>
 <h2>6. Troubleshooting &amp; FAQ</h2>
 <ul><li><strong>One half does not respond:</strong> Unplug USB-C, reseat the <strong>USB-C interconnect cable</strong> firmly between both halves, and confirm it is a <strong>data-capable</strong> cable (not charge-only).</li><li><strong>Left/Right halves are swapped:</strong> Reflash <code>*_left.uf2</code> to the Left half and <code>*_right.uf2</code> to the Right half so EEPROM handedness matches.</li><li><strong>Browser says WebHID unavailable:</strong> Open the configurator in Chrome, Edge, or Brave (Firefox and Safari do not support WebHID yet).</li><li><strong>Trackball settings reset after power cycle:</strong> Remember to click <strong>Save to Keyboard</strong> in the configurator so changes persist to EEPROM.</li></ul>
     <div class="footer">

@@ -47,6 +47,38 @@
 #define SPI_DIVISOR     1    // SPI Clock Divisor
 #define SPI_MODE        3
 
+/* ErgoKeeb Studio Trackball Orientation */
+/* End ErgoKeeb Studio Trackball Orientation */
+
+/* ErgoKeeb Studio Auto-Mouse Toggle */
+#define ERGOKEEB_AM_TOGGLE_COMBO_ENABLE 0
+#define ERGOKEEB_AM_TOGGLE_KEY1_ROW 4
+#define ERGOKEEB_AM_TOGGLE_KEY1_COL 6
+#define ERGOKEEB_AM_TOGGLE_KEY2_ROW 4
+#define ERGOKEEB_AM_TOGGLE_KEY2_COL 4
+/* End ErgoKeeb Studio Auto-Mouse Toggle */
+
+/* ErgoKeeb Studio Layer RGB */
+#define ERGOKEEB_LAYER_RGB_ENABLE 1
+#define ERGOKEEB_LAYER_RGB_TINT_ONLY 0
+#define ERGOKEEB_LAYER_RGB_USE_GLOBAL_VAL 1
+#define ERGOKEEB_LAYER_RGB_ACTIVE_MASK 0x3E
+#define ERGOKEEB_LAYER_RGB_HSV_INIT { { 128, 255, 180 }, { 128, 255, 180 }, { 28, 255, 180 }, { 192, 255, 180 }, { 85, 255, 180 }, { 240, 255, 180 }, { 160, 255, 180 }, { 0, 0, 180 } }
+/* End ErgoKeeb Studio Layer RGB */
+
+/* ErgoKeeb Studio Layer CPI */
+#define ERGOKEEB_LEFT_LAYER_CPI_ENABLE 0
+#define ERGOKEEB_LEFT_LAYER_CPIS { 0, 0, 0, 0, 0, 0, 0, 0 }
+#define ERGOKEEB_RIGHT_LAYER_CPI_ENABLE 0
+#define ERGOKEEB_RIGHT_LAYER_CPIS { 0, 0, 0, 0, 0, 0, 0, 0 }
+/* End ErgoKeeb Studio Layer CPI */
+
+/* ErgoKeeb Studio CAD Config */
+#define ERGOKEEB_CAD_PROFILE 0
+#define ERGOKEEB_CAD_RELEASE_MS 140
+#define ERGOKEEB_CAD_FLAGS 0x00
+/* End ErgoKeeb Studio CAD Config */
+
 #define EECONFIG_USER_DATA_SIZE 128
 #define ERGOKEEB_TB_SKIP_COMBINED_KB
 #define ERGOKEEB_MODEL_NAME "EKBOX DualTB"

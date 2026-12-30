@@ -1,0 +1,313 @@
+{
+  "schemaVersion": 1,
+  "keyboard": "ergokeeb/ekcorne_tb_dual",
+  "keymap": "default",
+  "activePreset": "ErgoKeeb Default (Left Scroll)",
+  "metadata": {
+    "keyboardName": "EKCorne TB Dual",
+    "manufacturer": "ergokeeb",
+    "maintainer": "ergokeeb",
+    "vid": "0x4653",
+    "pid": "0x0014",
+    "deviceVersion": "4.2.0",
+    "layerCount": 6,
+    "rgbMaxBrightness": 50,
+    "handednessMode": "pin",
+    "handednessPin": "GP21",
+    "vialUnlockRows": [
+      0,
+      0
+    ],
+    "vialUnlockCols": [
+      0,
+      1
+    ]
+  },
+  "trackball": {
+    "leftDefaultMode": "scroll",
+    "leftLayerOverridesEnable": false,
+    "leftLayerModes": {},
+    "rightDefaultMode": "cursor",
+    "rightLayerOverridesEnable": false,
+    "rightLayerModes": {},
+    "rightScrollDivisorV": 24,
+    "rightScrollDivisorH": 24,
+    "rightScrollInvertV": true,
+    "rightScrollInvertH": false,
+    "rightScrollHorizontalEnable": true,
+    "rightScrollAxisLock": false,
+    "leftCpi": 1300,
+    "rightCpi": 1300,
+    "snipeCpi": 400,
+    "cpiStep": 200,
+    "scrollDivisorV": 24,
+    "scrollDivisorH": 24,
+    "scrollInvertV": true,
+    "scrollInvertH": false,
+    "scrollHorizontalEnable": true,
+    "scrollAxisLock": false,
+    "leftRotation": 90,
+    "leftInvertX": false,
+    "leftInvertY": true,
+    "rightRotation": 270,
+    "rightInvertX": false,
+    "rightInvertY": true,
+    "hiresScrollEnable": false,
+    "leftLayerCpiEnable": false,
+    "leftLayerCpis": {},
+    "rightLayerCpiEnable": false,
+    "rightLayerCpis": {}
+  },
+  "autoMouse": {
+    "enabled": true,
+    "defaultLayer": 4,
+    "timeoutMs": 650,
+    "threshold": 10,
+    "scrollTriggersAutoMouse": false
+  },
+  "display": {
+    "enabled": true,
+    "type": "oled",
+    "managedOled": true,
+    "masterRotation": 0,
+    "slaveRotation": 180,
+    "timeoutMs": 30000,
+    "brightness": 255,
+    "brandTitle": "ERGOKEEB",
+    "customSubtitle": "EKCorne TB",
+    "slaveCustomText": "Dual Trackball",
+    "layerNames": [
+      "BASE",
+      "NAV",
+      "NUM",
+      "SYM",
+      "MOUSE",
+      "EXTRA"
+    ],
+    "widgets": {
+      "showBrand": true,
+      "showLayer": true,
+      "showTrackballMode": true,
+      "showCpi": true,
+      "showAutoMouse": true,
+      "showMods": true,
+      "showWpm": false,
+      "showKeylog": false,
+      "showLogoOnSlave": true
+    },
+    "tft": {
+      "width": 172,
+      "height": 320,
+      "offsetX": 34,
+      "offsetY": 0,
+      "timeoutMs": 0,
+      "backlightLevel": 3,
+      "wpmMax": 140,
+      "trackballIdleMs": 200
+    }
+  },
+  "features": {
+    "vial": true,
+    "via": true,
+    "vialRgb": true,
+    "rgbMatrix": true,
+    "oled": false,
+    "combo": true,
+    "tapDance": true,
+    "keyOverride": true,
+    "capsWord": false,
+    "mousekey": true,
+    "nkro": true,
+    "bootmagic": true,
+    "extrakey": true,
+    "console": false
+  },
+  "customFeatures": [
+    {
+      "id": "home-row-mods-tuning",
+      "name": "Home-Row Mods Tuning",
+      "category": "Typing",
+      "description": "Balanced tapping term and permissive hold for responsive home-row modifiers (A/S/D/F and J/K/L/;).",
+      "enabled": true,
+      "configDefines": "#define TAPPING_TERM 200\n#define PERMISSIVE_HOLD",
+      "rulesFlags": "",
+      "cCode": ""
+    },
+    {
+      "id": "trackball-throttle",
+      "name": "Trackball Polling Throttle",
+      "category": "Trackball",
+      "description": "1ms pointing device task throttle for smooth PMW3389 polling across split halves.",
+      "enabled": false,
+      "configDefines": "#define POINTING_DEVICE_TASK_THROTTLE_MS 1",
+      "rulesFlags": "",
+      "cCode": ""
+    }
+  ],
+  "presets": [
+    {
+      "name": "ErgoKeeb Default (Left Scroll)",
+      "description": "Standard shipping firmware: Left trackball smooth scroll (800 CPI / div 24), Right trackball cursor (1000 CPI), Auto-Mouse layer 4.",
+      "trackball": {
+        "leftScrollDefault": true,
+        "leftCpi": 800,
+        "rightCpi": 1000,
+        "snipeCpi": 400,
+        "cpiStep": 200,
+        "scrollDivisorV": 24,
+        "scrollDivisorH": 24,
+        "scrollInvertV": true,
+        "scrollInvertH": false,
+        "scrollHorizontalEnable": true,
+        "scrollAxisLock": false,
+        "leftRotation": 90,
+        "leftInvertX": false,
+        "leftInvertY": true,
+        "rightRotation": 270,
+        "rightInvertX": false,
+        "rightInvertY": true,
+        "hiresScrollEnable": false
+      },
+      "autoMouse": {
+        "enabled": true,
+        "defaultLayer": 4,
+        "timeoutMs": 650,
+        "threshold": 10,
+        "scrollTriggersAutoMouse": false
+      }
+    },
+    {
+      "name": "Natural Scroll (macOS Feel)",
+      "description": "Inverted vertical scroll direction with axis lock to prevent horizontal drift on macOS.",
+      "trackball": {
+        "leftScrollDefault": true,
+        "leftCpi": 800,
+        "rightCpi": 1000,
+        "snipeCpi": 400,
+        "cpiStep": 200,
+        "scrollDivisorV": 22,
+        "scrollDivisorH": 28,
+        "scrollInvertV": false,
+        "scrollInvertH": true,
+        "scrollHorizontalEnable": true,
+        "scrollAxisLock": true,
+        "leftRotation": 90,
+        "leftInvertX": false,
+        "leftInvertY": true,
+        "rightRotation": 270,
+        "rightInvertX": false,
+        "rightInvertY": true,
+        "hiresScrollEnable": false
+      },
+      "autoMouse": {
+        "enabled": true,
+        "defaultLayer": 4,
+        "timeoutMs": 650,
+        "threshold": 10,
+        "scrollTriggersAutoMouse": false
+      }
+    },
+    {
+      "name": "High-Speed Precision (1600 CPI)",
+      "description": "Faster cursor speed on ultrawide/4K monitors with fine 300 CPI snipe mode and crisp scrolling.",
+      "trackball": {
+        "leftScrollDefault": true,
+        "leftCpi": 800,
+        "rightCpi": 1600,
+        "snipeCpi": 300,
+        "cpiStep": 200,
+        "scrollDivisorV": 18,
+        "scrollDivisorH": 24,
+        "scrollInvertV": true,
+        "scrollInvertH": false,
+        "scrollHorizontalEnable": true,
+        "scrollAxisLock": true,
+        "leftRotation": 90,
+        "leftInvertX": false,
+        "leftInvertY": true,
+        "rightRotation": 270,
+        "rightInvertX": false,
+        "rightInvertY": true,
+        "hiresScrollEnable": false
+      },
+      "autoMouse": {
+        "enabled": true,
+        "defaultLayer": 4,
+        "timeoutMs": 500,
+        "threshold": 12,
+        "scrollTriggersAutoMouse": false
+      }
+    }
+  ],
+  "cad": {
+    "profile": 0,
+    "releaseMs": 140,
+    "invertOrbitY": false,
+    "invertOrbitX": false,
+    "invertPan": false
+  },
+  "layerRgb": {
+    "enabled": true,
+    "tintOnly": false,
+    "useGlobalBrightness": true,
+    "layers": {
+      "0": {
+        "enabled": false,
+        "h": 128,
+        "s": 255,
+        "v": 180
+      },
+      "1": {
+        "enabled": true,
+        "h": 128,
+        "s": 255,
+        "v": 180
+      },
+      "2": {
+        "enabled": true,
+        "h": 28,
+        "s": 255,
+        "v": 180
+      },
+      "3": {
+        "enabled": true,
+        "h": 192,
+        "s": 255,
+        "v": 180
+      },
+      "4": {
+        "enabled": true,
+        "h": 85,
+        "s": 255,
+        "v": 180
+      },
+      "5": {
+        "enabled": true,
+        "h": 240,
+        "s": 255,
+        "v": 180
+      },
+      "6": {
+        "enabled": false,
+        "h": 160,
+        "s": 255,
+        "v": 180
+      },
+      "7": {
+        "enabled": false,
+        "h": 0,
+        "s": 0,
+        "v": 180
+      }
+    }
+  },
+  "trackpad": {
+    "diameterMm": 23,
+    "attenuation": "4X",
+    "tappingTerm": 200,
+    "tapEnable": true,
+    "secondaryTapEnable": true,
+    "circularScrollEnable": true,
+    "cursorGlideEnable": false
+  }
+}
