@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-30T02:07:29.759Z",
+  "updatedAt": "2026-12-30T03:24:07.847Z",
   "releases": [
     {
       "id": "ergokeeb_rev4_1_trackpad_standard",
@@ -225,6 +225,32 @@
         "mdSizeBytes": 4109,
         "mdSha256Short": "2626a188988e"
       }
+    },
+    {
+      "id": "ergokeeb_ekcorne_tb_dual",
+      "keyboard": "ergokeeb/ekcorne_tb_dual",
+      "keymap": "default",
+      "displayName": "EKCorne TB Dual",
+      "version": "v2026.12.30",
+      "notes": "",
+      "pointingType": "dual_trackball",
+      "processor": "RP2040",
+      "eeHands": false,
+      "publishedAt": "2026-12-30T03:24:07.847Z",
+      "files": [
+        {
+          "filename": "ergokeeb_ekcorne_tb_dual_default.uf2",
+          "relPath": "ergokeeb_ekcorne_tb_dual_default.uf2",
+          "role": "standard",
+          "label": "Standard UF2",
+          "url": "./firmware/ergokeeb_ekcorne_tb_dual_default.uf2",
+          "sizeBytes": 161280,
+          "sha256": "017606eac835024781b22de0f59e3439040d5895b2385e1c32fc780a81a8b526",
+          "sha256Short": "017606eac835"
+        }
+      ],
+      "manual": null,
+      "history": []
     },
     {
       "id": "ergokeeb_rev4_1_trackball_dual",
