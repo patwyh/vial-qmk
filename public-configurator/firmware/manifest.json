@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-30T03:27:38.383Z",
+  "updatedAt": "2026-12-30T03:29:26.935Z",
   "releases": [
     {
       "id": "ergokeeb_rev4_1_trackpad_standard",
@@ -106,10 +106,10 @@
       }
     },
     {
-      "id": "ergokeeb_ekbox_dualtb",
-      "keyboard": "ergokeeb/ekbox_dualtb",
+      "id": "ergokeeb_ekbox_tb_dual",
+      "keyboard": "ergokeeb/ekbox_tb_dual",
       "keymap": "default",
-      "displayName": "EKBOX dual TB",
+      "displayName": "EKBOX TB dual",
       "version": "v2026.12.30",
       "notes": "",
       "pointingType": "dual_trackball",
@@ -118,51 +118,51 @@
       "publishedAt": "2026-12-30T01:56:06.596Z",
       "files": [
         {
-          "filename": "ergokeeb_ekbox_dualtb_default.uf2",
-          "relPath": "ergokeeb_ekbox_dualtb_default.uf2",
+          "filename": "ergokeeb_ekbox_tb_dual_default.uf2",
+          "relPath": "ergokeeb_ekbox_tb_dual_default.uf2",
           "role": "standard",
           "label": "Standard UF2",
-          "url": "./firmware/ergokeeb_ekbox_dualtb_default.uf2",
+          "url": "./firmware/ergokeeb_ekbox_tb_dual_default.uf2",
           "sizeBytes": 140800,
           "sha256": "8e66221d39560925ba2b879bfde1a061822b20eea7265d0c110aa52f5584bc18",
           "sha256Short": "8e66221d3956"
         },
         {
-          "filename": "ergokeeb_ekbox_dualtb_default_left.uf2",
-          "relPath": "ergokeeb_ekbox_dualtb_default_left.uf2",
+          "filename": "ergokeeb_ekbox_tb_dual_default_left.uf2",
+          "relPath": "ergokeeb_ekbox_tb_dual_default_left.uf2",
           "role": "left",
           "label": "Left Half (EE_HANDS)",
-          "url": "./firmware/ergokeeb_ekbox_dualtb_default_left.uf2",
+          "url": "./firmware/ergokeeb_ekbox_tb_dual_default_left.uf2",
           "sizeBytes": 140800,
           "sha256": "077864baeb85f165fa48320e1c8089c559f6d42b48072b60c5dd6007cd15d9dd",
           "sha256Short": "077864baeb85"
         },
         {
-          "filename": "ergokeeb_ekbox_dualtb_default_right.uf2",
-          "relPath": "ergokeeb_ekbox_dualtb_default_right.uf2",
+          "filename": "ergokeeb_ekbox_tb_dual_default_right.uf2",
+          "relPath": "ergokeeb_ekbox_tb_dual_default_right.uf2",
           "role": "right",
           "label": "Right Half (EE_HANDS)",
-          "url": "./firmware/ergokeeb_ekbox_dualtb_default_right.uf2",
+          "url": "./firmware/ergokeeb_ekbox_tb_dual_default_right.uf2",
           "sizeBytes": 140800,
           "sha256": "8e66221d39560925ba2b879bfde1a061822b20eea7265d0c110aa52f5584bc18",
           "sha256Short": "8e66221d3956"
         }
       ],
       "manual": {
-        "title": "EKBOX dual TB — Quick Setup Guide",
+        "title": "EKBOX TB dual — Quick Setup Guide",
         "language": "en",
         "style": "detailed_manual",
         "engine": "local",
-        "updatedAt": "2026-12-30T02:07:29.194Z",
-        "htmlFilename": "ergokeeb_ekbox_dualtb_manual.html",
-        "htmlRelPath": "manuals/ergokeeb_ekbox_dualtb_manual.html",
-        "htmlUrl": "./firmware/manuals/ergokeeb_ekbox_dualtb_manual.html",
-        "htmlSizeBytes": 98726,
+        "updatedAt": "2026-12-30T03:29:26.935Z",
+        "htmlFilename": "ergokeeb_ekbox_tb_dual_manual.html",
+        "htmlRelPath": "manuals/ergokeeb_ekbox_tb_dual_manual.html",
+        "htmlUrl": "./firmware/manuals/ergokeeb_ekbox_tb_dual_manual.html",
+        "htmlSizeBytes": 98728,
         "htmlSha256Short": "f255b491858e",
-        "mdFilename": "ergokeeb_ekbox_dualtb_manual.md",
-        "mdRelPath": "manuals/ergokeeb_ekbox_dualtb_manual.md",
-        "mdUrl": "./firmware/manuals/ergokeeb_ekbox_dualtb_manual.md",
-        "mdSizeBytes": 3978,
+        "mdFilename": "ergokeeb_ekbox_tb_dual_manual.md",
+        "mdRelPath": "manuals/ergokeeb_ekbox_tb_dual_manual.md",
+        "mdUrl": "./firmware/manuals/ergokeeb_ekbox_tb_dual_manual.md",
+        "mdSizeBytes": 3979,
         "mdSha256Short": "10b281f15b10"
       },
       "history": []

@@ -6,7 +6,7 @@ Thank you for choosing **ergokeeb**. This guide covers first-time connection, tr
 
 | Specification | Details |
 | --- | --- |
-| Model / Firmware | `ergokeeb/ekbox_dualtb:default` |
+| Model / Firmware | `ergokeeb/ekbox_tb_dual:default` |
 | USB ID | `0x4653:0x0007` (v1.1.0) |
 | Controller | RP2040 (`rp2040` bootloader) |
 | Layout | Split 36 keys (8×5 matrix, 8 layers) |
