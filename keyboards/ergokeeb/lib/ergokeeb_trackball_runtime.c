@@ -623,6 +623,80 @@ static void ergokeeb_populate_orient_defaults_cb(ergokeeb_orient_eeprom_t *orien
     ergokeeb_populate_orient_defaults(orient);
 }
 
+#ifdef OLED_ENABLE
+#    define ERGOKEEB_RT_LIVE_OLED_CAP ERGOKEEB_CAP2_LIVE_OLED
+static ergokeeb_live_oled_state_t g_live_oled = {0};
+
+bool ergokeeb_live_oled_render_active(uint8_t active_layer) {
+    if (!g_live_oled.enabled || g_live_oled.item_count == 0) {
+        return false;
+    }
+    bool is_master = is_keyboard_master();
+    bool show_here = (g_live_oled.side == 2) || (is_master && g_live_oled.side == 1) || (!is_master && g_live_oled.side == 0);
+    if (!show_here) {
+        return false;
+    }
+
+    static uint8_t  s_last_rev    = 0xFF;
+    static int8_t   s_last_item   = -1;
+    static uint8_t  s_anim_off    = 0;
+    static uint32_t s_anim_timer  = 0;
+    static uint8_t  s_slide_idx   = 0;
+    static uint32_t s_slide_timer = 0;
+
+    if (s_last_rev != g_live_oled.revision) {
+        s_last_rev    = g_live_oled.revision;
+        s_last_item   = -1;
+        s_anim_off    = 0;
+        s_anim_timer  = timer_read32();
+        s_slide_idx   = 0;
+        s_slide_timer = timer_read32();
+    }
+
+    int8_t target = (int8_t)g_live_oled.active_item;
+    if (g_live_oled.play_mode == 1) {
+        if (g_live_oled.item_count > 1 && timer_elapsed32(s_slide_timer) >= g_live_oled.slide_ms) {
+            s_slide_timer = timer_read32();
+            s_slide_idx   = (uint8_t)((s_slide_idx + 1) % g_live_oled.item_count);
+        }
+        target = (int8_t)s_slide_idx;
+    } else if (g_live_oled.play_mode == 2) {
+        int8_t mapped = (active_layer < ERGOKEEB_LIVE_OLED_LAYER_SLOTS) ? g_live_oled.layer_map[active_layer] : -1;
+        target        = (mapped >= 0) ? mapped : g_live_oled.fallback_item;
+    }
+
+    if (target < 0 || target >= (int8_t)g_live_oled.item_count) {
+        s_last_item = -1;
+        return false;
+    }
+
+    uint8_t start = g_live_oled.item_start[target];
+    uint8_t count = g_live_oled.item_frames[target];
+    if (count == 0) count = 1;
+    if (target != s_last_item) {
+        s_last_item  = target;
+        s_anim_off   = 0;
+        s_anim_timer = timer_read32();
+    } else if (count > 1) {
+        uint16_t dly = g_live_oled.frame_delays[start + s_anim_off];
+        if (dly < 30) dly = 100;
+        if (timer_elapsed32(s_anim_timer) >= dly) {
+            s_anim_timer = timer_read32();
+            s_anim_off   = (uint8_t)((s_anim_off + 1) % count);
+        }
+    }
+
+    oled_write_raw((const char *)g_live_oled.frames[start + s_anim_off], ERGOKEEB_LIVE_OLED_FRAME_BYTES);
+    return true;
+}
+#else
+#    define ERGOKEEB_RT_LIVE_OLED_CAP 0U
+bool ergokeeb_live_oled_render_active(uint8_t active_layer) {
+    (void)active_layer;
+    return false;
+}
+#endif
+
 static const ergokeeb_webhid_ctx_t g_webhid_ctx = {
     .left_cfg           = &g_left_scroll_config,
     .right_cfg          = &g_right_scroll_config,
@@ -644,7 +718,7 @@ static const ergokeeb_webhid_ctx_t g_webhid_ctx = {
     .save_eeprom        = ergokeeb_save_eeprom_cb,
     .load_defaults      = ergokeeb_populate_factory_defaults,
     .layer_rgb               = &g_layer_rgb,
-    .capabilities_ext        = (uint8_t)(ERGOKEEB_CAP2_LAYER_RGB | ERGOKEEB_CAP2_LAYER_CPI | ERGOKEEB_CAP2_ARROW_MODE | ERGOKEEB_CAP2_CAD_MODE | ERGOKEEB_CAP2_SENSOR_ORIENT),
+    .capabilities_ext        = (uint8_t)(ERGOKEEB_CAP2_LAYER_RGB | ERGOKEEB_CAP2_LAYER_CPI | ERGOKEEB_CAP2_ARROW_MODE | ERGOKEEB_CAP2_CAD_MODE | ERGOKEEB_CAP2_SENSOR_ORIENT | ERGOKEEB_RT_LIVE_OLED_CAP),
     .apply_layer_rgb         = ergokeeb_apply_layer_rgb_cb,
     .save_layer_rgb_eeprom   = ergokeeb_save_layer_rgb_eeprom_cb,
     .load_layer_rgb_defaults = ergokeeb_populate_layer_rgb_defaults_cb,
@@ -657,6 +731,11 @@ static const ergokeeb_webhid_ctx_t g_webhid_ctx = {
     .orient_cfg              = &g_orient_cfg,
     .save_orient_eeprom      = ergokeeb_save_orient_eeprom_cb,
     .load_orient_defaults    = ergokeeb_populate_orient_defaults_cb,
+#ifdef OLED_ENABLE
+    .live_oled               = &g_live_oled,
+#else
+    .live_oled               = NULL,
+#endif
 };
 
 void ergokeeb_tb_runtime_init_eeprom(void) {

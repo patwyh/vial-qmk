@@ -1029,8 +1029,13 @@ bool oled_task_user(void) {
     uint16_t right_cpi = ERGOKEEB_RIGHT_CPI;
     bool snipe_active  = false;
     bool am_on         = false;
+    uint8_t active_layer = get_highest_layer(layer_state | default_layer_state);
 #    ifdef POINTING_DEVICE_ENABLE
-    uint8_t            active_layer = get_highest_layer(layer_state | default_layer_state);
+    if (ergokeeb_live_oled_render_active(active_layer)) {
+        return false;
+    }
+#    endif
+#    ifdef POINTING_DEVICE_ENABLE
     ergokeeb_tb_mode_t l_mode       = ergokeeb_get_effective_mode(&g_scroll_state.left, &g_left_scroll_config, active_layer);
     left_scroll                     = (l_mode == ERGOKEEB_TB_MODE_SCROLL || l_mode == ERGOKEEB_TB_MODE_BOTH);
     right_cpi                       = g_scroll_state.right_cpi;

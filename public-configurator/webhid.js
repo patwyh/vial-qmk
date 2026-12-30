@@ -22,6 +22,9 @@
     SET_CAD_CONFIG: 0x0D,
     GET_ORIENT: 0x0E,
     SET_ORIENT: 0x0F,
+    SET_DISPLAY_CFG: 0x10,
+    WRITE_DISPLAY_CHUNK: 0x11,
+    CLEAR_DISPLAY_MEDIA: 0x12,
   };
 
   const MODE_TO_NUM = { cursor: 0, scroll: 1, both: 2, disabled: 3, arrows: 4, cad_orbit: 5, cad_pan: 6, cad_orbit_only: 7, inherit: 0xFF };
@@ -47,6 +50,11 @@
   const CAP2_ARROW_MODE = 1 << 2;
   const CAP2_CAD_MODE = 1 << 3;
   const CAP2_SENSOR_ORIENT = 1 << 4;
+  const CAP2_LIVE_OLED = 1 << 5;
+  const LIVE_OLED_MAX_FRAMES = 8;
+  const LIVE_OLED_FRAME_BYTES = 512;
+  const LIVE_OLED_MAX_ITEMS = 8;
+  const LIVE_OLED_CHUNK_BYTES = 24;
   const ORIENT_ROT_MASK = 0x03;
   const ORIENT_INV_X = 1 << 2;
   const ORIENT_INV_Y = 1 << 3;
@@ -258,6 +266,7 @@
         hasArrowMode: (res[31] & CAP2_ARROW_MODE) !== 0,
         hasCadMode: (res[31] & CAP2_CAD_MODE) !== 0,
         hasSensorOrient: (res[31] & CAP2_SENSOR_ORIENT) !== 0,
+        hasLiveOled: (res[31] & CAP2_LIVE_OLED) !== 0,
         leftCpi: readU16LE(res, 11),
         rightCpi: readU16LE(res, 13),
         modelName: modelName || 'EKCorne TB',
@@ -607,6 +616,64 @@
         p[4] = mask;
       });
       if (res[2] !== 0) throw new Error(`SET_LAYER_RGB failed (status ${res[2]})`);
+      return true;
+    }
+
+    async sendLiveOledMedia(payload, onProgress) {
+      const frames = Array.isArray(payload.frames) ? payload.frames.slice(0, LIVE_OLED_MAX_FRAMES) : [];
+      const delays = Array.isArray(payload.delays) ? payload.delays : [];
+      const chunksPerFrame = Math.ceil(LIVE_OLED_FRAME_BYTES / LIVE_OLED_CHUNK_BYTES); // 22
+      const totalChunks = frames.length * chunksPerFrame;
+      let done = 0;
+
+      for (let f = 0; f < frames.length; f++) {
+        const buf = frames[f];
+        const delayMs = Math.max(30, Math.min(5000, Math.round(Number(delays[f] || 100))));
+        for (let c = 0; c < chunksPerFrame; c++) {
+          const offset = c * LIVE_OLED_CHUNK_BYTES;
+          const copyLen = Math.min(LIVE_OLED_CHUNK_BYTES, LIVE_OLED_FRAME_BYTES - offset);
+          const res = await this._sendPacket(SUBCMD.WRITE_DISPLAY_CHUNK, (p) => {
+            p[2] = f;
+            p[3] = c;
+            writeU16LE(p, 4, delayMs);
+            for (let j = 0; j < copyLen; j++) {
+              p[6 + j] = buf[offset + j] || 0;
+            }
+          });
+          if (res[2] !== 0) throw new Error(`WRITE_DISPLAY_CHUNK failed (frame ${f}, chunk ${c}, status ${res[2]})`);
+          done++;
+          if (onProgress && (done % 4 === 0 || done === totalChunks)) {
+            onProgress(done, totalChunks);
+          }
+        }
+      }
+
+      const modeNum = payload.playMode === 'slideshow' ? 1 : (payload.playMode === 'per_layer' ? 2 : 0);
+      const sideNum = payload.side === 'master' ? 1 : (payload.side === 'both' ? 2 : 0);
+      const itemCount = Math.min(LIVE_OLED_MAX_ITEMS, Number(payload.itemCount || 0));
+      const res = await this._sendPacket(SUBCMD.SET_DISPLAY_CFG, (p) => {
+        p[2] = (payload.enabled && itemCount > 0 ? 1 : 0) | ((modeNum & 0x03) << 1) | ((sideNum & 0x03) << 3);
+        p[3] = itemCount;
+        p[4] = Math.max(0, Math.min(Math.max(0, itemCount - 1), Number(payload.activeItemIdx || 0)));
+        const fb = Number(payload.fallbackItemIdx);
+        p[5] = fb >= 0 && fb < itemCount ? fb : 0xFF;
+        writeU16LE(p, 6, Math.max(500, Math.min(60000, Number(payload.slideIntervalMs || 5000))));
+        for (let i = 0; i < 8; i++) {
+          const mv = Number(payload.layerMap?.[i] ?? -1);
+          p[8 + i] = mv >= 0 && mv < itemCount ? mv : 0xFF;
+        }
+        for (let i = 0; i < LIVE_OLED_MAX_ITEMS; i++) {
+          p[16 + i] = Math.max(0, Math.min(LIVE_OLED_MAX_FRAMES - 1, Number(payload.itemStart?.[i] || 0)));
+          p[24 + i] = Math.max(1, Math.min(LIVE_OLED_MAX_FRAMES, Number(payload.itemFrames?.[i] || 1)));
+        }
+      });
+      if (res[2] !== 0) throw new Error(`SET_DISPLAY_CFG failed (status ${res[2]})`);
+      return true;
+    }
+
+    async clearLiveOledMedia() {
+      const res = await this._sendPacket(SUBCMD.CLEAR_DISPLAY_MEDIA);
+      if (res[2] !== 0) throw new Error(`CLEAR_DISPLAY_MEDIA failed (status ${res[2]})`);
       return true;
     }
   }

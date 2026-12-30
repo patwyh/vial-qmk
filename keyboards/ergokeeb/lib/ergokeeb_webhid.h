@@ -57,6 +57,14 @@
 #define ERGOKEEB_CAP2_ARROW_MODE         (1U << 2)
 #define ERGOKEEB_CAP2_CAD_MODE           (1U << 3)
 #define ERGOKEEB_CAP2_SENSOR_ORIENT      (1U << 4)
+#define ERGOKEEB_CAP2_LIVE_OLED          (1U << 5)
+
+// Live WebHID OLED Media constants (RAM streaming; no EEPROM footprint)
+#define ERGOKEEB_LIVE_OLED_MAX_FRAMES    8
+#define ERGOKEEB_LIVE_OLED_FRAME_BYTES   512
+#define ERGOKEEB_LIVE_OLED_MAX_ITEMS     8
+#define ERGOKEEB_LIVE_OLED_CHUNK_BYTES   24
+#define ERGOKEEB_LIVE_OLED_LAYER_SLOTS   8
 
 // Sensor Orientation EEPROM block (stored at offset 122 inside EECONFIG_USER_DATA_SIZE >= 126)
 #define ERGOKEEB_ORIENT_EEPROM_OFFSET    122
@@ -182,6 +190,9 @@ enum ergokeeb_hid_subcmd {
     EK_HID_SET_CAD_CONFIG  = 0x0D,
     EK_HID_GET_ORIENT      = 0x0E,
     EK_HID_SET_ORIENT      = 0x0F,
+    EK_HID_SET_DISPLAY_CFG     = 0x10,
+    EK_HID_WRITE_DISPLAY_CHUNK = 0x11,
+    EK_HID_CLEAR_DISPLAY_MEDIA = 0x12,
 };
 
 enum ergokeeb_hid_status {
@@ -276,6 +287,22 @@ typedef struct __attribute__((packed)) {
 _Static_assert(sizeof(ergokeeb_orient_eeprom_t) == 4, "ergokeeb_orient_eeprom_t must be 4 bytes");
 _Static_assert(ERGOKEEB_ORIENT_EEPROM_OFFSET + sizeof(ergokeeb_orient_eeprom_t) <= 128, "Orientation config exceeds 128-byte EECONFIG_USER_DATA_SIZE");
 
+typedef struct {
+    bool     enabled;
+    uint8_t  play_mode; // 0=single, 1=slideshow, 2=per_layer
+    uint8_t  side;      // 0=slave, 1=master, 2=both
+    uint8_t  item_count;
+    uint8_t  active_item;
+    int8_t   fallback_item; // -1 = normal HUD
+    uint16_t slide_ms;
+    int8_t   layer_map[ERGOKEEB_LIVE_OLED_LAYER_SLOTS];
+    uint8_t  item_start[ERGOKEEB_LIVE_OLED_MAX_ITEMS];
+    uint8_t  item_frames[ERGOKEEB_LIVE_OLED_MAX_ITEMS];
+    uint16_t frame_delays[ERGOKEEB_LIVE_OLED_MAX_FRAMES];
+    uint8_t  frames[ERGOKEEB_LIVE_OLED_MAX_FRAMES][ERGOKEEB_LIVE_OLED_FRAME_BYTES];
+    uint8_t  revision;
+} ergokeeb_live_oled_state_t;
+
 static inline bool ergokeeb_orient_is_valid(const ergokeeb_orient_eeprom_t *orient) {
     return orient && orient->magic == ERGOKEEB_ORIENT_MAGIC &&
            ((orient->left_orient & ERGOKEEB_ORIENT_VALID) != 0) &&
@@ -336,6 +363,7 @@ typedef struct {
     ergokeeb_orient_eeprom_t        *orient_cfg;
     void (*save_orient_eeprom)(const ergokeeb_orient_eeprom_t *orient);
     void (*load_orient_defaults)(ergokeeb_orient_eeprom_t *orient);
+    ergokeeb_live_oled_state_t      *live_oled;
 } ergokeeb_webhid_ctx_t;
 
 static inline uint8_t ergokeeb_clamp_u8(uint8_t v, uint8_t lo, uint8_t hi) {
@@ -817,6 +845,87 @@ static inline bool ergokeeb_webhid_handle_packet(uint8_t *data, uint8_t length, 
             if (save_now && ctx->save_orient_eeprom) {
                 ctx->save_orient_eeprom(ctx->orient_cfg);
             }
+            data[2] = EK_HID_OK;
+            return true;
+        }
+
+        case EK_HID_SET_DISPLAY_CFG: {
+            if (!ctx->live_oled) {
+                data[2] = EK_HID_ERR_SUBCMD;
+                return true;
+            }
+            ergokeeb_live_oled_state_t *lo = ctx->live_oled;
+            uint8_t flags                  = data[2];
+            lo->enabled                    = (flags & 0x01U) != 0;
+            lo->play_mode                  = (uint8_t)((flags >> 1) & 0x03U);
+            if (lo->play_mode > 2) lo->play_mode = 0;
+            lo->side = (uint8_t)((flags >> 3) & 0x03U);
+            if (lo->side > 2) lo->side = 0;
+            lo->item_count = ergokeeb_clamp_u8(data[3], 0, ERGOKEEB_LIVE_OLED_MAX_ITEMS);
+            lo->active_item = (lo->item_count > 0) ? ergokeeb_clamp_u8(data[4], 0, (uint8_t)(lo->item_count - 1)) : 0;
+            lo->fallback_item = (int8_t)data[5];
+            if (lo->fallback_item < -1 || lo->fallback_item >= (int8_t)lo->item_count) {
+                lo->fallback_item = -1;
+            }
+            lo->slide_ms = ergokeeb_clamp_u16(ergokeeb_read_u16_le(&data[6]), 500, 60000);
+            for (uint8_t i = 0; i < ERGOKEEB_LIVE_OLED_LAYER_SLOTS; i++) {
+                int8_t mv = (int8_t)data[8 + i];
+                lo->layer_map[i] = (mv >= 0 && mv < (int8_t)lo->item_count) ? mv : -1;
+            }
+            for (uint8_t i = 0; i < ERGOKEEB_LIVE_OLED_MAX_ITEMS; i++) {
+                uint8_t s = data[16 + i];
+                uint8_t f = data[24 + i];
+                if (s >= ERGOKEEB_LIVE_OLED_MAX_FRAMES) s = 0;
+                if (f == 0) f = 1;
+                if ((uint16_t)s + (uint16_t)f > ERGOKEEB_LIVE_OLED_MAX_FRAMES) {
+                    f = (uint8_t)(ERGOKEEB_LIVE_OLED_MAX_FRAMES - s);
+                }
+                lo->item_start[i]  = s;
+                lo->item_frames[i] = f;
+            }
+            if (lo->item_count == 0) lo->enabled = false;
+            lo->revision++;
+            data[2] = EK_HID_OK;
+            return true;
+        }
+
+        case EK_HID_WRITE_DISPLAY_CHUNK: {
+            if (!ctx->live_oled) {
+                data[2] = EK_HID_ERR_SUBCMD;
+                return true;
+            }
+            uint8_t  frame_idx = data[2];
+            uint8_t  chunk_idx = data[3];
+            uint16_t delay_ms  = ergokeeb_read_u16_le(&data[4]);
+            if (frame_idx >= ERGOKEEB_LIVE_OLED_MAX_FRAMES) {
+                data[2] = EK_HID_ERR_PARAM;
+                return true;
+            }
+            uint16_t offset = (uint16_t)chunk_idx * ERGOKEEB_LIVE_OLED_CHUNK_BYTES;
+            if (offset >= ERGOKEEB_LIVE_OLED_FRAME_BYTES) {
+                data[2] = EK_HID_ERR_PARAM;
+                return true;
+            }
+            uint16_t copy_len = ERGOKEEB_LIVE_OLED_CHUNK_BYTES;
+            if (offset + copy_len > ERGOKEEB_LIVE_OLED_FRAME_BYTES) {
+                copy_len = (uint16_t)(ERGOKEEB_LIVE_OLED_FRAME_BYTES - offset);
+            }
+            memcpy(&ctx->live_oled->frames[frame_idx][offset], &data[6], copy_len);
+            if (chunk_idx == 0) {
+                ctx->live_oled->frame_delays[frame_idx] = ergokeeb_clamp_u16(delay_ms ? delay_ms : 100, 30, 5000);
+            }
+            data[2] = EK_HID_OK;
+            return true;
+        }
+
+        case EK_HID_CLEAR_DISPLAY_MEDIA: {
+            if (!ctx->live_oled) {
+                data[2] = EK_HID_ERR_SUBCMD;
+                return true;
+            }
+            ctx->live_oled->enabled    = false;
+            ctx->live_oled->item_count = 0;
+            ctx->live_oled->revision++;
             data[2] = EK_HID_OK;
             return true;
         }

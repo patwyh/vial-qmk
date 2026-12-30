@@ -1270,6 +1270,79 @@ static void test_sensor_orient_transform_and_webhid(void) {
     assert(g_mock_orient_save_count == 2);
 }
 
+static void test_webhid_live_oled_streaming(void) {
+    ergokeeb_side_scroll_config_t   lcfg = default_cfg();
+    ergokeeb_side_scroll_config_t   rcfg = default_cfg();
+    ergokeeb_dual_trackball_state_t st   = default_state();
+    ergokeeb_live_oled_state_t      lo;
+    memset(&lo, 0, sizeof(lo));
+
+    bool     am_en = true, sc_am = false;
+    uint8_t  am_layer = 4, am_thresh = 10;
+    uint16_t am_time = 650;
+
+    ergokeeb_webhid_ctx_t ctx = {
+        .left_cfg = &lcfg, .right_cfg = &rcfg, .tb_state = &st,
+        .am_enabled = &am_en, .am_layer = &am_layer, .am_timeout_ms = &am_time,
+        .am_threshold = &am_thresh, .scroll_triggers_am = &sc_am,
+        .layer_count = 6, .model_name = "EKCorne TB",
+        .get_active_layer = mock_get_layer, .apply_hardware = mock_apply_hw,
+        .save_eeprom = mock_save_ee, .load_defaults = mock_load_defaults,
+        .capabilities_ext = ERGOKEEB_CAP2_LIVE_OLED,
+        .live_oled = &lo,
+    };
+
+    // GET_INFO advertises ERGOKEEB_CAP2_LIVE_OLED
+    uint8_t info_pkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_GET_INFO};
+    assert(ergokeeb_webhid_handle_packet(info_pkt, 32, &ctx) == true);
+    assert((info_pkt[31] & ERGOKEEB_CAP2_LIVE_OLED) != 0);
+
+    // Stream frame 0 across 22 chunks (512 bytes total)
+    uint8_t expected[512];
+    for (int i = 0; i < 512; i++) expected[i] = (uint8_t)((i * 7 + 3) & 0xFF);
+    for (int c = 0; c < 22; c++) {
+        uint8_t wpkt[32] = {0};
+        wpkt[0] = ERGOKEEB_HID_CMD_ID;
+        wpkt[1] = EK_HID_WRITE_DISPLAY_CHUNK;
+        wpkt[2] = 0; // frame_idx
+        wpkt[3] = (uint8_t)c;
+        ergokeeb_write_u16_le(&wpkt[4], 150);
+        int off = c * ERGOKEEB_LIVE_OLED_CHUNK_BYTES;
+        int len = (off + ERGOKEEB_LIVE_OLED_CHUNK_BYTES <= 512) ? ERGOKEEB_LIVE_OLED_CHUNK_BYTES : (512 - off);
+        memcpy(&wpkt[6], &expected[off], (size_t)len);
+        assert(ergokeeb_webhid_handle_packet(wpkt, 32, &ctx) == true);
+        assert(wpkt[2] == EK_HID_OK);
+    }
+    assert(lo.frame_delays[0] == 150);
+    assert(memcmp(lo.frames[0], expected, 512) == 0);
+
+    // SET_DISPLAY_CFG: enabled, per_layer (mode=2), both sides (side=2), 2 items, slide_ms=3000
+    uint8_t cpkt[32] = {0};
+    cpkt[0] = ERGOKEEB_HID_CMD_ID;
+    cpkt[1] = EK_HID_SET_DISPLAY_CFG;
+    cpkt[2] = (uint8_t)(0x01 | (2 << 1) | (2 << 3));
+    cpkt[3] = 2;    // item_count
+    cpkt[4] = 0;    // active_item
+    cpkt[5] = 0xFF; // fallback = -1 (HUD)
+    ergokeeb_write_u16_le(&cpkt[6], 3000);
+    cpkt[8 + 0] = 0;    // L0 -> item 0
+    cpkt[8 + 1] = 1;    // L1 -> item 1
+    cpkt[8 + 2] = 0xFF; // L2 -> -1 (HUD)
+    cpkt[16 + 0] = 0; cpkt[24 + 0] = 1;
+    cpkt[16 + 1] = 1; cpkt[24 + 1] = 2;
+    assert(ergokeeb_webhid_handle_packet(cpkt, 32, &ctx) == true);
+    assert(cpkt[2] == EK_HID_OK);
+    assert(lo.enabled == true && lo.play_mode == 2 && lo.side == 2);
+    assert(lo.item_count == 2 && lo.fallback_item == -1 && lo.slide_ms == 3000);
+    assert(lo.layer_map[0] == 0 && lo.layer_map[1] == 1 && lo.layer_map[2] == -1);
+    assert(lo.item_start[1] == 1 && lo.item_frames[1] == 2);
+
+    // CLEAR_DISPLAY_MEDIA
+    uint8_t clrpkt[32] = {ERGOKEEB_HID_CMD_ID, EK_HID_CLEAR_DISPLAY_MEDIA};
+    assert(ergokeeb_webhid_handle_packet(clrpkt, 32, &ctx) == true);
+    assert(clrpkt[2] == EK_HID_OK && lo.enabled == false && lo.item_count == 0);
+}
+
 int main(void) {
     printf("Running ErgoKeeb rev4_1_trackball_dual 4-mode & WebHID unit tests...\n");
     RUN_TEST(test_left_scroll_zeros_cursor_and_preserves_right);
@@ -1303,6 +1376,7 @@ int main(void) {
     RUN_TEST(test_cad_orbit_only_mode);
     RUN_TEST(test_webhid_cad_config_roundtrip_and_reset);
     RUN_TEST(test_sensor_orient_transform_and_webhid);
+    RUN_TEST(test_webhid_live_oled_streaming);
     printf("All %d tests passed!\n", tests_passed);
     return 0;
 }

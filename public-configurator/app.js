@@ -199,6 +199,7 @@
     hasRightTrackball: true,
     hasTrackpad: false,
     hasLayerRgb: false,
+    hasLiveOled: false,
     layerRgb: createDefaultLayerRgb(),
     lrgbSyncTimer: null,
     dirtyEeprom: false,
@@ -235,6 +236,10 @@
     if (tabName === 'firmware') {
       if (!state.firmwareManifest) loadFirmwareCatalog();
       else renderFirmwareTab();
+    }
+    if (window.ErgoKeebDisplayUI) {
+      if (tabName === 'display') window.ErgoKeebDisplayUI.onTabActivated();
+      else window.ErgoKeebDisplayUI.onTabDeactivated();
     }
   }
 
@@ -422,6 +427,7 @@
     }
     if ($('btnLrgbSave')) $('btnLrgbSave').disabled = !(connected && state.hasLayerRgb);
     if ($('lrgbUnsupportedNote')) $('lrgbUnsupportedNote').classList.toggle('hidden', !connected || state.hasLayerRgb);
+    if (window.ErgoKeebDisplayUI) window.ErgoKeebDisplayUI.onConnectionChange();
 
     const pill = $('connPill');
     const banner = $('statusBanner');
@@ -1124,6 +1130,7 @@
         state.hasRightTrackball = info.hasRightTrackball !== false;
         state.hasTrackpad = Boolean(info.hasTrackpad);
         state.hasLayerRgb = Boolean(info.hasLayerRgb);
+        state.hasLiveOled = Boolean(info.hasLiveOled);
 
         const hasUrlCfg = new URLSearchParams(window.location.search).has('cfg');
         if (hasUrlCfg && confirm(`Connected to ${deviceName}!\n\nApply the shared trackball link configuration to your keyboard now? (Cancel to load the keyboard's existing settings instead.)`)) {
@@ -1397,6 +1404,7 @@
       state.hasRightTrackball = true;
       state.hasTrackpad = false;
       state.hasLayerRgb = false;
+      state.hasLiveOled = false;
       state.layerRgb = createDefaultLayerRgb();
       state.dirtyEeprom = false;
       updateConnectionUi();
@@ -1914,6 +1922,9 @@
     initTestPad();
     if (window.ErgoKeebVialUI) {
       window.ErgoKeebVialUI.init({ hid, showToast });
+    }
+    if (window.ErgoKeebDisplayUI) {
+      window.ErgoKeebDisplayUI.init({ hid, showToast, getState: () => state });
     }
     render();
     loadFirmwareCatalog();
