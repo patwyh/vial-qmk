@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-30T04:34:10.405Z",
+  "updatedAt": "2026-12-30T11:58:17.308Z",
   "releases": [
     {
       "id": "ergokeeb_ekbox",
@@ -129,44 +129,46 @@
     {
       "id": "ergokeeb_ekbox_tb_r",
       "keyboard": "ergokeeb/ekbox_tb_r",
-      "keymap": "ekbox",
+      "keymap": "default",
       "displayName": "EKBOX TB right",
-      "version": "v2026.12.29",
-      "notes": "CAD Orbit+Zoom (dual-side), Per-Layer CPI & RGB, Arrows Mode, Full QMK Layer Keycodes",
+      "version": "v2026.12.30",
+      "notes": "update display",
       "pointingType": "single_trackball",
       "processor": "RP2040",
       "eeHands": true,
-      "publishedAt": "2026-12-29T15:35:43.571Z",
+      "publishedAt": "2026-12-30T11:58:17.308Z",
       "files": [
         {
-          "filename": "ergokeeb_ekbox_tb_r_ekbox.uf2",
+          "filename": "ergokeeb_ekbox_tb_r_default.uf2",
+          "relPath": "ergokeeb_ekbox_tb_r_default.uf2",
           "role": "standard",
           "label": "Standard UF2",
-          "url": "./firmware/ergokeeb_ekbox_tb_r_ekbox.uf2",
-          "sizeBytes": 751104,
-          "sha256": "6e88b03456a7e5df3b3711f5fe99e7de97a7d29e4da2dbc6dc5d85e06ad5109c",
-          "sha256Short": "6e88b03456a7"
+          "url": "./firmware/ergokeeb_ekbox_tb_r_default.uf2",
+          "sizeBytes": 744448,
+          "sha256": "5c61ab92dd62ff5f537721682f202fa1e0f1d4633241ef403f04b8a41609b6dc",
+          "sha256Short": "5c61ab92dd62"
         },
         {
-          "filename": "ergokeeb_ekbox_tb_r_ekbox_left.uf2",
+          "filename": "ergokeeb_ekbox_tb_r_default_left.uf2",
+          "relPath": "ergokeeb_ekbox_tb_r_default_left.uf2",
           "role": "left",
           "label": "Left Half (EE_HANDS)",
-          "url": "./firmware/ergokeeb_ekbox_tb_r_ekbox_left.uf2",
-          "sizeBytes": 745472,
-          "sha256": "b59bfa71d858f19ae17659b30ec75c8cc939881b2b618ecc473c52c4d290eb31",
-          "sha256Short": "b59bfa71d858"
+          "url": "./firmware/ergokeeb_ekbox_tb_r_default_left.uf2",
+          "sizeBytes": 744448,
+          "sha256": "57a99a5b6f8a4297a142a4fe5f6074895242b7614d76ede2cbd5e80d5fcdf9f3",
+          "sha256Short": "57a99a5b6f8a"
         },
         {
-          "filename": "ergokeeb_ekbox_tb_r_ekbox_right.uf2",
+          "filename": "ergokeeb_ekbox_tb_r_default_right.uf2",
+          "relPath": "ergokeeb_ekbox_tb_r_default_right.uf2",
           "role": "right",
           "label": "Right Half (EE_HANDS)",
-          "url": "./firmware/ergokeeb_ekbox_tb_r_ekbox_right.uf2",
-          "sizeBytes": 745472,
-          "sha256": "4feef1b97027167cfe30d2448e81208a8b4b8bc8613393cd61c2e5c67d007b01",
-          "sha256Short": "4feef1b97027"
+          "url": "./firmware/ergokeeb_ekbox_tb_r_default_right.uf2",
+          "sizeBytes": 744448,
+          "sha256": "5c61ab92dd62ff5f537721682f202fa1e0f1d4633241ef403f04b8a41609b6dc",
+          "sha256Short": "5c61ab92dd62"
         }
       ],
-      "history": [],
       "manual": {
         "title": "EKBOX TB right — Quick Setup Guide",
         "language": "en",
@@ -183,7 +185,50 @@
         "mdUrl": "./firmware/manuals/ergokeeb_ekbox_tb_r_manual.md",
         "mdSizeBytes": 4109,
         "mdSha256Short": "2626a188988e"
-      }
+      },
+      "history": [
+        {
+          "historyId": "v2026.12.29-1798558543",
+          "version": "v2026.12.29",
+          "notes": "CAD Orbit+Zoom (dual-side), Per-Layer CPI & RGB, Arrows Mode, Full QMK Layer Keycodes",
+          "keymap": "ekbox",
+          "eeHands": true,
+          "publishedAt": "2026-12-29T15:35:43.571Z",
+          "archivedAt": "2026-12-30T11:58:06.689Z",
+          "files": [
+            {
+              "filename": "ergokeeb_ekbox_tb_r_ekbox.uf2",
+              "relPath": "history/ergokeeb_ekbox_tb_r/v2026.12.29-1798558543/ergokeeb_ekbox_tb_r_ekbox.uf2",
+              "role": "standard",
+              "label": "Standard UF2",
+              "url": "./firmware/history/ergokeeb_ekbox_tb_r/v2026.12.29-1798558543/ergokeeb_ekbox_tb_r_ekbox.uf2",
+              "sizeBytes": 751104,
+              "sha256": "6e88b03456a7e5df3b3711f5fe99e7de97a7d29e4da2dbc6dc5d85e06ad5109c",
+              "sha256Short": "6e88b03456a7"
+            },
+            {
+              "filename": "ergokeeb_ekbox_tb_r_ekbox_left.uf2",
+              "relPath": "history/ergokeeb_ekbox_tb_r/v2026.12.29-1798558543/ergokeeb_ekbox_tb_r_ekbox_left.uf2",
+              "role": "left",
+              "label": "Left Half (EE_HANDS)",
+              "url": "./firmware/history/ergokeeb_ekbox_tb_r/v2026.12.29-1798558543/ergokeeb_ekbox_tb_r_ekbox_left.uf2",
+              "sizeBytes": 745472,
+              "sha256": "b59bfa71d858f19ae17659b30ec75c8cc939881b2b618ecc473c52c4d290eb31",
+              "sha256Short": "b59bfa71d858"
+            },
+            {
+              "filename": "ergokeeb_ekbox_tb_r_ekbox_right.uf2",
+              "relPath": "history/ergokeeb_ekbox_tb_r/v2026.12.29-1798558543/ergokeeb_ekbox_tb_r_ekbox_right.uf2",
+              "role": "right",
+              "label": "Right Half (EE_HANDS)",
+              "url": "./firmware/history/ergokeeb_ekbox_tb_r/v2026.12.29-1798558543/ergokeeb_ekbox_tb_r_ekbox_right.uf2",
+              "sizeBytes": 745472,
+              "sha256": "4feef1b97027167cfe30d2448e81208a8b4b8bc8613393cd61c2e5c67d007b01",
+              "sha256Short": "4feef1b97027"
+            }
+          ]
+        }
+      ]
     },
     {
       "id": "ergokeeb_ekcorne_tb_dual",
