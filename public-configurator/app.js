@@ -382,6 +382,9 @@
     $('rightTrackballCard').classList.toggle('hidden', !showRight);
     $('tbSplitBar').classList.toggle('single-side', isSingleSide);
     $('tbGrid').classList.toggle('single-side', isSingleSide);
+    if ($('tbDemoLeft')) $('tbDemoLeft').classList.toggle('hidden', !showLeft);
+    if ($('tbDemoRight')) $('tbDemoRight').classList.toggle('hidden', !showRight);
+    if ($('tbVisualDemoGrid')) $('tbVisualDemoGrid').classList.toggle('single-side', isSingleSide);
 
     if ($('tpVisLeftBox')) $('tpVisLeftBox').classList.toggle('hidden', !showLeft);
     if ($('tpLeftSideSection')) $('tpLeftSideSection').classList.toggle('hidden', !showLeft);
@@ -389,6 +392,9 @@
     if ($('tpRightSideSection')) $('tpRightSideSection').classList.toggle('hidden', !showRight);
     if ($('tpSideGrid')) $('tpSideGrid').classList.toggle('single-side', isSingleSide);
     if ($('tpSplitBar')) $('tpSplitBar').classList.toggle('single-side', isSingleSide);
+    if ($('tpDemoLeft')) $('tpDemoLeft').classList.toggle('hidden', !showLeft);
+    if ($('tpDemoRight')) $('tpDemoRight').classList.toggle('hidden', !showRight);
+    if ($('tpVisualDemoGrid')) $('tpVisualDemoGrid').classList.toggle('single-side', isSingleSide);
 
     const capPill = $('tbCapabilityPill');
     if (showLeft && showRight) {
@@ -546,9 +552,318 @@
     if ($('cadInvertPan')) $('cadInvertPan').checked = Boolean(c.cadInvertPan);
     if ($('cadChordHint')) $('cadChordHint').innerHTML = `Orbit: <code>${cadProf.orbit}</code> · Pan: <code>${cadProf.pan}</code>`;
 
+    renderPointingDemoCard($('tbDemoLeft'), {
+      uid: 'cfg-tb-l',
+      kind: 'trackball',
+      side: 'left',
+      layer: state.previewLayer,
+      mode: lEff,
+      cpi: lCpiInfo.cpi,
+      cpiOverride: lCpiInfo.isOverride,
+      scrollInvertV: Boolean(c.scrollInvertV),
+      scrollInvertH: Boolean(c.scrollInvertH),
+      scrollHorizontal: Boolean(c.scrollHorizontalEnable),
+      scrollAxisLock: Boolean(c.scrollAxisLock),
+      rotation: Number(c.leftRotation ?? 90),
+      invertX: Boolean(c.leftInvertX),
+      invertY: Boolean(c.leftInvertY),
+      cadProfileName: cadProf.name,
+      cadOrbitChord: cadProf.orbit,
+      cadPanChord: cadProf.pan,
+      cadInvertOrbitX: Boolean(c.cadInvertOrbitX),
+      cadInvertOrbitY: Boolean(c.cadInvertOrbitY),
+      cadInvertPan: Boolean(c.cadInvertPan),
+      autoMouseEnabled: Boolean(c.autoMouseEnabled),
+      autoMouseLayer: Number(c.autoMouseLayer ?? 4),
+    });
+    renderPointingDemoCard($('tbDemoRight'), {
+      uid: 'cfg-tb-r',
+      kind: 'trackball',
+      side: 'right',
+      layer: state.previewLayer,
+      mode: rEff,
+      cpi: rCpiInfo.cpi,
+      cpiOverride: rCpiInfo.isOverride,
+      scrollInvertV: Boolean(c.rightScrollInvertV),
+      scrollInvertH: Boolean(c.rightScrollInvertH),
+      scrollHorizontal: Boolean(c.rightScrollHorizontalEnable),
+      scrollAxisLock: Boolean(c.rightScrollAxisLock),
+      rotation: Number(c.rightRotation ?? 270),
+      invertX: Boolean(c.rightInvertX),
+      invertY: Boolean(c.rightInvertY),
+      cadProfileName: cadProf.name,
+      cadOrbitChord: cadProf.orbit,
+      cadPanChord: cadProf.pan,
+      cadInvertOrbitX: Boolean(c.cadInvertOrbitX),
+      cadInvertOrbitY: Boolean(c.cadInvertOrbitY),
+      cadInvertPan: Boolean(c.cadInvertPan),
+      autoMouseEnabled: Boolean(c.autoMouseEnabled),
+      autoMouseLayer: Number(c.autoMouseLayer ?? 4),
+    });
+
     renderTrackpadTab(lEff, rEff);
     renderLayerRgbCard();
     updateConnectionUi();
+  }
+
+  function renderPointingDemoCard(containerEl, opts) {
+    if (!containerEl) return;
+    const {
+      uid = 'pv',
+      kind = 'trackball',
+      side = 'left',
+      layer = 0,
+      mode = 'cursor',
+      cpi = 800,
+      cpiOverride = false,
+      scrollInvertV = false,
+      scrollInvertH = false,
+      scrollHorizontal = true,
+      scrollAxisLock = false,
+      rotation = 0,
+      invertX = false,
+      invertY = false,
+      cadOrbitChord = 'Shift + MMB',
+      cadPanChord = 'MMB',
+      cadInvertOrbitX = false,
+      cadInvertOrbitY = false,
+      cadInvertPan = false,
+      autoMouseEnabled = false,
+      autoMouseLayer = 4,
+      diameterMm = null,
+      tapEnable = false,
+      secondaryTapEnable = false,
+      circularScroll = false,
+      cursorGlide = false,
+    } = opts;
+
+    const isPad = kind === 'trackpad';
+    const meta = MODE_META[mode] || MODE_META.cursor;
+    const colorMap = {
+      cursor: '#10b981',
+      scroll: '#22d3ee',
+      both: '#a78bfa',
+      arrows: '#f59e0b',
+      cad_orbit: '#06b6d4',
+      cad_orbit_only: '#38bdf8',
+      cad_pan: '#a78bfa',
+      disabled: '#f43f5e',
+    };
+    const accent = colorMap[mode] || '#22d3ee';
+    const badgeText = mode === 'cad_orbit' ? 'ORBIT+ZOOM' : mode === 'cad_orbit_only' ? 'ORBIT ONLY' : meta.short;
+    const sideTitle = `${side === 'left' ? 'LEFT' : 'RIGHT'} ${isPad ? 'TRACKPAD' : 'TRACKBALL'} · L${layer}`;
+
+    const defs = `
+      <defs>
+        <radialGradient id="${uid}-ball" cx="35%" cy="30%" r="72%">
+          <stop offset="0%" stop-color="#f1f5f9" stop-opacity="0.92"/>
+          <stop offset="22%" stop-color="${accent}" stop-opacity="0.68"/>
+          <stop offset="68%" stop-color="#0f172a" stop-opacity="0.96"/>
+          <stop offset="100%" stop-color="#020617" stop-opacity="1"/>
+        </radialGradient>
+        <radialGradient id="${uid}-pad" cx="50%" cy="45%" r="65%">
+          <stop offset="0%" stop-color="var(--pv-pad-inner)"/>
+          <stop offset="100%" stop-color="var(--pv-pad-bg)"/>
+        </radialGradient>
+        <marker id="${uid}-arr-em" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+          <path d="M 0 1 L 8 5 L 0 9 z" fill="#10b981"/>
+        </marker>
+        <marker id="${uid}-arr-cy" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+          <path d="M 0 1 L 8 5 L 0 9 z" fill="#22d3ee"/>
+        </marker>
+        <marker id="${uid}-arr-vi" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+          <path d="M 0 1 L 8 5 L 0 9 z" fill="#a78bfa"/>
+        </marker>
+        <marker id="${uid}-arr-am" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+          <path d="M 0 1 L 8 5 L 0 9 z" fill="#f59e0b"/>
+        </marker>
+      </defs>
+    `;
+
+    // Base housing & surface
+    let baseSvg = '';
+    if (isPad) {
+      baseSvg = `
+        <circle cx="120" cy="120" r="88" fill="var(--pv-housing)" stroke="var(--pv-bezel)" stroke-width="2.5"/>
+        <circle cx="120" cy="120" r="76" fill="url(#${uid}-pad)" stroke="${accent}" stroke-opacity="0.35" stroke-width="1.5"/>
+        <circle cx="120" cy="120" r="56" fill="none" stroke="var(--pv-bezel)" stroke-opacity="0.45" stroke-dasharray="3 4" stroke-width="1.2"/>
+        ${diameterMm ? `<text x="120" y="218" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--font-mono)" fill="var(--text-muted)">${escapeHtml(String(diameterMm))}mm CIRQUE PAD</text>` : ''}
+      `;
+    } else {
+      baseSvg = `
+        <circle cx="120" cy="120" r="80" fill="var(--pv-housing)" stroke="var(--pv-bezel)" stroke-width="2.5"/>
+        <circle cx="120" cy="120" r="68" fill="none" stroke="${accent}" stroke-opacity="0.28" stroke-width="2"/>
+        <circle cx="120" cy="54" r="3" fill="var(--pv-bezel)"/>
+        <circle cx="63" cy="153" r="3" fill="var(--pv-bezel)"/>
+        <circle cx="177" cy="153" r="3" fill="var(--pv-bezel)"/>
+        <circle cx="120" cy="120" r="56" fill="url(#${uid}-ball)" opacity="${mode === 'disabled' ? '0.32' : '1'}" stroke="${accent}" stroke-opacity="0.55" stroke-width="1.5"/>
+        <ellipse cx="99" cy="96" rx="15" ry="9" transform="rotate(-28 99 96)" fill="#ffffff" opacity="${mode === 'disabled' ? '0.08' : '0.32'}"/>
+      `;
+    }
+
+    // Trackpad gesture overlays (shown live when enabled)
+    let gestureSvg = '';
+    if (isPad) {
+      if (circularScroll) {
+        gestureSvg += `
+          <g class="pv-edge-scroll">
+            <path d="M 192 86 A 78 78 0 0 1 134 197" fill="none" stroke="#22d3ee" stroke-width="5" stroke-linecap="round"
+                  marker-start="url(#${uid}-arr-cy)" marker-end="url(#${uid}-arr-cy)" opacity="0.95"/>
+            <path d="M 192 86 A 78 78 0 0 1 134 197" fill="none" stroke="#22d3ee" stroke-width="10" stroke-linecap="round" opacity="0.16"/>
+            <rect x="148" y="170" width="76" height="17" rx="8.5" fill="var(--pv-label-bg)" stroke="#22d3ee" stroke-width="1"/>
+            <text x="186" y="182" text-anchor="middle" font-size="8" font-weight="800" font-family="var(--font-mono)" fill="#22d3ee">EDGE SCROLL</text>
+          </g>
+        `;
+      }
+      if (tapEnable) {
+        gestureSvg += `
+          <circle cx="120" cy="120" r="18" fill="none" stroke="#10b981" stroke-opacity="0.4" stroke-dasharray="3 3" stroke-width="1.4"/>
+          <circle cx="120" cy="120" r="28" fill="none" stroke="#10b981" stroke-opacity="0.22" stroke-width="1.2"/>
+        `;
+      }
+      if (secondaryTapEnable) {
+        gestureSvg += `
+          <path d="M 148 56 A 70 70 0 0 1 186 92" fill="none" stroke="#f59e0b" stroke-width="4" stroke-linecap="round" opacity="0.88"/>
+          <rect x="150" y="34" width="66" height="15" rx="7.5" fill="var(--pv-label-bg)" stroke="#f59e0b" stroke-width="1"/>
+          <text x="183" y="44.5" text-anchor="middle" font-size="7.2" font-weight="800" font-family="var(--font-mono)" fill="#f59e0b">TAP = RMB</text>
+        `;
+      }
+    }
+
+    // Active mode overlay
+    let modeSvg = '';
+    const pillLabel = (x, y, text, stroke, w = 88) => `
+      <rect x="${x - w / 2}" y="${y - 9}" width="${w}" height="18" rx="9" fill="var(--pv-label-bg)" stroke="${stroke}" stroke-width="1.2"/>
+      <text x="${x}" y="${y + 3.5}" text-anchor="middle" font-size="8.2" font-weight="800" font-family="var(--font-mono)" fill="${stroke}">${escapeHtml(text)}</text>
+    `;
+
+    if (mode === 'cursor') {
+      modeSvg = `
+        <line x1="120" y1="88" x2="120" y2="30" stroke="#10b981" stroke-width="2.6" marker-end="url(#${uid}-arr-em)"/>
+        <line x1="120" y1="152" x2="120" y2="210" stroke="#10b981" stroke-width="2.6" marker-end="url(#${uid}-arr-em)"/>
+        <line x1="88" y1="120" x2="30" y2="120" stroke="#10b981" stroke-width="2.6" marker-end="url(#${uid}-arr-em)"/>
+        <line x1="152" y1="120" x2="210" y2="120" stroke="#10b981" stroke-width="2.6" marker-end="url(#${uid}-arr-em)"/>
+        <path d="M113 105 L113 134 L120 127 L126 138 L131 135 L125 125 L134 125 Z" fill="#ffffff" stroke="#0f172a" stroke-width="1.4" stroke-linejoin="round"/>
+        ${pillLabel(120, 14, 'MOVE CURSOR', '#10b981', 90)}
+      `;
+    } else if (mode === 'scroll') {
+      modeSvg = `
+        <line x1="120" y1="90" x2="120" y2="28" stroke="#22d3ee" stroke-width="3" marker-end="url(#${uid}-arr-cy)"/>
+        <line x1="120" y1="150" x2="120" y2="212" stroke="#22d3ee" stroke-width="3" marker-end="url(#${uid}-arr-cy)"/>
+        ${scrollHorizontal ? `
+          <line x1="86" y1="120" x2="28" y2="120" stroke="#22d3ee" stroke-width="2.4" stroke-dasharray="4 3" marker-end="url(#${uid}-arr-cy)"/>
+          <line x1="154" y1="120" x2="212" y2="120" stroke="#22d3ee" stroke-width="2.4" stroke-dasharray="4 3" marker-end="url(#${uid}-arr-cy)"/>
+        ` : ''}
+        <rect x="111" y="102" width="18" height="36" rx="9" fill="var(--pv-label-bg)" stroke="#22d3ee" stroke-width="1.6"/>
+        <line x1="120" y1="109" x2="120" y2="119" stroke="#22d3ee" stroke-width="2.4" stroke-linecap="round"/>
+        ${pillLabel(120, 14, scrollInvertV ? 'NATURAL SCROLL' : 'SCROLL ▲▼', '#22d3ee', 102)}
+      `;
+    } else if (mode === 'both') {
+      modeSvg = `
+        <line x1="106" y1="88" x2="106" y2="32" stroke="#10b981" stroke-width="2.4" marker-end="url(#${uid}-arr-em)"/>
+        <line x1="106" y1="152" x2="106" y2="208" stroke="#10b981" stroke-width="2.4" marker-end="url(#${uid}-arr-em)"/>
+        <line x1="86" y1="120" x2="32" y2="120" stroke="#10b981" stroke-width="2.4" marker-end="url(#${uid}-arr-em)"/>
+        <line x1="154" y1="120" x2="208" y2="120" stroke="#10b981" stroke-width="2.4" marker-end="url(#${uid}-arr-em)"/>
+        <line x1="136" y1="88" x2="136" y2="32" stroke="#22d3ee" stroke-width="2.4" stroke-dasharray="4 3" marker-end="url(#${uid}-arr-cy)"/>
+        <line x1="136" y1="152" x2="136" y2="208" stroke="#22d3ee" stroke-width="2.4" stroke-dasharray="4 3" marker-end="url(#${uid}-arr-cy)"/>
+        ${pillLabel(120, 14, 'CURSOR + SCROLL', '#a78bfa', 108)}
+      `;
+    } else if (mode === 'arrows') {
+      const cap = (cx, cy, glyph) => `
+        <rect x="${cx - 13}" y="${cy - 13}" width="26" height="26" rx="6" fill="var(--pv-keycap-bg)" stroke="var(--pv-keycap-stroke)" stroke-width="1.6"/>
+        <text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="14" font-weight="800" fill="#f59e0b">${glyph}</text>
+      `;
+      modeSvg = `
+        <line x1="120" y1="86" x2="120" y2="54" stroke="#f59e0b" stroke-width="2" marker-end="url(#${uid}-arr-am)"/>
+        <line x1="120" y1="154" x2="120" y2="186" stroke="#f59e0b" stroke-width="2" marker-end="url(#${uid}-arr-am)"/>
+        <line x1="86" y1="120" x2="54" y2="120" stroke="#f59e0b" stroke-width="2" marker-end="url(#${uid}-arr-am)"/>
+        <line x1="154" y1="120" x2="186" y2="120" stroke="#f59e0b" stroke-width="2" marker-end="url(#${uid}-arr-am)"/>
+        ${cap(120, 34, '↑')}
+        ${cap(120, 206, '↓')}
+        ${cap(34, 120, '←')}
+        ${cap(206, 120, '→')}
+        ${pillLabel(120, 120, 'ARROW KEYS', '#f59e0b', 84)}
+      `;
+    } else if (mode === 'cad_orbit') {
+      modeSvg = `
+        <!-- Vertical Zoom Axis -->
+        <line x1="120" y1="88" x2="120" y2="34" stroke="#22d3ee" stroke-width="2.6" marker-end="url(#${uid}-arr-cy)"/>
+        <line x1="120" y1="152" x2="120" y2="206" stroke="#22d3ee" stroke-width="2.6" marker-end="url(#${uid}-arr-cy)"/>
+        ${pillLabel(120, 14, cadInvertOrbitY ? '▲ ZOOM −' : '▲ ZOOM +', '#22d3ee', 72)}
+        ${pillLabel(120, 224, cadInvertOrbitY ? '▼ ZOOM +' : '▼ ZOOM −', '#22d3ee', 72)}
+        <!-- Horizontal Orbit Arc -->
+        <path d="M 28 124 C 66 154, 174 154, 212 124" fill="none" stroke="#38bdf8" stroke-width="3.2"
+              marker-start="url(#${uid}-arr-cy)" marker-end="url(#${uid}-arr-cy)"/>
+        <path d="M 38 112 C 74 88, 166 88, 202 112" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-dasharray="4 4" opacity="0.55"/>
+        ${pillLabel(120, 122, cadInvertOrbitX ? '◀ ORBIT (INV) ▶' : '◀ ORBIT ▶', '#38bdf8', 100)}
+      `;
+    } else if (mode === 'cad_orbit_only') {
+      modeSvg = `
+        <ellipse cx="120" cy="120" rx="88" ry="26" fill="none" stroke="#38bdf8" stroke-width="2.6" stroke-dasharray="195 45" stroke-dashoffset="10"
+                 marker-start="url(#${uid}-arr-cy)" marker-end="url(#${uid}-arr-cy)"/>
+        <ellipse cx="120" cy="120" rx="26" ry="88" fill="none" stroke="#38bdf8" stroke-width="2.6" stroke-dasharray="195 45" stroke-dashoffset="10"
+                 marker-start="url(#${uid}-arr-cy)" marker-end="url(#${uid}-arr-cy)"/>
+        ${pillLabel(120, 120, '360° ORBIT', '#38bdf8', 86)}
+        ${pillLabel(120, 14, 'L/R/U/D = ORBIT', '#38bdf8', 104)}
+      `;
+    } else if (mode === 'cad_pan') {
+      modeSvg = `
+        <line x1="120" y1="88" x2="120" y2="30" stroke="#a78bfa" stroke-width="2.8" marker-end="url(#${uid}-arr-vi)"/>
+        <line x1="120" y1="152" x2="120" y2="210" stroke="#a78bfa" stroke-width="2.8" marker-end="url(#${uid}-arr-vi)"/>
+        <line x1="88" y1="120" x2="30" y2="120" stroke="#a78bfa" stroke-width="2.8" marker-end="url(#${uid}-arr-vi)"/>
+        <line x1="152" y1="120" x2="210" y2="120" stroke="#a78bfa" stroke-width="2.8" marker-end="url(#${uid}-arr-vi)"/>
+        ${pillLabel(120, 120, cadInvertPan ? 'PAN (INV)' : 'PAN VIEW', '#a78bfa', 82)}
+        ${pillLabel(120, 14, cadPanChord, '#a78bfa', 92)}
+      `;
+    } else if (mode === 'disabled') {
+      modeSvg = `
+        <line x1="68" y1="68" x2="172" y2="172" stroke="#f43f5e" stroke-width="5" stroke-linecap="round" opacity="0.88"/>
+        ${pillLabel(120, 120, 'DISABLED', '#f43f5e', 76)}
+      `;
+    }
+
+    // Status chips below diagram
+    const chips = [];
+    if (mode === 'cad_orbit') chips.push(`<span class="pv-chip on-cyan">L/R Orbit · U/D Zoom</span>`, `<span class="pv-chip on-cyan">${escapeHtml(cadOrbitChord)}</span>`);
+    else if (mode === 'cad_orbit_only') chips.push(`<span class="pv-chip on-cyan">Full 2D Orbit</span>`, `<span class="pv-chip on-cyan">${escapeHtml(cadOrbitChord)}</span>`);
+    else if (mode === 'cad_pan') chips.push(`<span class="pv-chip on-violet">Drag Pan (${escapeHtml(cadPanChord)})</span>`);
+    else if (mode === 'arrows') chips.push(`<span class="pv-chip on-amber">4-Way Key Press</span>`);
+    else if (mode === 'scroll' || mode === 'both') {
+      if (scrollHorizontal) chips.push(`<span class="pv-chip on-cyan">H-Scroll ON</span>`);
+      if (scrollAxisLock) chips.push(`<span class="pv-chip on-cyan">Axis Lock</span>`);
+      if (scrollInvertV) chips.push(`<span class="pv-chip">Inv V</span>`);
+      if (scrollInvertH) chips.push(`<span class="pv-chip">Inv H</span>`);
+    }
+    if (isPad) {
+      chips.push(circularScroll ? `<span class="pv-chip on-cyan">Edge Scroll ON</span>` : `<span class="pv-chip">Edge Scroll OFF</span>`);
+      if (tapEnable) chips.push(`<span class="pv-chip on-emerald">Tap = LMB</span>`);
+      if (cursorGlide) chips.push(`<span class="pv-chip on-violet">Glide ON</span>`);
+    }
+    chips.push(`<span class="pv-chip">↻ ${rotation}°</span>`);
+    if (invertX) chips.push(`<span class="pv-chip on-amber">⇄ Inv X</span>`);
+    if (invertY) chips.push(`<span class="pv-chip on-amber">⇅ Inv Y</span>`);
+    if (autoMouseEnabled && (mode === 'cursor' || mode === 'both')) {
+      chips.push(`<span class="pv-chip on-emerald">AM L${autoMouseLayer}</span>`);
+    }
+
+    containerEl.innerHTML = `
+      <div class="pv-head">
+        <span class="pv-title">${escapeHtml(sideTitle)}</span>
+        <span class="pv-head-meta">
+          <span class="pill ${cpiOverride ? 'pill-amber' : 'pill-cyan'}" style="font-size:10px;padding:2px 7px;">${cpi} CPI${cpiOverride ? ' ★' : ''}</span>
+          <span class="pill ${meta.pill}" style="font-size:10px;padding:2px 7px;">${escapeHtml(badgeText)}</span>
+        </span>
+      </div>
+      <div class="pv-svg-wrap">
+        <svg class="pv-svg" viewBox="0 0 240 240" role="img" aria-label="${escapeHtml(sideTitle)} visual demo for ${escapeHtml(badgeText)}">
+          ${defs}
+          ${baseSvg}
+          ${gestureSvg}
+          ${modeSvg}
+        </svg>
+      </div>
+      <div class="pv-chips">${chips.join('')}</div>
+    `;
   }
 
   function renderTrackpadTab(lEff, rEff) {
@@ -643,6 +958,63 @@
     if ($('valTpSnipeCpi')) $('valTpSnipeCpi').textContent = c.snipeCpi;
     if ($('tpCpiStep')) $('tpCpiStep').value = c.cpiStep;
     if ($('valTpCpiStep')) $('valTpCpiStep').textContent = c.cpiStep;
+
+    const tpLeftCpi = effectiveCpi('left', state.previewLayer);
+    const tpRightCpi = effectiveCpi('right', state.previewLayer);
+    renderPointingDemoCard($('tpDemoLeft'), {
+      uid: 'cfg-tp-l',
+      kind: 'trackpad',
+      side: 'left',
+      layer: state.previewLayer,
+      mode: lEff,
+      cpi: tpLeftCpi.cpi,
+      cpiOverride: tpLeftCpi.isOverride,
+      scrollInvertV: Boolean(c.scrollInvertV),
+      scrollInvertH: Boolean(c.scrollInvertH),
+      scrollHorizontal: Boolean(c.scrollHorizontalEnable),
+      scrollAxisLock: Boolean(c.scrollAxisLock),
+      rotation: Number(c.leftRotation ?? 90),
+      invertX: Boolean(c.leftInvertX),
+      invertY: Boolean(c.leftInvertY),
+      cadOrbitChord: tpCadProf.orbit,
+      cadPanChord: tpCadProf.pan,
+      cadInvertOrbitX: Boolean(c.cadInvertOrbitX),
+      cadInvertOrbitY: Boolean(c.cadInvertOrbitY),
+      cadInvertPan: Boolean(c.cadInvertPan),
+      autoMouseEnabled: Boolean(c.autoMouseEnabled),
+      autoMouseLayer: Number(c.autoMouseLayer ?? 4),
+      tapEnable: c.trackpadTapEnable !== false,
+      secondaryTapEnable: false,
+      circularScroll: c.trackpadCircularScroll !== false,
+      cursorGlide: Boolean(c.trackpadCursorGlide),
+    });
+    renderPointingDemoCard($('tpDemoRight'), {
+      uid: 'cfg-tp-r',
+      kind: 'trackpad',
+      side: 'right',
+      layer: state.previewLayer,
+      mode: rEff,
+      cpi: tpRightCpi.cpi,
+      cpiOverride: tpRightCpi.isOverride,
+      scrollInvertV: Boolean(c.rightScrollInvertV),
+      scrollInvertH: Boolean(c.rightScrollInvertH),
+      scrollHorizontal: Boolean(c.rightScrollHorizontalEnable),
+      scrollAxisLock: Boolean(c.rightScrollAxisLock),
+      rotation: Number(c.rightRotation ?? 270),
+      invertX: Boolean(c.rightInvertX),
+      invertY: Boolean(c.rightInvertY),
+      cadOrbitChord: tpCadProf.orbit,
+      cadPanChord: tpCadProf.pan,
+      cadInvertOrbitX: Boolean(c.cadInvertOrbitX),
+      cadInvertOrbitY: Boolean(c.cadInvertOrbitY),
+      cadInvertPan: Boolean(c.cadInvertPan),
+      autoMouseEnabled: Boolean(c.autoMouseEnabled),
+      autoMouseLayer: Number(c.autoMouseLayer ?? 4),
+      tapEnable: c.trackpadTapEnable !== false,
+      secondaryTapEnable: false,
+      circularScroll: c.trackpadCircularScroll !== false,
+      cursorGlide: Boolean(c.trackpadCursorGlide),
+    });
     if ($('tpAmToggleComboEnabled')) $('tpAmToggleComboEnabled').checked = Boolean(c.amToggleComboEnabled);
     if ($('tpAmToggleKey1Row')) $('tpAmToggleKey1Row').value = c.amToggleKey1Row ?? 4;
     if ($('tpAmToggleKey1Col')) $('tpAmToggleKey1Col').value = c.amToggleKey1Col ?? 6;
