@@ -30,6 +30,7 @@ const TAB_META = {
   flash: { title: 'Flash RP2040 Firmware', subtitle: 'Detect RPI-RP2 bootloader drives and flash left & right halves safely.' },
   tester: { title: 'Typing & Hardware QC Test', subtitle: 'Test typing WPM/layers, verify every switch, and test live left-scroll & right-cursor trackballs.' },
   guide: { title: 'AI Quick Setup Guide Generator', subtitle: 'Generate branded, printable customer setup cards, manuals, and store guides directly from real QMK specs.' },
+  analytics: { title: 'Visit & Usage Analytics', subtitle: 'Monitor config.ergokeeb.com visits, connected keyboards, popular features, and firmware/manual downloads.' },
   backup: { title: 'GitHub Backup & Restore', subtitle: 'Commit and push ErgoKeeb firmware, Studio configs, snapshot tags, and .uf2 releases to GitHub.' },
 };
 
@@ -173,6 +174,7 @@ function switchTab(tabId) {
   if (tabId === 'layout' && Studio.hooks.loadLayout) Studio.hooks.loadLayout();
   if (tabId === 'tester' && Studio.hooks.onOpenTester) Studio.hooks.onOpenTester();
   if (tabId === 'guide' && Studio.hooks.loadGuide) Studio.hooks.loadGuide();
+  if (tabId === 'analytics' && Studio.hooks.loadAnalytics) Studio.hooks.loadAnalytics();
   if (tabId === 'backup' && Studio.hooks.loadBackup) Studio.hooks.loadBackup();
 }
 window.switchTab = switchTab;

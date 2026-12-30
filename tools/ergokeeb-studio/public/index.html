@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ErgoKeeb Firmware Studio — Multi-Board QMK Vial Suite</title>
+  <title>ErgoKeeb Firmware Studio â€” Multi-Board QMK Vial Suite</title>
   <link rel="icon" type="image/png" href="/logo.png" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -43,7 +43,7 @@
         <button class="nav-item" data-tab="trackpad">
           <span class="nav-dot dot-teal"></span>
           <span>Trackpad (Cirque)</span>
-          <span class="nav-badge" id="trackpadNavBadge">—</span>
+          <span class="nav-badge" id="trackpadNavBadge">â€”</span>
         </button>
         <button class="nav-item" data-tab="pins">
           <span class="nav-dot dot-sky"></span>
@@ -93,6 +93,11 @@
           <span>AI Setup Guide</span>
           <span class="nav-badge" id="guideNavBadge">AI</span>
         </button>
+        <button class="nav-item" data-tab="analytics">
+          <span class="nav-dot dot-cyan"></span>
+          <span>Visit Analytics</span>
+          <span class="nav-badge" id="analyticsNavBadge">0</span>
+        </button>
         <button class="nav-item" data-tab="backup">
           <span class="nav-dot dot-github"></span>
           <span>GitHub Backup</span>
@@ -101,11 +106,11 @@
       </nav>
 
       <div class="sidebar-footer">
-        <a href="/configurator/" target="_blank" rel="noopener" class="btn btn-sm btn-emerald" style="width:100%;">Open Public WebHID Site ↗</a>
+        <a href="/configurator/" target="_blank" rel="noopener" class="btn btn-sm btn-emerald" style="width:100%;">Open Public WebHID Site â†—</a>
         <div class="unsaved-banner hidden" id="unsavedBanner">
           <span class="pulse-dot"></span> Unsaved changes
         </div>
-        <div class="footer-note">Vial Protocol v6 · RP2040 · ErgoKeeb</div>
+        <div class="footer-note">Vial Protocol v6 Â· RP2040 Â· ErgoKeeb</div>
       </div>
     </aside>
 
@@ -119,7 +124,7 @@
         </div>
         <div class="topbar-actions">
           <select id="presetQuickSelect" class="select-compact" title="Quick-load preset"></select>
-          <button id="btnThemeToggle" class="btn btn-ghost" title="Switch Light / Dark theme">☀️ Light</button>
+          <button id="btnThemeToggle" class="btn btn-ghost" title="Switch Light / Dark theme">â˜€ï¸ Light</button>
           <button id="btnQuickBackup" class="btn btn-ghost" title="Open GitHub Backup">GitHub Backup</button>
           <button id="btnSave" class="btn btn-secondary">Save &amp; Apply</button>
           <button id="btnQuickBuild" class="btn btn-primary">Save &amp; Build UF2</button>
@@ -147,7 +152,7 @@
               <div class="split-visualizer">
                 <div class="half-panel half-left">
                   <div class="half-header">
-                    <span class="pill pill-cyan" id="visLeftRole">LEFT · SCROLL</span>
+                    <span class="pill pill-cyan" id="visLeftRole">LEFT Â· SCROLL</span>
                     <span class="mono-dim" id="visLeftCpi">800 CPI</span>
                   </div>
                   <div class="sim-area">
@@ -183,7 +188,7 @@
 
                 <div class="half-panel half-right">
                   <div class="half-header">
-                    <span class="pill pill-emerald" id="visRightRole">RIGHT · CURSOR</span>
+                    <span class="pill pill-emerald" id="visRightRole">RIGHT Â· CURSOR</span>
                     <span class="mono-dim" id="visRightCpi">1000 CPI</span>
                   </div>
                   <div class="right-summary-grid">
@@ -193,7 +198,7 @@
                     </div>
                     <div class="stat-box">
                       <div class="stat-label">Auto-Mouse</div>
-                      <div class="stat-val mono" id="visAutoMouse">Layer 4 · 650ms</div>
+                      <div class="stat-val mono" id="visAutoMouse">Layer 4 Â· 650ms</div>
                     </div>
                     <div class="stat-box">
                       <div class="stat-label">Left / Right Scroll</div>
@@ -230,7 +235,7 @@
                     <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
                     <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
                     <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
-                    <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
+                    <button type="button" class="mode-btn" data-mode="arrows">Arrows (â†‘â†“â†â†’)</button>
                     <button type="button" class="mode-btn" data-mode="cad_orbit">CAD Orbit+Zoom</button>
                     <button type="button" class="mode-btn" data-mode="cad_orbit_only">CAD Orbit Only</button>
                     <button type="button" class="mode-btn" data-mode="cad_pan">CAD Pan</button>
@@ -313,10 +318,10 @@
                   <div class="form-group">
                     <label for="tbLeftRotation">Left Rotation</label>
                     <select id="tbLeftRotation">
-                      <option value="0">0°</option>
-                      <option value="90">90°</option>
-                      <option value="180">180°</option>
-                      <option value="270">270°</option>
+                      <option value="0">0Â°</option>
+                      <option value="90">90Â°</option>
+                      <option value="180">180Â°</option>
+                      <option value="270">270Â°</option>
                     </select>
                   </div>
                   <label class="check-box-card">
@@ -346,7 +351,7 @@
                     <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
                     <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
                     <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
-                    <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
+                    <button type="button" class="mode-btn" data-mode="arrows">Arrows (â†‘â†“â†â†’)</button>
                     <button type="button" class="mode-btn" data-mode="cad_orbit">CAD Orbit+Zoom</button>
                     <button type="button" class="mode-btn" data-mode="cad_orbit_only">CAD Orbit Only</button>
                     <button type="button" class="mode-btn" data-mode="cad_pan">CAD Pan</button>
@@ -429,10 +434,10 @@
                   <div class="form-group">
                     <label for="tbRightRotation">Right Rotation</label>
                     <select id="tbRightRotation">
-                      <option value="0">0°</option>
-                      <option value="90">90°</option>
-                      <option value="180">180°</option>
-                      <option value="270">270°</option>
+                      <option value="0">0Â°</option>
+                      <option value="90">90Â°</option>
+                      <option value="180">180Â°</option>
+                      <option value="270">270Â°</option>
                     </select>
                   </div>
                   <label class="check-box-card">
@@ -477,7 +482,7 @@
                     <input type="range" id="cadReleaseMs" min="50" max="600" step="10" />
                   </div>
                 </div>
-                <div class="hint" id="cadChordHint" style="margin-bottom:10px;">Orbit: <code>Shift + MMB</code> · Pan: <code>MMB</code></div>
+                <div class="hint" id="cadChordHint" style="margin-bottom:10px;">Orbit: <code>Shift + MMB</code> Â· Pan: <code>MMB</code></div>
                 <div class="toggle-grid">
                   <label class="toggle-row"><span>Invert Orbit X</span><input type="checkbox" id="cadInvertOrbitX" /></label>
                   <label class="toggle-row"><span>Invert Orbit Y</span><input type="checkbox" id="cadInvertOrbitY" /></label>
@@ -569,7 +574,7 @@
         <!-- TAB 1B: TRACKPAD (CIRQUE PINNACLE) -->
         <section id="tab-trackpad" class="tab-panel">
           <div id="tpNonTrackpadBanner" class="conflict-banner hidden">
-            <span>The currently selected keyboard is <strong>not</strong> a Cirque Pinnacle trackpad board. Select <code>rev4_1_trackpad</code> or <code>rev4_1_trackpad_rightonly</code> in the sidebar to build trackpad firmware — settings below are still previewable.</span>
+            <span>The currently selected keyboard is <strong>not</strong> a Cirque Pinnacle trackpad board. Select <code>rev4_1_trackpad</code> or <code>rev4_1_trackpad_rightonly</code> in the sidebar to build trackpad firmware â€” settings below are still previewable.</span>
           </div>
 
           <div class="section-collapse-bar">
@@ -595,11 +600,11 @@
                 </div>
                 <div class="stat-box">
                   <div class="stat-label">Tap / Scroll</div>
-                  <div class="stat-val mono" id="tpSumGestures">Tap ON · Scroll ON</div>
+                  <div class="stat-val mono" id="tpSumGestures">Tap ON Â· Scroll ON</div>
                 </div>
                 <div class="stat-box">
                   <div class="stat-label">Auto-Mouse</div>
-                  <div class="stat-val mono" id="tpSumAutoMouse">Layer 4 · 650ms</div>
+                  <div class="stat-val mono" id="tpSumAutoMouse">Layer 4 Â· 650ms</div>
                 </div>
               </div>
 
@@ -629,7 +634,7 @@
                     <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
                     <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
                     <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
-                    <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
+                    <button type="button" class="mode-btn" data-mode="arrows">Arrows (â†‘â†“â†â†’)</button>
                     <button type="button" class="mode-btn" data-mode="cad_orbit">CAD Orbit+Zoom</button>
                     <button type="button" class="mode-btn" data-mode="cad_orbit_only">CAD Orbit Only</button>
                     <button type="button" class="mode-btn" data-mode="cad_pan">CAD Pan</button>
@@ -690,10 +695,10 @@
                   <div class="form-group">
                     <label for="tpLeftRotation">Left Rotation</label>
                     <select id="tpLeftRotation">
-                      <option value="0">0°</option>
-                      <option value="90">90°</option>
-                      <option value="180">180°</option>
-                      <option value="270">270°</option>
+                      <option value="0">0Â°</option>
+                      <option value="90">90Â°</option>
+                      <option value="180">180Â°</option>
+                      <option value="270">270Â°</option>
                     </select>
                   </div>
                   <label class="check-box-card"><input type="checkbox" id="tpLeftInvertX" /><span>Invert X</span></label>
@@ -715,7 +720,7 @@
                     <button type="button" class="mode-btn" data-mode="cursor">Cursor Only</button>
                     <button type="button" class="mode-btn" data-mode="scroll">Scroll Only</button>
                     <button type="button" class="mode-btn" data-mode="both">Both (C+S)</button>
-                    <button type="button" class="mode-btn" data-mode="arrows">Arrows (↑↓←→)</button>
+                    <button type="button" class="mode-btn" data-mode="arrows">Arrows (â†‘â†“â†â†’)</button>
                     <button type="button" class="mode-btn" data-mode="cad_orbit">CAD Orbit+Zoom</button>
                     <button type="button" class="mode-btn" data-mode="cad_orbit_only">CAD Orbit Only</button>
                     <button type="button" class="mode-btn" data-mode="cad_pan">CAD Pan</button>
@@ -776,10 +781,10 @@
                   <div class="form-group">
                     <label for="tpRightRotation">Right Rotation</label>
                     <select id="tpRightRotation">
-                      <option value="0">0°</option>
-                      <option value="90">90°</option>
-                      <option value="180">180°</option>
-                      <option value="270">270°</option>
+                      <option value="0">0Â°</option>
+                      <option value="90">90Â°</option>
+                      <option value="180">180Â°</option>
+                      <option value="270">270Â°</option>
                     </select>
                   </div>
                   <label class="check-box-card"><input type="checkbox" id="tpRightInvertX" /><span>Invert X</span></label>
@@ -818,7 +823,7 @@
                     <input type="range" id="tpCadReleaseMs" min="50" max="600" step="10" />
                   </div>
                 </div>
-                <div class="hint" id="tpCadChordHint" style="margin-bottom:10px;">Orbit: <code>Shift + MMB</code> · Pan: <code>MMB</code></div>
+                <div class="hint" id="tpCadChordHint" style="margin-bottom:10px;">Orbit: <code>Shift + MMB</code> Â· Pan: <code>MMB</code></div>
                 <div class="toggle-grid">
                   <label class="toggle-row"><span>Invert Orbit X</span><input type="checkbox" id="tpCadInvertOrbitX" /></label>
                   <label class="toggle-row"><span>Invert Orbit Y</span><input type="checkbox" id="tpCadInvertOrbitY" /></label>
@@ -950,7 +955,7 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2>RP2040 GPIO Pinout Map (GP0 – GP29)</h2>
+                <h2>RP2040 GPIO Pinout Map (GP0 â€“ GP29)</h2>
                 <p class="card-desc">Visual pin allocation for the selected keyboard with automatic conflict checking.</p>
               </div>
               <div class="inline-actions">
@@ -999,7 +1004,7 @@
                 <p class="card-desc" id="displayDetectDesc">Inspecting display hardware for the active keyboard...</p>
               </div>
               <div class="inline-actions">
-                <span class="pill pill-cyan" id="displayModePill">OLED 128×32</span>
+                <span class="pill pill-cyan" id="displayModePill">OLED 128Ã—32</span>
                 <button id="btnSaveDisplay" class="btn btn-primary">Save Display Content</button>
               </div>
             </div>
@@ -1021,7 +1026,7 @@
               </div>
               <div id="dispPreviewSlideWrap" class="hidden" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <span class="pill pill-cyan" id="dispPreviewSlideInfo">Slide 1 / 1</span>
-                <button type="button" class="btn btn-xs btn-secondary" id="btnDispNextSlide">Next Slide ▸</button>
+                <button type="button" class="btn btn-xs btn-secondary" id="btnDispNextSlide">Next Slide â–¸</button>
               </div>
             </div>
           </div>
@@ -1070,7 +1075,7 @@
               <input type="file" id="dispMediaFileInput" accept=".png,.jpg,.jpeg,.webp,.bmp,.gif,image/*" multiple />
               <div class="media-dropzone-text">
                 <strong>Click to choose</strong> or drag &amp; drop one or more images / GIFs here
-                <div class="half-meta" id="dispMediaFileInfo">Max 5 MB each · Supports PNG, JPG, WebP, BMP, animated GIF (multi-select enabled)</div>
+                <div class="half-meta" id="dispMediaFileInfo">Max 5 MB each Â· Supports PNG, JPG, WebP, BMP, animated GIF (multi-select enabled)</div>
               </div>
             </div>
 
@@ -1117,7 +1122,7 @@
                 </select>
               </div>
               <div class="form-group">
-                <label for="dispMediaThreshold">Threshold (0–255)</label>
+                <label for="dispMediaThreshold">Threshold (0â€“255)</label>
                 <input type="number" id="dispMediaThreshold" min="0" max="255" value="128" />
               </div>
               <label class="toggle-row" style="height:38px;">
@@ -1194,19 +1199,19 @@
                 <div class="form-group">
                   <label for="dispMasterRot">Master Rotation</label>
                   <select id="dispMasterRot">
-                    <option value="0">0°</option>
-                    <option value="90">90°</option>
-                    <option value="180">180°</option>
-                    <option value="270">270°</option>
+                    <option value="0">0Â°</option>
+                    <option value="90">90Â°</option>
+                    <option value="180">180Â°</option>
+                    <option value="270">270Â°</option>
                   </select>
                 </div>
                 <div class="form-group">
                   <label for="dispSlaveRot">Slave Rotation</label>
                   <select id="dispSlaveRot">
-                    <option value="0">0°</option>
-                    <option value="90">90°</option>
-                    <option value="180">180°</option>
-                    <option value="270">270°</option>
+                    <option value="0">0Â°</option>
+                    <option value="90">90Â°</option>
+                    <option value="180">180Â°</option>
+                    <option value="270">270Â°</option>
                   </select>
                 </div>
               </div>
@@ -1319,7 +1324,7 @@
                   <button class="seg-btn" data-mode="physical">Physical Layout</button>
                 </div>
                 <button id="btnAddKey" class="btn btn-sm btn-secondary" type="button" title="Add a new key beside the selected key">+ Add Key</button>
-                <button id="btnRemoveKey" class="btn btn-sm btn-danger" type="button" title="Remove the selected key from layout and all layers">− Remove Key</button>
+                <button id="btnRemoveKey" class="btn btn-sm btn-danger" type="button" title="Remove the selected key from layout and all layers">âˆ’ Remove Key</button>
                 <button id="btnAddLayer" class="btn btn-sm btn-secondary" type="button">+ Add Layer</button>
                 <label class="toggle-chip" style="font-size:12px;" title="Also rebuild vial.json physical layout when saving">
                   <input type="checkbox" id="chkSyncVialJson" />
@@ -1339,7 +1344,7 @@
           <div class="grid-2-wide">
             <div class="card">
               <div class="card-header">
-                <h2 id="selectedKeyHeading">Key Inspector — Click a key above</h2>
+                <h2 id="selectedKeyHeading">Key Inspector â€” Click a key above</h2>
                 <span class="pill pill-cyan mono" id="selectedKeyMatrix">Matrix: -</span>
               </div>
 
@@ -1368,7 +1373,7 @@
                 <div class="form-row-3">
                   <div class="form-group"><label for="physX">X Position (u)</label><input type="number" id="physX" step="0.1" /></div>
                   <div class="form-group"><label for="physY">Y Position (u)</label><input type="number" id="physY" step="0.1" /></div>
-                  <div class="form-group"><label for="physR">Rotation (°)</label><input type="number" id="physR" step="1" value="0" /></div>
+                  <div class="form-group"><label for="physR">Rotation (Â°)</label><input type="number" id="physR" step="1" value="0" /></div>
                 </div>
                 <div class="form-row-4" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;">
                   <div class="form-group"><label for="physW">Width (u)</label><input type="number" id="physW" step="0.25" min="0.5" max="6" /></div>
@@ -1480,9 +1485,9 @@
                 <div class="form-group">
                   <label for="mdHandednessMode">Split Handedness Mode</label>
                   <select id="mdHandednessMode">
-                    <option value="ee_hands">EE_HANDS — Either Side USB (EEPROM)</option>
-                    <option value="master_left">MASTER_LEFT — USB on Left Half Only</option>
-                    <option value="master_right">MASTER_RIGHT — USB on Right Half Only</option>
+                    <option value="ee_hands">EE_HANDS â€” Either Side USB (EEPROM)</option>
+                    <option value="master_left">MASTER_LEFT â€” USB on Left Half Only</option>
+                    <option value="master_right">MASTER_RIGHT â€” USB on Right Half Only</option>
                     <option value="pin">Hardware Pin (SPLIT_HAND_PIN)</option>
                   </select>
                 </div>
@@ -1665,9 +1670,9 @@
                 <p class="card-desc" style="margin-bottom:0;">Mark a compiled <code>.uf2</code> as the latest official version for customers, then upload it directly to <strong>config.ergokeeb.com</strong> via Git push.</p>
               </div>
               <div class="inline-actions">
-                <span class="pill pill-amber" id="publishSyncPill">CHECKING…</span>
+                <span class="pill pill-amber" id="publishSyncPill">CHECKINGâ€¦</span>
                 <a class="btn btn-xs btn-secondary" href="/configurator/" target="_blank" rel="noopener">Preview Local</a>
-                <a class="btn btn-xs btn-ghost" href="https://config.ergokeeb.com/" target="_blank" rel="noopener">Open Live Site ↗</a>
+                <a class="btn btn-xs btn-ghost" href="https://config.ergokeeb.com/" target="_blank" rel="noopener">Open Live Site â†—</a>
               </div>
             </div>
 
@@ -1700,8 +1705,8 @@
                   <input type="checkbox" id="pubArchivePrevious" checked />
                 </label>
                 <div class="inline-actions" style="flex-wrap:wrap;">
-                  <button type="button" id="btnMarkAsLatest" class="btn btn-sm btn-primary">★ Mark as Latest</button>
-                  <button type="button" id="btnMarkAndUploadLatest" class="btn btn-sm btn-emerald">☁ Mark &amp; Upload to config.ergokeeb.com</button>
+                  <button type="button" id="btnMarkAsLatest" class="btn btn-sm btn-primary">â˜… Mark as Latest</button>
+                  <button type="button" id="btnMarkAndUploadLatest" class="btn btn-sm btn-emerald">â˜ Mark &amp; Upload to config.ergokeeb.com</button>
                 </div>
               </div>
 
@@ -1716,7 +1721,7 @@
                   <span>Also include configurator UI changes (<code>index.html</code> / <code>app.js</code> / <code>styles.css</code>)</span>
                   <input type="checkbox" id="pubIncludeUi" checked />
                 </label>
-                <button type="button" id="btnUploadLatestToSite" class="btn btn-sm btn-emerald" style="width:100%;">↑ Upload Pending Changes to config.ergokeeb.com</button>
+                <button type="button" id="btnUploadLatestToSite" class="btn btn-sm btn-emerald" style="width:100%;">â†‘ Upload Pending Changes to config.ergokeeb.com</button>
                 <pre id="publishUploadLog" class="code-preview mono hidden" style="margin-top:10px; max-height:140px; overflow:auto;"></pre>
               </div>
             </div>
@@ -1767,7 +1772,7 @@
               <div class="card-header">
                 <div>
                   <h2>Live Key &amp; Switch QC Tester</h2>
-                  <p class="card-desc">Press keys on your flashed keyboard — each detected switch highlights live and marks as verified.</p>
+                  <p class="card-desc">Press keys on your flashed keyboard â€” each detected switch highlights live and marks as verified.</p>
                 </div>
                 <div class="inline-actions">
                   <span class="pill pill-emerald mono" id="qcVerifiedCount">0 keys tested</span>
@@ -1863,9 +1868,9 @@
                     <label for="guideLanguage">Language</label>
                     <select id="guideLanguage">
                       <option value="en">English</option>
-                      <option value="zh-TW">繁體中文 (Traditional)</option>
-                      <option value="zh-CN">简体中文 (Simplified)</option>
-                      <option value="ja">日本語 (Japanese)</option>
+                      <option value="zh-TW">ç¹é«”ä¸­æ–‡ (Traditional)</option>
+                      <option value="zh-CN">ç®€ä½“ä¸­æ–‡ (Simplified)</option>
+                      <option value="ja">æ—¥æœ¬èªž (Japanese)</option>
                     </select>
                   </div>
                 </div>
@@ -1909,7 +1914,7 @@
                   <input type="checkbox" id="guideIncludeTroubleshooting" checked />
                 </label>
 
-                <button id="btnGenerateGuide" class="btn btn-primary" style="width:100%;">✨ Generate Quick Setup Guide</button>
+                <button id="btnGenerateGuide" class="btn btn-primary" style="width:100%;">âœ¨ Generate Quick Setup Guide</button>
               </div>
 
               <div class="card">
@@ -1922,7 +1927,7 @@
                 <div class="form-group">
                   <label for="aiProvider">Engine / Provider</label>
                   <select id="aiProvider">
-                    <option value="auto">Auto (LLM if configured → Smart Local)</option>
+                    <option value="auto">Auto (LLM if configured â†’ Smart Local)</option>
                     <option value="gemini">Google Gemini API</option>
                     <option value="openai">OpenAI-Compatible / Local Ollama</option>
                     <option value="local">Smart Local Only (Offline, $0)</option>
@@ -1968,13 +1973,183 @@
                   <button id="btnPrintGuidePdf" class="btn btn-xs btn-emerald">Print / PDF</button>
                   <button id="btnSaveGuideToBoard" class="btn btn-xs btn-secondary">Save to Board</button>
                   <button id="btnPublishGuideToSite" class="btn btn-xs btn-primary" title="Publish this manual to the Firmware Downloads section on config.ergokeeb.com">Publish to Site</button>
-                  <button id="btnPublishAndUploadGuide" class="btn btn-xs btn-emerald" title="Publish manual and immediately push to config.ergokeeb.com via GitHub">☁ Publish &amp; Upload</button>
+                  <button id="btnPublishAndUploadGuide" class="btn btn-xs btn-emerald" title="Publish manual and immediately push to config.ergokeeb.com via GitHub">â˜ Publish &amp; Upload</button>
                 </div>
               </div>
 
               <iframe id="guidePreviewFrame" class="guide-preview-frame" title="Quick Setup Guide Preview"></iframe>
               <textarea id="guideMarkdownEditor" class="guide-md-editor mono hidden" placeholder="# Your Quick Setup Guide Markdown..."></textarea>
             </div>
+          </div>
+        </section>
+
+        <!-- TAB: VISIT & USAGE ANALYTICS -->
+        <section id="tab-analytics" class="tab-panel">
+          <div class="card analytics-toolbar-card">
+            <div class="analytics-toolbar">
+              <div class="seg-group">
+                <button type="button" id="btnAnalyticsSrcProd" class="seg-btn active">Production Â· config.ergokeeb.com</button>
+                <button type="button" id="btnAnalyticsSrcLocal" class="seg-btn">Local Dev</button>
+              </div>
+              <div class="inline-actions" style="flex-wrap:wrap;">
+                <select id="analyticsRangeSelect" class="analytics-select" aria-label="Time range">
+                  <option value="24h">Last 24 hours</option>
+                  <option value="7d">Last 7 days</option>
+                  <option value="30d" selected>Last 30 days</option>
+                  <option value="90d">Last 90 days</option>
+                  <option value="all">All time</option>
+                </select>
+                <button type="button" id="btnAnalyticsRefresh" class="btn btn-sm btn-secondary">Refresh</button>
+                <button type="button" id="btnAnalyticsExportCsv" class="btn btn-sm btn-secondary">Export CSV</button>
+                <button type="button" id="btnAnalyticsToggleSetup" class="btn btn-sm btn-ghost">Connection &amp; Setup</button>
+                <button type="button" id="btnAnalyticsReset" class="btn btn-sm btn-danger">Clear Data</button>
+              </div>
+            </div>
+            <div id="analyticsHealthBanner" class="analytics-health info">Checking analytics connectionâ€¦</div>
+          </div>
+
+          <!-- Collapsible Cloudflare D1 Connection & Setup Card -->
+          <div class="card hidden" id="analyticsSetupCard">
+            <div class="card-header">
+              <div>
+                <h2>Cloudflare Worker + D1 Connection</h2>
+                <p class="card-desc">Connect Studio to your live <code>config.ergokeeb.com</code> Cloudflare D1 database ($0/month free tier). Keys are stored only in ignored local <code>analytics-config.json</code>.</p>
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="analyticsRemoteUrl">Production Site URL</label>
+                <input type="text" id="analyticsRemoteUrl" class="mono" placeholder="https://config.ergokeeb.com" />
+              </div>
+              <div class="form-group">
+                <label for="analyticsStatsKey">Stats API Key (<code>STATS_KEY</code>)</label>
+                <input type="password" id="analyticsStatsKey" class="mono" placeholder="Paste your Cloudflare STATS_KEY secret" autocomplete="off" />
+              </div>
+            </div>
+
+            <div class="action-bar" style="margin-bottom:14px;">
+              <button type="button" id="btnAnalyticsSaveConfig" class="btn btn-primary btn-sm">Save &amp; Test Connection</button>
+            </div>
+
+            <div class="analytics-setup-steps">
+              <div class="analytics-step-title">3-Step One-Time Cloudflare D1 Setup ($0/mo)</div>
+              <ol>
+                <li>In <strong>Cloudflare Dashboard â†’ Storage &amp; Databases â†’ D1 SQL Database</strong>, create a database named <code>ergokeeb-stats</code> and copy its <code>database_id</code>. (Optional: run <code>public-configurator/schema.sql</code> in the D1 Console â€” Worker also auto-creates tables on first event.)</li>
+                <li>In <strong>Workers &amp; Pages â†’ ergokeeb-configurator â†’ Settings â†’ Variables &amp; Secrets</strong>, add a Secret named <code>STATS_KEY</code> with a strong random password, and under <strong>Bindings</strong> bind D1 database <code>ergokeeb-stats</code> to variable name <code>STATS_DB</code>.</li>
+                <li>Paste that same <code>STATS_KEY</code> above and click <strong>Save &amp; Test Connection</strong> â€” or add the snippet below to <code>public-configurator/wrangler.jsonc</code>:</li>
+              </ol>
+              <div class="analytics-snippet-wrap">
+                <pre id="analyticsWranglerSnippet" class="code-preview mono" style="margin:0;">"d1_databases": [
+  {
+    "binding": "STATS_DB",
+    "database_name": "ergokeeb-stats",
+    "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+  }
+]</pre>
+                <button type="button" id="btnAnalyticsCopySnippet" class="btn btn-xs btn-secondary">Copy</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5 KPI Cards -->
+          <div id="analyticsKpiGrid" class="analytics-kpi-grid"></div>
+
+          <!-- Daily Trend Chart -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Daily Activity Trend</h2>
+                <p class="card-desc">Visits, unique visitors, WebHID keyboard connections, and firmware/manual downloads per day.</p>
+              </div>
+              <div class="analytics-legend">
+                <span><i class="lg-swatch lg-cyan"></i>Visits</span>
+                <span><i class="lg-swatch lg-indigo"></i>Unique</span>
+                <span><i class="lg-swatch lg-emerald"></i>Connects</span>
+                <span><i class="lg-swatch lg-amber"></i>Downloads</span>
+              </div>
+            </div>
+            <div id="analyticsTrendChart" class="analytics-chart-wrap"></div>
+          </div>
+
+          <!-- 2x2 Breakdown Grid -->
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-header">
+                <h2>Connected Keyboards</h2>
+                <span class="pill pill-emerald">WebHID</span>
+              </div>
+              <div id="analyticsKeyboardsList" class="analytics-bar-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2>Firmware &amp; Manual Downloads</h2>
+                <span class="pill pill-amber">UF2 / Docs</span>
+              </div>
+              <div id="analyticsDownloadsList" class="analytics-bar-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2>Tab Usage</h2>
+                <span class="pill pill-indigo">Navigation</span>
+              </div>
+              <div id="analyticsTabsList" class="analytics-bar-list"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h2>Feature Actions</h2>
+                <span class="pill pill-rose">Engagement</span>
+              </div>
+              <div id="analyticsFeaturesList" class="analytics-bar-list"></div>
+            </div>
+          </div>
+
+          <!-- 4-Column Audience Row -->
+          <div class="analytics-audience-grid">
+            <div class="card">
+              <div class="card-header"><h2>Countries</h2></div>
+              <div id="analyticsCountriesList" class="analytics-bar-list"></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h2>Top Referrers</h2></div>
+              <div id="analyticsReferrersList" class="analytics-bar-list"></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h2>Browsers</h2></div>
+              <div id="analyticsBrowsersList" class="analytics-bar-list"></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h2>Operating Systems</h2></div>
+              <div id="analyticsOsList" class="analytics-bar-list"></div>
+              <div class="analytics-theme-row">
+                <span class="half-meta" style="font-size:11px;">UI Theme:</span>
+                <div id="analyticsThemeSummary"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Recent Activity Feed -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Recent Activity Feed</h2>
+                <p class="card-desc">Latest 50 anonymized events (no raw IP addresses or full User-Agents stored).</p>
+              </div>
+              <select id="analyticsRecentFilter" class="analytics-select" aria-label="Filter recent events">
+                <option value="all">All events</option>
+                <option value="page_view">Visits only</option>
+                <option value="hid_connect">WebHID connects</option>
+                <option value="fw_download">Firmware downloads</option>
+                <option value="manual_view">Manual views</option>
+                <option value="manual_download">Manual downloads</option>
+                <option value="tab_view">Tab switches</option>
+                <option value="feature_action">Feature actions</option>
+              </select>
+            </div>
+            <div id="analyticsRecentTable" class="analytics-recent-wrap"></div>
           </div>
         </section>
 
@@ -2003,7 +2178,7 @@
               <div class="stat-box">
                 <div class="stat-label">Branch &amp; Sync</div>
                 <div class="stat-val mono" id="bkBranchName">vial</div>
-                <div class="hint mono" id="bkSyncState">0 ahead · 0 behind</div>
+                <div class="hint mono" id="bkSyncState">0 ahead Â· 0 behind</div>
               </div>
               <div class="stat-box">
                 <div class="stat-label">GitHub CLI Auth</div>
@@ -2278,7 +2453,7 @@
 
         <div class="form-group">
           <label>Resulting Target Preview</label>
-          <div id="renameTargetPreview" class="mono" style="padding:7px 10px;border-radius:6px;background:var(--bg-input);border:1px solid var(--border);font-size:12px;">—</div>
+          <div id="renameTargetPreview" class="mono" style="padding:7px 10px;border-radius:6px;background:var(--bg-input);border:1px solid var(--border);font-size:12px;">â€”</div>
         </div>
 
         <label class="toggle-row" style="margin-bottom:6px;">
@@ -2361,5 +2536,6 @@
   <script src="/app.js"></script>
   <script src="/modules-ui.js"></script>
   <script src="/guide-ui.js"></script>
+  <script src="/analytics-ui.js"></script>
 </body>
 </html>

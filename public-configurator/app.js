@@ -241,6 +241,7 @@
       if (tabName === 'display') window.ErgoKeebDisplayUI.onTabActivated();
       else window.ErgoKeebDisplayUI.onTabDeactivated();
     }
+    window.ErgoKeebAnalytics?.trackTab(tabName);
   }
 
   function effectiveMode(side, layerIdx) {
@@ -1119,7 +1120,7 @@
 
   async function connectKeyboard() {
     try {
-      const { deviceName, hasTrackballHid, info } = await hid.connect();
+      const { deviceName, vendorId, productId, hasTrackballHid, info } = await hid.connect();
       state.deviceName = deviceName;
       state.hasTrackballHid = Boolean(hasTrackballHid);
 
@@ -1160,6 +1161,17 @@
       if (window.ErgoKeebVialUI) {
         await window.ErgoKeebVialUI.onConnect({ deviceName, hasTrackballHid, info });
       }
+      window.ErgoKeebAnalytics?.trackConnect({
+        deviceName,
+        vendorId,
+        productId,
+        hasTrackballHid: state.hasTrackballHid,
+        hasTrackpad: state.hasTrackpad,
+        hasLeft: state.hasLeftTrackball,
+        hasRight: state.hasRightTrackball,
+        hasLayerRgb: state.hasLayerRgb,
+        hasLiveOled: state.hasLiveOled,
+      });
       renderFirmwareTab();
     } catch (err) {
       showToast(err.message, 'error');
@@ -1265,7 +1277,10 @@
     bind('tpTapEnable', (el) => (state.config.trackpadTapEnable = el.checked));
     bind('tpCircularScroll', (el) => (state.config.trackpadCircularScroll = el.checked));
     bind('tpCursorGlide', (el) => (state.config.trackpadCursorGlide = el.checked));
-    bind('cadProfileSelect', (el) => (state.config.cadProfile = Number(el.value) || 0));
+    bind('cadProfileSelect', (el) => {
+      state.config.cadProfile = Number(el.value) || 0;
+      window.ErgoKeebAnalytics?.trackFeature('cad_profile', { profile: CAD_PROFILES[state.config.cadProfile]?.name || String(state.config.cadProfile) });
+    });
     bind('cadReleaseMs', (el) => (state.config.cadReleaseMs = Number(el.value) || 140));
     bind('cadInvertOrbitX', (el) => (state.config.cadInvertOrbitX = el.checked));
     bind('cadInvertOrbitY', (el) => (state.config.cadInvertOrbitY = el.checked));
@@ -1307,7 +1322,10 @@
     bind('tpRightRotation', (el) => (state.config.rightRotation = Number(el.value) || 0));
     bind('tpRightInvertX', (el) => (state.config.rightInvertX = el.checked));
     bind('tpRightInvertY', (el) => (state.config.rightInvertY = el.checked));
-    bind('tpCadProfileSelect', (el) => (state.config.cadProfile = Number(el.value) || 0));
+    bind('tpCadProfileSelect', (el) => {
+      state.config.cadProfile = Number(el.value) || 0;
+      window.ErgoKeebAnalytics?.trackFeature('cad_profile', { profile: CAD_PROFILES[state.config.cadProfile]?.name || String(state.config.cadProfile) });
+    });
     bind('tpCadReleaseMs', (el) => (state.config.cadReleaseMs = Number(el.value) || 140));
     bind('tpCadInvertOrbitX', (el) => (state.config.cadInvertOrbitX = el.checked));
     bind('tpCadInvertOrbitY', (el) => (state.config.cadInvertOrbitY = el.checked));
@@ -1345,6 +1363,7 @@
       try {
         await hid.setLayerRgb(state.layerRgb, true);
         showToast('Per-layer RGB settings saved permanently to EEPROM!', 'success');
+        window.ErgoKeebAnalytics?.trackFeature('save_layer_rgb');
       } catch (err) {
         showToast(`Save Layer RGB failed: ${err.message}`, 'error');
       }
@@ -1389,7 +1408,33 @@
         state.config = structuredClone(p);
         onConfigChanged();
         showToast(`Applied "${btn.textContent}" preset.`, 'info');
+        window.ErgoKeebAnalytics?.trackFeature('apply_preset', { preset: btn.dataset.preset });
       });
+    });
+
+    $('btnUserManual')?.addEventListener('click', () => {
+      window.ErgoKeebAnalytics?.trackDownload('manual_view', 'Configurator User Manual', { format: 'html' });
+    });
+    $('fwReleasesGrid')?.addEventListener('click', (e) => {
+      const dl = e.target.closest('a.fw-download-btn');
+      if (dl) {
+        window.ErgoKeebAnalytics?.trackDownload('fw_download', dl.dataset.boardName || dl.dataset.filename || 'unknown', {
+          releaseId: dl.dataset.releaseId || '',
+          filename: dl.dataset.filename || '',
+          version: dl.dataset.version || '',
+          role: dl.dataset.role || 'single',
+          isHistory: dl.dataset.history === '1',
+        });
+        return;
+      }
+      const man = e.target.closest('a.fw-manual-btn');
+      if (man) {
+        const kind = man.dataset.manualAction === 'download' ? 'manual_download' : 'manual_view';
+        window.ErgoKeebAnalytics?.trackDownload(kind, man.dataset.boardName || 'Setup Manual', {
+          releaseId: man.dataset.releaseId || '',
+          format: man.dataset.format || 'html',
+        });
+      }
     });
 
     // Connection & EEPROM actions
@@ -1399,6 +1444,7 @@
       showToast('Disconnected keyboard.', 'info');
     });
     hid.onDisconnectCallback = () => {
+      const prevName = state.deviceName;
       state.hasTrackballHid = false;
       state.hasLeftTrackball = true;
       state.hasRightTrackball = true;
@@ -1408,6 +1454,7 @@
       state.layerRgb = createDefaultLayerRgb();
       state.dirtyEeprom = false;
       updateConnectionUi();
+      window.ErgoKeebAnalytics?.trackDisconnect(prevName);
       if (window.ErgoKeebVialUI) window.ErgoKeebVialUI.onDisconnect();
     };
 
@@ -1418,6 +1465,7 @@
         state.dirtyEeprom = false;
         updateConnectionUi();
         showToast('Saved trackball settings permanently to keyboard EEPROM!', 'success');
+        window.ErgoKeebAnalytics?.trackFeature('save_eeprom');
       } catch (err) {
         showToast(`EEPROM save failed: ${err.message}`, 'error');
       }
@@ -1432,6 +1480,7 @@
         state.dirtyEeprom = false;
         render();
         showToast('Trackball settings reset to factory defaults!', 'success');
+        window.ErgoKeebAnalytics?.trackFeature('reset_defaults');
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -1447,6 +1496,7 @@
       } catch {
         prompt('Copy your shareable ErgoKeeb configuration link:', url);
       }
+      window.ErgoKeebAnalytics?.trackFeature('copy_share_link');
     });
 
     $('btnExportJson').addEventListener('click', () => {
@@ -1456,6 +1506,7 @@
       a.download = 'ergokeeb-trackball-config.json';
       a.click();
       URL.revokeObjectURL(a.href);
+      window.ErgoKeebAnalytics?.trackFeature('export_config');
     });
 
     $('btnImportJson').addEventListener('click', () => $('importFileInput').click());
@@ -1472,6 +1523,7 @@
         };
         onConfigChanged();
         showToast('Imported trackball configuration JSON!', 'success');
+        window.ErgoKeebAnalytics?.trackFeature('import_config');
       } catch {
         showToast('Invalid JSON config file.', 'error');
       }
@@ -1612,7 +1664,7 @@
     btn.textContent = anyExpanded ? 'Collapse All' : 'Expand All';
   }
 
-  function renderFwDownloadButton(file, isHistory = false) {
+  function renderFwDownloadButton(file, isHistory = false, meta = {}) {
     const kbSize = ((Number(file.sizeBytes) || 0) / 1024).toFixed(1);
     const roleText = file.role === 'left'
       ? 'Download Left Half (EE_HANDS)'
@@ -1622,8 +1674,11 @@
           ? 'Download Archived (.uf2)'
           : 'Download Latest Firmware (.uf2)';
     const href = file.url || `./firmware/${encodeURIComponent(file.filename)}`;
+    const boardName = meta.boardName || '';
+    const releaseId = meta.releaseId || '';
+    const version = meta.version || '';
     return `
-      <a class="fw-download-btn" href="${escapeHtml(href)}" download="${escapeHtml(file.filename)}">
+      <a class="fw-download-btn" href="${escapeHtml(href)}" download="${escapeHtml(file.filename)}" data-release-id="${escapeHtml(releaseId)}" data-board-name="${escapeHtml(boardName)}" data-filename="${escapeHtml(file.filename)}" data-version="${escapeHtml(version)}" data-role="${escapeHtml(file.role || 'single')}" data-history="${isHistory ? '1' : '0'}">
         <div class="fw-dl-main">
           <span class="fw-dl-label">⬇ ${escapeHtml(roleText)}</span>
           <span class="fw-dl-sub">${escapeHtml(file.filename)} · ${kbSize} KB${file.sha256Short ? ` · sha256:${escapeHtml(file.sha256Short)}` : ''}</span>
@@ -1692,7 +1747,8 @@
       card.dataset.releaseId = rel.id;
 
       const files = Array.isArray(rel.files) ? rel.files : [];
-      const dlButtons = files.map((file) => renderFwDownloadButton(file, false)).join('');
+      const boardName = rel.displayName || rel.keyboard;
+      const dlButtons = files.map((file) => renderFwDownloadButton(file, false, { boardName, releaseId: rel.id, version: rel.version || 'latest' })).join('');
       const manual = rel.manual && (rel.manual.htmlUrl || rel.manual.mdUrl) ? rel.manual : null;
       const manualHtmlKb = manual?.htmlSizeBytes ? `${(manual.htmlSizeBytes / 1024).toFixed(1)} KB` : '';
       const manualMdKb = manual?.mdSizeBytes ? `${(manual.mdSizeBytes / 1024).toFixed(1)} KB` : '';
@@ -1703,9 +1759,9 @@
             ${manual.updatedAt ? `<span class="half-meta" style="font-size:10.5px;">${escapeHtml(new Date(manual.updatedAt).toLocaleDateString())}</span>` : ''}
           </div>
           <div class="fw-manual-actions">
-            ${manual.htmlUrl ? `<a class="fw-manual-btn primary" href="${escapeHtml(manual.htmlUrl)}" target="_blank" rel="noopener">View / Print</a>` : ''}
-            ${manual.htmlUrl ? `<a class="fw-manual-btn" href="${escapeHtml(manual.htmlUrl)}" download="${escapeHtml(manual.htmlFilename || `${rel.id}_manual.html`)}">⬇ HTML${manualHtmlKb ? ` (${manualHtmlKb})` : ''}</a>` : ''}
-            ${manual.mdUrl ? `<a class="fw-manual-btn" href="${escapeHtml(manual.mdUrl)}" download="${escapeHtml(manual.mdFilename || `${rel.id}_manual.md`)}">⬇ Markdown${manualMdKb ? ` (${manualMdKb})` : ''}</a>` : ''}
+            ${manual.htmlUrl ? `<a class="fw-manual-btn primary" href="${escapeHtml(manual.htmlUrl)}" target="_blank" rel="noopener" data-manual-action="view" data-release-id="${escapeHtml(rel.id)}" data-board-name="${escapeHtml(boardName)}" data-format="html">View / Print</a>` : ''}
+            ${manual.htmlUrl ? `<a class="fw-manual-btn" href="${escapeHtml(manual.htmlUrl)}" download="${escapeHtml(manual.htmlFilename || `${rel.id}_manual.html`)}" data-manual-action="download" data-release-id="${escapeHtml(rel.id)}" data-board-name="${escapeHtml(boardName)}" data-format="html">⬇ HTML${manualHtmlKb ? ` (${manualHtmlKb})` : ''}</a>` : ''}
+            ${manual.mdUrl ? `<a class="fw-manual-btn" href="${escapeHtml(manual.mdUrl)}" download="${escapeHtml(manual.mdFilename || `${rel.id}_manual.md`)}" data-manual-action="download" data-release-id="${escapeHtml(rel.id)}" data-board-name="${escapeHtml(boardName)}" data-format="md">⬇ Markdown${manualMdKb ? ` (${manualMdKb})` : ''}</a>` : ''}
           </div>
         </div>
       ` : '';
@@ -1722,7 +1778,7 @@
                 </div>
                 ${h.notes ? `<p class="fw-notes" style="font-size:11.5px;">${escapeHtml(h.notes)}</p>` : ''}
                 <div class="fw-download-list" style="gap:6px;">
-                  ${(h.files || []).map((file) => renderFwDownloadButton(file, true)).join('')}
+                  ${(h.files || []).map((file) => renderFwDownloadButton(file, true, { boardName, releaseId: rel.id, version: h.version || 'prev' })).join('')}
                 </div>
               </div>
             `).join('')}

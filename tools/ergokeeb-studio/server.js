@@ -50,6 +50,18 @@ const {
     removeLatestRelease,
     uploadLatestToConfigurator,
 } = require('./firmware-publisher');
+const {
+    getPublicConfig: getAnalyticsConfig,
+    saveConfig: saveAnalyticsConfig,
+    recordLocalEvent: recordLocalAnalyticsEvent,
+    computeLocalSummary: computeLocalAnalyticsSummary,
+    exportLocalCsv: exportLocalAnalyticsCsv,
+    resetLocalStats: resetLocalAnalyticsStats,
+    checkRemoteHealth: checkRemoteAnalyticsHealth,
+    fetchRemoteSummary: fetchRemoteAnalyticsSummary,
+    fetchRemoteCsv: fetchRemoteAnalyticsCsv,
+    resetRemoteStats: resetRemoteAnalyticsStats,
+} = require('./analytics-manager');
 
 const PORT = Number(process.env.PORT || 4173);
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
@@ -957,6 +969,105 @@ async function handleApi(req, res, urlObj) {
             return sendJson(res, 200, saved);
         } catch (err) {
             return sendJson(res, 400, { error: err.message });
+        }
+    }
+
+    // ---- Visit & Usage Analytics (Local Dev + Cloudflare D1 Proxy) ----
+    if (req.method === 'GET' && pathname === '/api/stats/health') {
+        return sendJson(res, 200, {
+            ok: true,
+            engine: 'local-studio',
+            dbBound: true,
+            keyConfigured: true,
+            now: new Date().toISOString(),
+        });
+    }
+
+    if (req.method === 'POST' && pathname === '/api/stats/event') {
+        try {
+            const body = await readJsonBody(req);
+            const result = recordLocalAnalyticsEvent(req, body);
+            return sendJson(res, 202, result);
+        } catch (err) {
+            return sendJson(res, err.statusCode || 400, { error: err.message });
+        }
+    }
+
+    if (req.method === 'GET' && pathname === '/api/analytics/config') {
+        return sendJson(res, 200, getAnalyticsConfig());
+    }
+
+    if (req.method === 'PUT' && pathname === '/api/analytics/config') {
+        try {
+            const body = await readJsonBody(req);
+            return sendJson(res, 200, saveAnalyticsConfig(body));
+        } catch (err) {
+            return sendJson(res, 400, { error: err.message });
+        }
+    }
+
+    if (req.method === 'GET' && pathname === '/api/analytics/health') {
+        const src = urlObj.searchParams.get('source') || 'prod';
+        if (src === 'local') {
+            const cfg = getAnalyticsConfig();
+            return sendJson(res, 200, {
+                ok: true,
+                engine: 'local-studio',
+                dbBound: true,
+                keyConfigured: true,
+                localEventCount: cfg.localEventCount,
+            });
+        }
+        const health = await checkRemoteAnalyticsHealth();
+        return sendJson(res, 200, health);
+    }
+
+    if (req.method === 'GET' && pathname === '/api/analytics/summary') {
+        const src = urlObj.searchParams.get('source') || 'prod';
+        const range = urlObj.searchParams.get('range') || '30d';
+        try {
+            if (src === 'local') {
+                return sendJson(res, 200, computeLocalAnalyticsSummary(range));
+            }
+            const summary = await fetchRemoteAnalyticsSummary(range);
+            return sendJson(res, 200, summary);
+        } catch (err) {
+            return sendJson(res, err.statusCode || 502, { error: err.message });
+        }
+    }
+
+    if (req.method === 'GET' && pathname === '/api/analytics/export.csv') {
+        const src = urlObj.searchParams.get('source') || 'prod';
+        const range = urlObj.searchParams.get('range') || '30d';
+        try {
+            const result = src === 'local'
+                ? exportLocalAnalyticsCsv(range)
+                : await fetchRemoteCsv(range);
+            res.writeHead(200, {
+                'Content-Type': 'text/csv; charset=utf-8',
+                'Content-Disposition': `attachment; filename="ergokeeb-analytics-${src}-${result.range}.csv"`,
+                'Cache-Control': 'no-store',
+            });
+            res.end(result.csv);
+            return;
+        } catch (err) {
+            return sendJson(res, err.statusCode || 502, { error: err.message });
+        }
+    }
+
+    if (req.method === 'POST' && pathname === '/api/analytics/reset') {
+        try {
+            const body = await readJsonBody(req);
+            if (!body || body.confirm !== true) {
+                return sendJson(res, 400, { error: 'Confirmation required: { confirm: true }' });
+            }
+            const src = body.source === 'local' ? 'local' : 'prod';
+            const result = src === 'local'
+                ? resetLocalAnalyticsStats(body.olderThanDays)
+                : await resetRemoteStats(body.olderThanDays);
+            return sendJson(res, 200, result);
+        } catch (err) {
+            return sendJson(res, err.statusCode || 502, { error: err.message });
         }
     }
 

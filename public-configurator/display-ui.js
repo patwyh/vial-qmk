@@ -769,6 +769,7 @@
           (done, total) => { btn.textContent = `Streaming ${Math.round((done / total) * 100)}%…`; }
         );
         ctx.showToast(`Streamed ${frames.length} frame(s) across ${includedItems.length} item(s) live to OLED!`, 'success');
+        window.ErgoKeebAnalytics?.trackFeature('display_live_push', { mode: ctx.media.playMode, items: includedItems.length, frames: frames.length });
       } catch (err) {
         ctx.showToast(`Live OLED stream failed: ${err.message}`, 'error');
       } finally {
@@ -781,6 +782,7 @@
       try {
         await ctx.hid.clearLiveOledMedia();
         ctx.showToast('Cleared live image/GIF from keyboard OLED.', 'info');
+        window.ErgoKeebAnalytics?.trackFeature('display_clear_live');
       } catch (err) {
         ctx.showToast(err.message, 'error');
       }
@@ -796,6 +798,7 @@
       a.click();
       URL.revokeObjectURL(a.href);
       ctx.showToast('Downloaded ergokeeb_oled_media.h!', 'success');
+      window.ErgoKeebAnalytics?.trackFeature('display_export_header', { mode: ctx.media.playMode, items: (ctx.media.items || []).length });
     });
 
     $('btnCfgDispExportJson')?.addEventListener('click', () => {
