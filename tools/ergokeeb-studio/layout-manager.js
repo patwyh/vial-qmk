@@ -174,6 +174,163 @@ function parseKeymapC(rawSource) {
     return { layoutMacro: detectedMacro, layers, aliases, layerEnums };
 }
 
+function round3(n) {
+    return Math.round(Number(n) * 1000) / 1000;
+}
+
+function detectMatrixBounds(paths, physicalKeys = []) {
+    const j = paths.mergedJson || {};
+    const isSplit = Boolean(j.split?.enabled);
+    let rows = 0;
+    let cols = 0;
+
+    if (Array.isArray(j.matrix_pins?.direct) && j.matrix_pins.direct.length > 0) {
+        const rightDirect = Array.isArray(j.split?.matrix_pins?.right?.direct) ? j.split.matrix_pins.right.direct : [];
+        const perHalfRows = Math.max(j.matrix_pins.direct.length, rightDirect.length);
+        rows = isSplit ? perHalfRows * 2 : perHalfRows;
+        cols = Math.max(
+            ...j.matrix_pins.direct.map((r) => (Array.isArray(r) ? r.length : 0)),
+            ...rightDirect.map((r) => (Array.isArray(r) ? r.length : 0))
+        );
+    } else if (Array.isArray(j.matrix_pins?.rows) && Array.isArray(j.matrix_pins?.cols)) {
+        const rightRows = Array.isArray(j.split?.matrix_pins?.right?.rows) ? j.split.matrix_pins.right.rows : [];
+        const rightCols = Array.isArray(j.split?.matrix_pins?.right?.cols) ? j.split.matrix_pins.right.cols : [];
+        const perHalfRows = Math.max(j.matrix_pins.rows.length, rightRows.length);
+        rows = isSplit ? perHalfRows * 2 : perHalfRows;
+        cols = Math.max(j.matrix_pins.cols.length, rightCols.length);
+    }
+
+    if ((!rows || !cols) && fs.existsSync(paths.configHPath)) {
+        const cfg = fs.readFileSync(paths.configHPath, 'utf8');
+        if (!rows) {
+            const mr = cfg.match(/^\s*#define\s+MATRIX_ROWS\s+(\d+)/m);
+            if (mr) rows = Number(mr[1]);
+        }
+        if (!cols) {
+            const mc = cfg.match(/^\s*#define\s+MATRIX_COLS\s+(\d+)/m);
+            if (mc) cols = Number(mc[1]);
+        }
+    }
+
+    if ((!rows || !cols) && fs.existsSync(paths.vialJsonPath)) {
+        try {
+            const vj = readJsonc(paths.vialJsonPath);
+            if (!rows && Number(vj?.matrix?.rows)) rows = Number(vj.matrix.rows);
+            if (!cols && Number(vj?.matrix?.cols)) cols = Number(vj.matrix.cols);
+        } catch {
+            // ignore
+        }
+    }
+
+    for (const k of physicalKeys) {
+        const r = Number(k.matrix?.[0] ?? 0);
+        const c = Number(k.matrix?.[1] ?? 0);
+        if (r + 1 > rows) rows = r + 1;
+        if (c + 1 > cols) cols = c + 1;
+    }
+
+    return { matrixRows: rows || 4, matrixCols: cols || 6 };
+}
+
+/**
+ * Convert studio physicalKeys array into valid KLE rows for vial.json layouts.keymap,
+ * preserving any existing rotary encoder items.
+ */
+function buildVialKeymapFromPhysicalKeys(physicalKeys, existingKeymap = []) {
+    const encoderItems = [];
+    if (Array.isArray(existingKeymap)) {
+        for (const row of existingKeymap) {
+            if (!Array.isArray(row)) continue;
+            for (let i = 0; i < row.length; i++) {
+                const item = row[i];
+                if (typeof item === 'string' && /\n+e\s*$/i.test(item)) {
+                    const prev = i > 0 && typeof row[i - 1] === 'object' ? row[i - 1] : null;
+                    encoderItems.push(prev ? [prev, item] : [item]);
+                }
+            }
+        }
+    }
+
+    const straight = [];
+    const rotated = [];
+    for (const k of physicalKeys || []) {
+        const entry = {
+            matrix: [Number(k.matrix?.[0] ?? 0), Number(k.matrix?.[1] ?? 0)],
+            x: round3(k.x ?? 0),
+            y: round3(k.y ?? 0),
+            w: round3(k.w || 1),
+            h: round3(k.h || 1),
+            r: round3(k.r || 0),
+            rx: k.rx !== undefined && k.rx !== null && k.rx !== '' ? round3(k.rx) : undefined,
+            ry: k.ry !== undefined && k.ry !== null && k.ry !== '' ? round3(k.ry) : undefined,
+        };
+        if (entry.r) rotated.push(entry);
+        else straight.push(entry);
+    }
+
+    // Group non-rotated keys by y (within 0.001)
+    const rowBuckets = [];
+    const sortedStraight = [...straight].sort((a, b) => (a.y - b.y) || (a.x - b.x));
+    for (const k of sortedStraight) {
+        let bucket = rowBuckets.find((b) => Math.abs(b.y - k.y) < 0.001);
+        if (!bucket) {
+            bucket = { y: k.y, keys: [] };
+            rowBuckets.push(bucket);
+        }
+        bucket.keys.push(k);
+    }
+
+    const kleRows = [];
+    let expectedY = 0;
+    for (const bucket of rowBuckets) {
+        bucket.keys.sort((a, b) => a.x - b.x);
+        const rowOut = [];
+        let curX = 0;
+        let firstInRow = true;
+
+        for (const k of bucket.keys) {
+            const props = {};
+            if (firstInRow) {
+                const dy = round3(k.y - expectedY);
+                if (dy !== 0) props.y = dy;
+                firstInRow = false;
+            }
+            const dx = round3(k.x - curX);
+            if (dx !== 0) props.x = dx;
+            if (k.w !== 1) props.w = k.w;
+            if (k.h !== 1) props.h = k.h;
+            if (Object.keys(props).length > 0) rowOut.push(props);
+            rowOut.push(`${k.matrix[0]},${k.matrix[1]}`);
+            curX = round3(k.x + k.w);
+        }
+        kleRows.push(rowOut);
+        expectedY = round3(bucket.y + 1);
+    }
+
+    // Emit rotated keys cleanly in their own KLE rows
+    for (const k of rotated) {
+        const hasExplicitOrigin = k.rx !== undefined && k.ry !== undefined;
+        const rx = hasExplicitOrigin ? k.rx : round3(k.x + k.w / 2);
+        const ry = hasExplicitOrigin ? k.ry : round3(k.y + k.h / 2);
+        const props = {
+            r: k.r,
+            rx,
+            ry,
+            x: round3(k.x - rx),
+            y: round3(k.y - ry),
+        };
+        if (k.w !== 1) props.w = k.w;
+        if (k.h !== 1) props.h = k.h;
+        kleRows.push([props, `${k.matrix[0]},${k.matrix[1]}`]);
+    }
+
+    for (const encRow of encoderItems) {
+        kleRows.push(encRow);
+    }
+
+    return kleRows;
+}
+
 function readKeyboardLayoutAndKeymap(repoRoot, keyboard, keymap) {
     const paths = resolveKeyboardPaths(repoRoot, keyboard, keymap);
     const j = paths.mergedJson || {};
@@ -214,12 +371,17 @@ function readKeyboardLayoutAndKeymap(repoRoot, keyboard, keymap) {
         }
     }
 
+    const { matrixRows, matrixCols } = detectMatrixBounds(paths, physicalKeys);
+
     return {
         keyboard: paths.keyboard,
         keymap: paths.keymap,
         keymapCPath: paths.keymapCPath,
         layoutName: activeLayoutName,
         layoutNames,
+        matrixRows,
+        matrixCols,
+        hasVialJson: fs.existsSync(paths.vialJsonPath),
         physicalKeys,
         layers: parsedKm.layers,
         aliases: parsedKm.aliases,
@@ -231,15 +393,22 @@ function formatLayerBlock(layer, keyCount, physicalKeys) {
     const macro = layer.macro || 'LAYOUT';
     const codes = layer.keycodes || [];
 
-    // Group visually by rounded physical row (y coordinate) for clean readable C formatting!
-    const rows = new Map();
+    // Sequential line breaking strictly preserving 0..N-1 positional order!
+    const lines = [];
+    let currentLine = [];
+    let prevBucket = null;
     for (let i = 0; i < codes.length; i++) {
-        const yBucket = physicalKeys && physicalKeys[i] ? Math.round(physicalKeys[i].y) : Math.floor(i / 12);
-        if (!rows.has(yBucket)) rows.set(yBucket, []);
-        rows.get(yBucket).push(codes[i]);
+        const bucket = physicalKeys && physicalKeys[i] ? Math.round(Number(physicalKeys[i].y || 0)) : Math.floor(i / 12);
+        if (currentLine.length > 0 && (bucket !== prevBucket || currentLine.length >= 12)) {
+            lines.push(currentLine);
+            currentLine = [];
+        }
+        currentLine.push(codes[i]);
+        prevBucket = bucket;
     }
+    if (currentLine.length > 0) lines.push(currentLine);
 
-    const rowLines = Array.from(rows.values()).map((rowCodes) =>
+    const rowLines = lines.map((rowCodes) =>
         '        ' + rowCodes.map((c) => c.padEnd(11, ' ')).join(', ').trimEnd()
     );
 
@@ -250,29 +419,67 @@ function formatLayerBlock(layer, keyCount, physicalKeys) {
 function saveKeyboardLayoutAndKeymap(repoRoot, keyboard, keymap, payload) {
     const paths = resolveKeyboardPaths(repoRoot, keyboard, keymap);
 
-    // 1. Update physical layout in keyboard.json if provided
-    if (Array.isArray(payload.physicalKeys) && payload.layoutName && fs.existsSync(paths.editableKeyboardJsonPath)) {
-        const kbJson = readJsonc(paths.editableKeyboardJsonPath) || {};
-        if (kbJson.layouts && kbJson.layouts[payload.layoutName]) {
-            kbJson.layouts[payload.layoutName].layout = payload.physicalKeys.map((k) => {
-                const entry = {
-                    matrix: [Number(k.matrix[0]), Number(k.matrix[1])],
-                    x: Number(k.x),
-                    y: Number(k.y),
-                };
-                if (k.w && Number(k.w) !== 1) entry.w = Number(k.w);
-                if (k.h && Number(k.h) !== 1) entry.h = Number(k.h);
-                if (k.r) entry.r = Number(k.r);
-                if (k.rx !== undefined && k.rx !== null && k.rx !== '') entry.rx = Number(k.rx);
-                if (k.ry !== undefined && k.ry !== null && k.ry !== '') entry.ry = Number(k.ry);
-                return entry;
-            });
-            fs.writeFileSync(paths.editableKeyboardJsonPath, JSON.stringify(kbJson, null, 4) + '\n', 'utf8');
+    const physKeys = Array.isArray(payload.physicalKeys) ? payload.physicalKeys : null;
+    if (physKeys) {
+        if (physKeys.length < 1) {
+            throw new Error('Layout must contain at least 1 key.');
+        }
+        const seenMatrix = new Map();
+        for (let i = 0; i < physKeys.length; i++) {
+            const k = physKeys[i];
+            const r = Number(k?.matrix?.[0]);
+            const c = Number(k?.matrix?.[1]);
+            if (!Number.isInteger(r) || r < 0 || !Number.isInteger(c) || c < 0) {
+                throw new Error(`Invalid matrix position on Key #${i}: [${k?.matrix?.[0]}, ${k?.matrix?.[1]}] (must be non-negative integers).`);
+            }
+            const mKey = `${r},${c}`;
+            if (seenMatrix.has(mKey)) {
+                throw new Error(`Duplicate matrix position [${r}, ${c}] on Key #${seenMatrix.get(mKey)} and Key #${i}.`);
+            }
+            seenMatrix.set(mKey, i);
         }
     }
 
+    // Normalize layer keycode counts to match physicalKeys.length exactly
+    const targetCount = physKeys ? physKeys.length : null;
+    const normalizedLayers = Array.isArray(payload.layers)
+        ? payload.layers.map((layer, layerIdx) => {
+            let codes = Array.isArray(layer.keycodes) ? [...layer.keycodes] : [];
+            if (targetCount !== null) {
+                if (codes.length < targetCount) {
+                    const padToken = layerIdx === 0 ? 'KC_NO' : '_______';
+                    codes = codes.concat(Array(targetCount - codes.length).fill(padToken));
+                } else if (codes.length > targetCount) {
+                    codes = codes.slice(0, targetCount);
+                }
+            }
+            return { ...layer, keycodes: codes };
+        })
+        : null;
+
+    // 1. Update physical layout in keyboard.json if provided
+    if (physKeys && payload.layoutName && fs.existsSync(paths.editableKeyboardJsonPath)) {
+        const kbJson = readJsonc(paths.editableKeyboardJsonPath) || {};
+        kbJson.layouts = kbJson.layouts || {};
+        kbJson.layouts[payload.layoutName] = kbJson.layouts[payload.layoutName] || {};
+        kbJson.layouts[payload.layoutName].layout = physKeys.map((k) => {
+            const entry = {
+                matrix: [Number(k.matrix[0]), Number(k.matrix[1])],
+                x: round3(k.x),
+                y: round3(k.y),
+            };
+            if (k.w && Number(k.w) !== 1) entry.w = round3(k.w);
+            if (k.h && Number(k.h) !== 1) entry.h = round3(k.h);
+            if (k.r) entry.r = round3(k.r);
+            if (k.rx !== undefined && k.rx !== null && k.rx !== '') entry.rx = round3(k.rx);
+            if (k.ry !== undefined && k.ry !== null && k.ry !== '') entry.ry = round3(k.ry);
+            return entry;
+        });
+        fs.writeFileSync(paths.editableKeyboardJsonPath, JSON.stringify(kbJson, null, 4) + '\n', 'utf8');
+    }
+
     // 2. Update keymaps[][MATRIX_ROWS][MATRIX_COLS] in keymap.c cleanly
-    if (Array.isArray(payload.layers) && fs.existsSync(paths.keymapCPath)) {
+    if (normalizedLayers && fs.existsSync(paths.keymapCPath)) {
         const raw = fs.readFileSync(paths.keymapCPath, 'utf8');
         const kmDeclMatch = raw.match(/const\s+uint16_t\s+PROGMEM\s+keymaps\s*\[\s*\]\s*\[\s*MATRIX_ROWS\s*\]\s*\[\s*MATRIX_COLS\s*\]\s*=\s*\{/);
         if (!kmDeclMatch) {
@@ -309,7 +516,7 @@ function saveKeyboardLayoutAndKeymap(repoRoot, keyboard, keymap, payload) {
         }
 
         // Validate keycodes aren't injecting dangerous syntax
-        for (const layer of payload.layers) {
+        for (const layer of normalizedLayers) {
             for (const kc of layer.keycodes || []) {
                 if (!/^[A-Za-z0-9_(),\s|+-]+$/.test(kc)) {
                     throw new Error(`Invalid keycode token: "${kc}"`);
@@ -317,12 +524,34 @@ function saveKeyboardLayoutAndKeymap(repoRoot, keyboard, keymap, payload) {
             }
         }
 
-        const formattedLayers = payload.layers.map((layer) =>
-            formatLayerBlock(layer, (layer.keycodes || []).length, payload.physicalKeys)
+        const formattedLayers = normalizedLayers.map((layer) =>
+            formatLayerBlock(layer, (layer.keycodes || []).length, physKeys)
         );
         const newBlock = `{\n${formattedLayers.join(',\n\n')}\n}`;
         const updatedRaw = raw.slice(0, openBraceIdx) + newBlock + raw.slice(closeBraceIdx + 1);
         fs.writeFileSync(paths.keymapCPath, updatedRaw, 'utf8');
+    }
+
+    // 3. Optionally sync vial.json physical keymap & matrix bounds
+    if (payload.syncVialJson && physKeys && fs.existsSync(paths.vialJsonPath)) {
+        const vj = readJsonc(paths.vialJsonPath) || {};
+        const existingKeymap = vj.layouts?.keymap || [];
+        vj.layouts = vj.layouts || {};
+        delete vj.layouts.labels;
+        vj.layouts.keymap = buildVialKeymapFromPhysicalKeys(physKeys, existingKeymap);
+
+        const { matrixRows, matrixCols } = detectMatrixBounds(paths, physKeys);
+        let maxR = 0;
+        let maxC = 0;
+        for (const k of physKeys) {
+            maxR = Math.max(maxR, Number(k.matrix[0]) + 1);
+            maxC = Math.max(maxC, Number(k.matrix[1]) + 1);
+        }
+        vj.matrix = {
+            rows: Math.max(Number(vj.matrix?.rows || 0), matrixRows, maxR),
+            cols: Math.max(Number(vj.matrix?.cols || 0), matrixCols, maxC),
+        };
+        fs.writeFileSync(paths.vialJsonPath, JSON.stringify(vj, null, 4) + '\n', 'utf8');
     }
 
     return readKeyboardLayoutAndKeymap(repoRoot, keyboard, keymap);
@@ -330,6 +559,7 @@ function saveKeyboardLayoutAndKeymap(repoRoot, keyboard, keymap, payload) {
 
 module.exports = {
     parseKeymapC,
+    buildVialKeymapFromPhysicalKeys,
     readKeyboardLayoutAndKeymap,
     saveKeyboardLayoutAndKeymap,
 };

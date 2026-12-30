@@ -437,7 +437,89 @@
     selectedKeyIdx: 0,
     mode: 'keymap', // keymap | physical
     pickerCategory: 'Alphas & Nums',
+    physicalDirty: false,
   };
+
+  function findNextFreeMatrix(physicalKeys, nearMatrix = [0, 0], matrixRows = 8, matrixCols = 6) {
+    const used = new Set((physicalKeys || []).map((k) => `${Number(k.matrix?.[0] ?? 0)},${Number(k.matrix?.[1] ?? 0)}`));
+    const startR = Number(nearMatrix?.[0] ?? 0);
+    const startC = Number(nearMatrix?.[1] ?? 0);
+    for (let c = startC + 1; c < matrixCols; c++) {
+      if (!used.has(`${startR},${c}`)) return [startR, c];
+    }
+    for (let r = 0; r < matrixRows; r++) {
+      for (let c = 0; c < matrixCols; c++) {
+        if (!used.has(`${r},${c}`)) return [r, c];
+      }
+    }
+    return [startR, startC + 1];
+  }
+
+  function addPhysicalKey() {
+    const d = layoutState.data;
+    if (!d) return;
+    d.physicalKeys = d.physicalKeys || [];
+    const sel = d.physicalKeys[layoutState.selectedKeyIdx] || d.physicalKeys[d.physicalKeys.length - 1];
+    const nextX = sel ? Math.round((Number(sel.x || 0) + Number(sel.w || 1)) * 100) / 100 : 0;
+    const nextY = sel ? Number(sel.y || 0) : 0;
+    const nextMatrix = findNextFreeMatrix(
+      d.physicalKeys,
+      sel ? sel.matrix : [0, -1],
+      d.matrixRows || 8,
+      d.matrixCols || 6
+    );
+    const newIdx = d.physicalKeys.length;
+    d.physicalKeys.push({
+      index: newIdx,
+      matrix: nextMatrix,
+      x: nextX,
+      y: nextY,
+      w: 1,
+      h: 1,
+      r: 0,
+    });
+    for (let l = 0; l < (d.layers || []).length; l++) {
+      d.layers[l].keycodes = d.layers[l].keycodes || [];
+      d.layers[l].keycodes.push(l === 0 ? 'KC_NO' : '_______');
+    }
+    layoutState.selectedKeyIdx = newIdx;
+    layoutState.physicalDirty = true;
+    layoutState.mode = 'physical';
+    $('layoutModeToggle').querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === 'physical'));
+    if (d.hasVialJson && $('chkSyncVialJson')) $('chkSyncVialJson').checked = true;
+    renderLayoutCanvas();
+    renderKeyInspector();
+    showToast(`Added Key #${newIdx} at [${nextMatrix[0]}, ${nextMatrix[1]}]. Adjust geometry, then click "Save Layout & Keymap".`, 'info');
+  }
+
+  async function removeSelectedKey() {
+    const d = layoutState.data;
+    if (!d || !Array.isArray(d.physicalKeys) || d.physicalKeys.length <= 1) {
+      return showToast('Cannot remove the last remaining key.', 'error');
+    }
+    const idx = Math.min(layoutState.selectedKeyIdx, d.physicalKeys.length - 1);
+    const k = d.physicalKeys[idx];
+    const kc = d.layers?.[layoutState.activeLayerIdx]?.keycodes?.[idx] || 'KC_NO';
+    const ok = await window.studioConfirm(
+      `Remove Key #${idx} (Matrix [${k.matrix[0]}, ${k.matrix[1]}], "${kc}") from the physical layout and all ${d.layers.length} layer(s)?\n\nClick "Save Layout & Keymap" afterwards to write keyboard.json, keymap.c${d.hasVialJson ? ', and vial.json' : ''}.`,
+      { title: 'Remove Key from Layout', confirmLabel: 'Remove Key', danger: true }
+    );
+    if (!ok) return;
+
+    d.physicalKeys.splice(idx, 1);
+    d.physicalKeys.forEach((pk, i) => { pk.index = i; });
+    for (const layer of d.layers || []) {
+      if (Array.isArray(layer.keycodes) && idx < layer.keycodes.length) {
+        layer.keycodes.splice(idx, 1);
+      }
+    }
+    layoutState.selectedKeyIdx = Math.max(0, Math.min(idx, d.physicalKeys.length - 1));
+    layoutState.physicalDirty = true;
+    if (d.hasVialJson && $('chkSyncVialJson')) $('chkSyncVialJson').checked = true;
+    renderLayoutCanvas();
+    renderKeyInspector();
+    showToast(`Removed Key #${idx} (${d.physicalKeys.length} keys left). Remember to Save Layout & Keymap.`, 'info');
+  }
 
   function shortKeyLabel(kc) {
     if (!kc || kc === 'XXXXXXX' || kc === 'KC_NO') return '';
@@ -538,16 +620,41 @@
     const layer = d.layers[layoutState.activeLayerIdx];
     const kc = layer?.keycodes?.[idx] || 'XXXXXXX';
 
-    $('selectedKeyHeading').textContent = `Key #${idx} — Layer ${layoutState.activeLayerIdx} (${layer?.label || ''})`;
+    $('selectedKeyHeading').textContent = `Key #${idx} / ${d.physicalKeys.length} — Layer ${layoutState.activeLayerIdx} (${layer?.label || ''})`;
     $('selectedKeyMatrix').textContent = `Matrix: [${k.matrix[0]}, ${k.matrix[1]}]`;
     $('keyCodeInput').value = kc;
 
     $('physX').value = k.x;
     $('physY').value = k.y;
+    if ($('physR')) $('physR').value = k.r || 0;
     $('physW').value = k.w || 1;
     $('physH').value = k.h || 1;
     $('physRow').value = k.matrix[0];
     $('physCol').value = k.matrix[1];
+
+    const canRemove = d.physicalKeys.length > 1;
+    if ($('btnRemoveKey')) $('btnRemoveKey').disabled = !canRemove;
+    if ($('btnRemoveKeyInline')) $('btnRemoveKeyInline').disabled = !canRemove;
+
+    const hintEl = $('physMatrixHint');
+    if (hintEl) {
+      const mRows = d.matrixRows || 8;
+      const mCols = d.matrixCols || 6;
+      const dupIdx = d.physicalKeys.findIndex(
+        (other, oi) => oi !== idx && Number(other.matrix[0]) === Number(k.matrix[0]) && Number(other.matrix[1]) === Number(k.matrix[1])
+      );
+      const outOfBounds = Number(k.matrix[0]) >= mRows || Number(k.matrix[1]) >= mCols || Number(k.matrix[0]) < 0 || Number(k.matrix[1]) < 0;
+      if (dupIdx >= 0) {
+        hintEl.style.color = 'var(--rose)';
+        hintEl.textContent = `⚠ Duplicate matrix [${k.matrix[0]}, ${k.matrix[1]}] — also used by Key #${dupIdx}. Change Row/Col before saving.`;
+      } else if (outOfBounds) {
+        hintEl.style.color = 'var(--amber)';
+        hintEl.textContent = `⚠ Matrix [${k.matrix[0]}, ${k.matrix[1]}] exceeds declared ${mRows}×${mCols} matrix (${d.physicalKeys.length} keys total).`;
+      } else {
+        hintEl.style.color = '';
+        hintEl.textContent = `${d.physicalKeys.length} keys · Matrix bounds: ${mRows}×${mCols}${layoutState.physicalDirty ? ' · Unsaved physical layout edits' : ''}`;
+      }
+    }
 
     $('keymapInspectorPanel').classList.toggle('hidden', layoutState.mode !== 'keymap');
     $('physicalInspectorPanel').classList.toggle('hidden', layoutState.mode !== 'physical');
@@ -629,16 +736,25 @@
     $('btnClearKeycode').addEventListener('click', () => assignKeycodeToSelected('XXXXXXX'));
     $('btnTransKeycode').addEventListener('click', () => assignKeycodeToSelected('_______'));
 
+    $('btnAddKey')?.addEventListener('click', addPhysicalKey);
+    $('btnAddKeyInline')?.addEventListener('click', addPhysicalKey);
+    $('btnRemoveKey')?.addEventListener('click', removeSelectedKey);
+    $('btnRemoveKeyInline')?.addEventListener('click', removeSelectedKey);
+
     $('btnApplyPhysicalKey').addEventListener('click', () => {
       const d = layoutState.data;
       if (!d) return;
       const k = d.physicalKeys[layoutState.selectedKeyIdx];
       k.x = Number($('physX').value);
       k.y = Number($('physY').value);
+      k.r = Number($('physR')?.value) || 0;
       k.w = Number($('physW').value) || 1;
       k.h = Number($('physH').value) || 1;
       k.matrix = [Number($('physRow').value), Number($('physCol').value)];
+      layoutState.physicalDirty = true;
+      if (d.hasVialJson && $('chkSyncVialJson')) $('chkSyncVialJson').checked = true;
       renderLayoutCanvas();
+      renderKeyInspector();
       showToast(`Updated Key #${layoutState.selectedKeyIdx} geometry.`, 'info');
     });
 
@@ -663,6 +779,7 @@
     $('btnSaveLayout').addEventListener('click', async () => {
       if (!layoutState.data) return;
       try {
+        const syncVial = Boolean($('chkSyncVialJson')?.checked);
         layoutState.data = await api('/api/layout', {
           method: 'PUT',
           body: JSON.stringify({
@@ -671,11 +788,14 @@
             layoutName: layoutState.data.layoutName,
             physicalKeys: layoutState.data.physicalKeys,
             layers: layoutState.data.layers,
+            syncVialJson: syncVial,
           }),
         });
+        layoutState.physicalDirty = false;
+        if ($('chkSyncVialJson')) $('chkSyncVialJson').checked = false;
         renderLayoutCanvas();
         renderKeyInspector();
-        showToast('Layout & keymap saved cleanly to keymap.c and keyboard.json!', 'success');
+        showToast(`Layout & keymap saved to keymap.c, keyboard.json${syncVial && layoutState.data.hasVialJson ? ', and vial.json' : ''}!`, 'success');
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -689,6 +809,8 @@
       );
       if (layoutState.activeLayerIdx >= layoutState.data.layers.length) layoutState.activeLayerIdx = 0;
       layoutState.selectedKeyIdx = 0;
+      layoutState.physicalDirty = false;
+      if ($('chkSyncVialJson')) $('chkSyncVialJson').checked = false;
       renderLayoutCanvas();
       renderKeyInspector();
     } catch (err) {

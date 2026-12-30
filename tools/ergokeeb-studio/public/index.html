@@ -1160,13 +1160,19 @@
                 <h2>Visual Keyboard Layout &amp; Keymap Editor</h2>
                 <p class="card-desc">Click any key on the keyboard below to assign QMK/Vial keycodes or adjust physical key geometry.</p>
               </div>
-              <div class="inline-actions">
+              <div class="inline-actions" style="flex-wrap:wrap;">
                 <div class="segmented" id="layoutModeToggle">
                   <button class="seg-btn active" data-mode="keymap">Keymap Mode</button>
                   <button class="seg-btn" data-mode="physical">Physical Layout</button>
                 </div>
-                <button id="btnAddLayer" class="btn btn-sm btn-secondary">+ Add Layer</button>
-                <button id="btnSaveLayout" class="btn btn-sm btn-primary">Save to keymap.c</button>
+                <button id="btnAddKey" class="btn btn-sm btn-secondary" type="button" title="Add a new key beside the selected key">+ Add Key</button>
+                <button id="btnRemoveKey" class="btn btn-sm btn-danger" type="button" title="Remove the selected key from layout and all layers">− Remove Key</button>
+                <button id="btnAddLayer" class="btn btn-sm btn-secondary" type="button">+ Add Layer</button>
+                <label class="toggle-chip" style="font-size:12px;" title="Also rebuild vial.json physical layout when saving">
+                  <input type="checkbox" id="chkSyncVialJson" />
+                  <span>Sync vial.json</span>
+                </label>
+                <button id="btnSaveLayout" class="btn btn-sm btn-primary" type="button">Save Layout &amp; Keymap</button>
               </div>
             </div>
 
@@ -1205,17 +1211,23 @@
               </div>
 
               <div id="physicalInspectorPanel" class="hidden">
+                <div id="physMatrixHint" class="half-meta" style="margin-bottom:10px;font-size:12px;"></div>
                 <div class="form-row-3">
                   <div class="form-group"><label for="physX">X Position (u)</label><input type="number" id="physX" step="0.1" /></div>
                   <div class="form-group"><label for="physY">Y Position (u)</label><input type="number" id="physY" step="0.1" /></div>
-                  <div class="form-group"><label for="physW">Width (u)</label><input type="number" id="physW" step="0.25" min="0.5" max="6" /></div>
+                  <div class="form-group"><label for="physR">Rotation (°)</label><input type="number" id="physR" step="1" value="0" /></div>
                 </div>
-                <div class="form-row-3">
+                <div class="form-row-4" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;">
+                  <div class="form-group"><label for="physW">Width (u)</label><input type="number" id="physW" step="0.25" min="0.5" max="6" /></div>
                   <div class="form-group"><label for="physH">Height (u)</label><input type="number" id="physH" step="0.25" min="0.5" max="3" /></div>
                   <div class="form-group"><label for="physRow">Matrix Row</label><input type="number" id="physRow" min="0" max="15" /></div>
                   <div class="form-group"><label for="physCol">Matrix Col</label><input type="number" id="physCol" min="0" max="15" /></div>
                 </div>
-                <button id="btnApplyPhysicalKey" class="btn btn-sm btn-primary">Apply Key Geometry</button>
+                <div class="inline-actions" style="flex-wrap:wrap;">
+                  <button id="btnApplyPhysicalKey" class="btn btn-sm btn-primary" type="button">Apply Key Geometry</button>
+                  <button id="btnAddKeyInline" class="btn btn-sm btn-secondary" type="button">+ Add Key Beside</button>
+                  <button id="btnRemoveKeyInline" class="btn btn-sm btn-danger" type="button">Remove Selected Key</button>
+                </div>
               </div>
             </div>
 
