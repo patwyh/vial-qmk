@@ -1129,7 +1129,11 @@
       });
       row.querySelector('.bk-restore-btn').addEventListener('click', async () => {
         const kbPath = `keyboards/${Studio.keyboard}`;
-        if (!confirm(`Restore ${kbPath} from commit ${c.shortHash} ("${c.subject}")?\n\nThis overwrites working-tree files in ${kbPath} (you can review before committing).`)) {
+        const ok = await window.studioConfirm(
+          `Restore ${kbPath} from commit ${c.shortHash} ("${c.subject}")?\n\nThis overwrites working-tree files in ${kbPath} (you can review before committing).`,
+          { title: 'Restore From GitHub Commit', confirmLabel: 'Restore', danger: true }
+        );
+        if (!ok) {
           return;
         }
         try {

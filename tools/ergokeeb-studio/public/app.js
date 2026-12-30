@@ -82,6 +82,59 @@ function showToast(message, type = 'info') {
 }
 window.showToast = showToast;
 
+let _activeConfirmCleanup = null;
+function studioConfirm(message, options = {}) {
+  const modal = $('studioConfirmModal');
+  if (!modal) {
+    return Promise.resolve(true);
+  }
+  if (_activeConfirmCleanup) _activeConfirmCleanup(false);
+
+  const titleEl = $('studioConfirmTitle');
+  const msgEl = $('studioConfirmMessage');
+  const okBtn = $('btnOkStudioConfirm');
+  const cancelBtn = $('btnCancelStudioConfirm');
+  const closeBtn = $('btnCloseStudioConfirm');
+
+  if (titleEl) titleEl.textContent = options.title || 'Confirm Action';
+  if (msgEl) msgEl.textContent = String(message || 'Are you sure?');
+  if (okBtn) {
+    okBtn.textContent = options.confirmLabel || 'Confirm';
+    okBtn.className = options.danger === false ? 'btn btn-primary' : 'btn btn-danger';
+  }
+
+  modal.classList.remove('hidden');
+
+  return new Promise((resolve) => {
+    const finish = (accepted) => {
+      modal.classList.add('hidden');
+      okBtn?.removeEventListener('click', onOk);
+      cancelBtn?.removeEventListener('click', onCancel);
+      closeBtn?.removeEventListener('click', onCancel);
+      modal.removeEventListener('click', onBackdrop);
+      document.removeEventListener('keydown', onKey);
+      _activeConfirmCleanup = null;
+      resolve(Boolean(accepted));
+    };
+    const onOk = () => finish(true);
+    const onCancel = () => finish(false);
+    const onBackdrop = (e) => {
+      if (e.target === modal) finish(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') finish(false);
+    };
+    _activeConfirmCleanup = finish;
+    okBtn?.addEventListener('click', onOk);
+    cancelBtn?.addEventListener('click', onCancel);
+    closeBtn?.addEventListener('click', onCancel);
+    modal.addEventListener('click', onBackdrop);
+    document.addEventListener('keydown', onKey);
+    okBtn?.focus();
+  });
+}
+window.studioConfirm = studioConfirm;
+
 function setDirty(isDirty) {
   Studio.dirty = isDirty;
   $('unsavedBanner').classList.toggle('hidden', !isDirty);
@@ -974,7 +1027,11 @@ function renderCustomFeatures() {
     });
     el.querySelector('.feat-edit').addEventListener('click', () => openFeatureModal(feat));
     el.querySelector('.feat-del').addEventListener('click', async () => {
-      if (!confirm(`Delete custom feature "${feat.name}"?`)) return;
+      const ok = await studioConfirm(`Delete custom feature "${feat.name}"?`, {
+        title: 'Delete Custom Feature',
+        confirmLabel: 'Delete',
+      });
+      if (!ok) return;
       try {
         const res = await api(
           `/api/features/${encodeURIComponent(feat.id)}?keyboard=${encodeURIComponent(Studio.keyboard)}&keymap=${encodeURIComponent(Studio.keymap)}`,
@@ -1706,8 +1763,14 @@ function renderPublishedReleases() {
       ` : ''}
     `;
 
-    card.querySelector('.btn-remove-manual')?.addEventListener('click', async () => {
-      if (!confirm(`Remove the published manual for "${rel.displayName}" from config.ergokeeb.com?`)) return;
+    const removeManualBtn = card.querySelector('.btn-remove-manual');
+    removeManualBtn?.addEventListener('click', async () => {
+      const ok = await studioConfirm(
+        `Remove the published manual for "${rel.displayName}" from config.ergokeeb.com?`,
+        { title: 'Remove Published Manual', confirmLabel: 'Remove Manual' }
+      );
+      if (!ok) return;
+      removeManualBtn.disabled = true;
       try {
         const res = await api(`/api/releases/${encodeURIComponent(rel.id)}/manual`, { method: 'DELETE' });
         Studio.releasesData = res;
@@ -1715,11 +1778,18 @@ function renderPublishedReleases() {
         showToast(`Removed manual for ${rel.displayName}.`, 'info');
       } catch (err) {
         showToast(err.message, 'error');
+        removeManualBtn.disabled = false;
       }
     });
 
-    card.querySelector('.btn-remove-release').addEventListener('click', async () => {
-      if (!confirm(`Remove "${rel.displayName}" (and its archived history) from config.ergokeeb.com downloads?`)) return;
+    const removeRelBtn = card.querySelector('.btn-remove-release');
+    removeRelBtn.addEventListener('click', async () => {
+      const ok = await studioConfirm(
+        `Remove "${rel.displayName}" (and its archived history & manual) from config.ergokeeb.com downloads?`,
+        { title: 'Remove Published Release', confirmLabel: 'Remove' }
+      );
+      if (!ok) return;
+      removeRelBtn.disabled = true;
       try {
         const res = await api(`/api/releases/${encodeURIComponent(rel.id)}`, { method: 'DELETE' });
         Studio.releasesData = res;
@@ -1728,6 +1798,7 @@ function renderPublishedReleases() {
         showToast(`Removed ${rel.displayName} from published downloads.`, 'info');
       } catch (err) {
         showToast(err.message, 'error');
+        removeRelBtn.disabled = false;
       }
     });
 
@@ -1763,8 +1834,14 @@ function renderPublishedReleases() {
             showToast(`Promote failed: ${err.message}`, 'error');
           }
         });
-        hRow.querySelector('.btn-del-history').addEventListener('click', async () => {
-          if (!confirm(`Delete archived version ${h.version} of ${rel.displayName}?`)) return;
+        const delHistBtn = hRow.querySelector('.btn-del-history');
+        delHistBtn.addEventListener('click', async () => {
+          const ok = await studioConfirm(
+            `Delete archived version ${h.version} of ${rel.displayName}?`,
+            { title: 'Delete Archived Version', confirmLabel: 'Delete' }
+          );
+          if (!ok) return;
+          delHistBtn.disabled = true;
           try {
             const res = await api(`/api/releases/${encodeURIComponent(rel.id)}/history/${encodeURIComponent(h.historyId)}`, { method: 'DELETE' });
             Studio.releasesData = res;
@@ -1773,6 +1850,7 @@ function renderPublishedReleases() {
             showToast(`Deleted archived ${h.version}.`, 'info');
           } catch (err) {
             showToast(`Delete failed: ${err.message}`, 'error');
+            delHistBtn.disabled = false;
           }
         });
         hContainer.appendChild(hRow);

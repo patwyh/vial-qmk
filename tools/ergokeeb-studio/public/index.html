@@ -2176,6 +2176,23 @@
     </div>
   </div>
 
+  <!-- Modal: Reusable In-App Confirm Dialog (works inside sandboxed MCP iframes) -->
+  <div id="studioConfirmModal" class="modal-backdrop hidden">
+    <div class="modal-dialog" style="max-width:440px;">
+      <div class="modal-header">
+        <h2 id="studioConfirmTitle">Confirm Action</h2>
+        <button id="btnCloseStudioConfirm" class="btn-icon" type="button">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="studioConfirmMessage" class="card-desc" style="margin-bottom:0;white-space:pre-line;color:var(--text);"></p>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCancelStudioConfirm" class="btn btn-secondary" type="button">Cancel</button>
+        <button id="btnOkStudioConfirm" class="btn btn-danger" type="button">Confirm</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/app.js"></script>
   <script src="/modules-ui.js"></script>
   <script src="/guide-ui.js"></script>
