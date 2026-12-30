@@ -1,48 +1,7 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-30T03:58:26.681Z",
+  "updatedAt": "2026-12-30T04:01:06.960Z",
   "releases": [
-    {
-      "id": "ergokeeb_rev4_1_trackpad_standard",
-      "keyboard": "ergokeeb/rev4_1_trackpad/standard",
-      "keymap": "vial",
-      "displayName": "Corne v4 Trackpad",
-      "version": "v2026.12.29",
-      "notes": "CAD Orbit+Zoom (dual-side), Per-Layer CPI & RGB, Arrows Mode, Full QMK Layer Keycodes",
-      "pointingType": "dual_trackpad",
-      "processor": "RP2040",
-      "eeHands": false,
-      "publishedAt": "2026-12-29T15:35:43.383Z",
-      "files": [
-        {
-          "filename": "ergokeeb_rev4_1_trackpad_standard_vial.uf2",
-          "role": "standard",
-          "label": "Standard UF2",
-          "url": "./firmware/ergokeeb_rev4_1_trackpad_standard_vial.uf2",
-          "sizeBytes": 190464,
-          "sha256": "267a41eb9d880c57f84232d242137adc4c838405697a2116e928e3a02ddc84ba",
-          "sha256Short": "267a41eb9d88"
-        }
-      ],
-      "history": [],
-      "manual": {
-        "title": "Corne v4 Trackpad — Quick Setup Guide",
-        "language": "en",
-        "style": "detailed_manual",
-        "engine": "local",
-        "updatedAt": "2026-12-30T02:07:28.604Z",
-        "htmlFilename": "ergokeeb_rev4_1_trackpad_standard_manual.html",
-        "htmlRelPath": "manuals/ergokeeb_rev4_1_trackpad_standard_manual.html",
-        "htmlUrl": "./firmware/manuals/ergokeeb_rev4_1_trackpad_standard_manual.html",
-        "htmlSizeBytes": 98474,
-        "htmlSha256Short": "6ad9b35905a9",
-        "mdFilename": "ergokeeb_rev4_1_trackpad_standard_manual.md",
-        "mdRelPath": "manuals/ergokeeb_rev4_1_trackpad_standard_manual.md",
-        "mdUrl": "./firmware/manuals/ergokeeb_rev4_1_trackpad_standard_manual.md",
-        "mdSizeBytes": 3831,
-        "mdSha256Short": "e25b0d28b36f"
-      }
-    },
     {
       "id": "ergokeeb_ekbox",
       "keyboard": "ergokeeb/ekbox",
