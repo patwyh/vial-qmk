@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2027-01-02T13:10:21.632Z",
+  "updatedAt": "2027-01-02T13:11:44.597Z",
   "releases": [
     {
       "id": "ergokeeb_ekbox",
@@ -343,13 +343,13 @@
       "id": "ergokeeb_ekcone_tb_r",
       "keyboard": "ergokeeb/ekcone_tb_r",
       "keymap": "default",
-      "displayName": "EKCorne v4 Trackpad Right",
+      "displayName": "EKCorne v4 TB Right",
       "version": "v2027.01.02",
       "notes": "",
       "pointingType": "trackpad",
       "processor": "RP2040",
       "eeHands": false,
-      "publishedAt": "2027-01-02T13:10:21.632Z",
+      "publishedAt": "2027-01-02T13:11:44.597Z",
       "files": [
         {
           "filename": "ergokeeb_ekcone_tb_r_default.uf2",
