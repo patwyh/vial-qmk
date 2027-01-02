@@ -558,12 +558,14 @@ async function handleApi(req, res, urlObj) {
                 return sendJson(res, 400, { error: 'Missing settings object' });
             }
             const previews = applySettingsToKeyboard(REPO_ROOT, kb, km, body.settings);
+            const boards = discoverAllKeyboards(REPO_ROOT);
             return sendJson(res, 200, {
                 ok: true,
                 keyboard: kb,
                 keymap: km,
                 settings: body.settings,
                 previews,
+                boards,
                 savedAt: new Date().toISOString(),
             });
         } catch (err) {

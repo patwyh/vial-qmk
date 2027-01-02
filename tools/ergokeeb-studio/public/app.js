@@ -217,6 +217,10 @@ function renderBoardSelectors() {
     `;
     $('displayTypeBadge').textContent = b.displayType === 'tft_lvgl' ? 'TFT' : b.displayType === 'oled' ? 'OLED' : 'NONE';
     const isTpBoard = ['trackpad', 'dual_trackpad'].includes(b.pointingType);
+    const isTbBoard = ['single_trackball', 'dual_trackball'].includes(b.pointingType);
+    if ($('trackballNavBadge')) {
+      $('trackballNavBadge').textContent = isTbBoard ? 'PMW' : '—';
+    }
     if ($('trackpadNavBadge')) {
       $('trackpadNavBadge').textContent = isTpBoard ? 'CIRQUE' : '—';
     }
@@ -241,6 +245,10 @@ async function selectBoardAndKeymap(keyboard, keymap) {
     Studio.keymap = res.keymap;
     Studio.settings = res.settings;
     Studio.previews = res.previews;
+    if (Array.isArray(res.boards)) {
+      Studio.boards = res.boards;
+      renderBoardSelectors();
+    }
     setDirty(false);
     renderBoardSelectors();
     const isTpBoard = ['trackpad', 'dual_trackpad'].includes(Studio.activeBoardInfo?.pointingType);
@@ -757,7 +765,7 @@ function renderModeSelector(containerId, side, currentMode) {
   });
 }
 
-function renderLayerModeGrid(containerId, side, tb, layerCount, layerNames) {
+function renderLayerModeGrid(containerId, side, tb, layerCount, layerNames, targetKey = 'trackball') {
   const el = $(containerId);
   if (!el) return;
   const isLeft = side === 'left';
@@ -789,14 +797,16 @@ function renderLayerModeGrid(containerId, side, tb, layerCount, layerNames) {
     `;
     row.querySelector('select').addEventListener('change', (e) => {
       const val = e.target.value;
-      const targetKey = isLeft ? 'leftLayerModes' : 'rightLayerModes';
+      const modeKey = isLeft ? 'leftLayerModes' : 'rightLayerModes';
       const enableKey = isLeft ? 'leftLayerOverridesEnable' : 'rightLayerOverridesEnable';
-      Studio.settings.trackball[targetKey] = Studio.settings.trackball[targetKey] || {};
+      Studio.settings[targetKey] = Studio.settings[targetKey] || {};
+      const store = Studio.settings[targetKey];
+      store[modeKey] = store[modeKey] || {};
       if (val === 'inherit') {
-        delete Studio.settings.trackball[targetKey][String(i)];
+        delete store[modeKey][String(i)];
       } else {
-        Studio.settings.trackball[targetKey][String(i)] = val;
-        Studio.settings.trackball[enableKey] = true;
+        store[modeKey][String(i)] = val;
+        store[enableKey] = true;
       }
       renderAll();
       setDirty(true);
@@ -805,7 +815,7 @@ function renderLayerModeGrid(containerId, side, tb, layerCount, layerNames) {
   }
 }
 
-function renderLayerCpiGrid(containerId, side, tb, layerCount, layerNames) {
+function renderLayerCpiGrid(containerId, side, tb, layerCount, layerNames, targetKey = 'trackball') {
   const el = $(containerId);
   if (!el) return;
   const isLeft = side === 'left';
@@ -832,14 +842,16 @@ function renderLayerCpiGrid(containerId, side, tb, layerCount, layerNames) {
     row.innerHTML = `<span class="layer-mode-label">${escapeHtml(label)}</span><select class="layer-mode-select">${opts.join('')}</select>`;
     row.querySelector('select').addEventListener('change', (e) => {
       const val = Number(e.target.value) || 0;
-      const targetKey = isLeft ? 'leftLayerCpis' : 'rightLayerCpis';
+      const cpiKey = isLeft ? 'leftLayerCpis' : 'rightLayerCpis';
       const enableKey = isLeft ? 'leftLayerCpiEnable' : 'rightLayerCpiEnable';
-      Studio.settings.trackball[targetKey] = Studio.settings.trackball[targetKey] || {};
+      Studio.settings[targetKey] = Studio.settings[targetKey] || {};
+      const store = Studio.settings[targetKey];
+      store[cpiKey] = store[cpiKey] || {};
       if (val >= 100) {
-        Studio.settings.trackball[targetKey][String(i)] = val;
-        Studio.settings.trackball[enableKey] = true;
+        store[cpiKey][String(i)] = val;
+        store[enableKey] = true;
       } else {
-        delete Studio.settings.trackball[targetKey][String(i)];
+        delete store[cpiKey][String(i)];
       }
       renderAll();
       setDirty(true);
@@ -1052,10 +1064,20 @@ function renderLayerRgbSection(layerNames, layerCount) {
   }
 }
 
-// Cirque Pinnacle Trackpad tab renderer (separated from Trackball)
-  // Separate Trackpad Tab (Cirque Pinnacle) + Redirect banner on Trackball tab
-  const isTrackpad = ['trackpad', 'dual_trackpad'].includes(Studio.activeBoardInfo?.pointingType);
-  const isRightOnlyTp = Studio.activeBoardInfo?.pointingType === 'trackpad';
+// Cirque Pinnacle Trackpad tab renderer (completely decoupled from Trackball)
+  const pt = Studio.settings.pointing = Studio.settings.pointing || {
+    driver: ['trackpad', 'dual_trackpad'].includes(Studio.activeBoardInfo?.pointingType) ? 'cirque_pinnacle_spi' : ['single_trackball', 'dual_trackball'].includes(Studio.activeBoardInfo?.pointingType) ? 'pmw3389' : 'none',
+    side: ['dual_trackball', 'dual_trackpad'].includes(Studio.activeBoardInfo?.pointingType) ? 'combined' : 'right',
+    trackballEnabled: ['single_trackball', 'dual_trackball'].includes(Studio.activeBoardInfo?.pointingType),
+    trackpadEnabled: ['trackpad', 'dual_trackpad'].includes(Studio.activeBoardInfo?.pointingType),
+  };
+  if ($('tbHardwareEnable')) $('tbHardwareEnable').checked = Boolean(pt.trackballEnabled);
+  if ($('tbHardwareSide')) $('tbHardwareSide').value = pt.side || 'right';
+  if ($('tpHardwareEnable')) $('tpHardwareEnable').checked = Boolean(pt.trackpadEnabled);
+  if ($('tpHardwareSide')) $('tpHardwareSide').value = pt.side || 'right';
+
+  const isTrackpad = Boolean(pt.trackpadEnabled);
+  const isRightOnlyTp = pt.side === 'right';
   $('tbTrackpadRedirectBanner')?.classList.toggle('hidden', !isTrackpad);
   $('tpNonTrackpadBanner')?.classList.toggle('hidden', isTrackpad);
   Studio.settings.trackpad = Studio.settings.trackpad || {
@@ -1066,12 +1088,46 @@ function renderLayerRgbSection(layerNames, layerCount) {
     secondaryTapEnable: true,
     circularScrollEnable: true,
     cursorGlideEnable: false,
+    leftDefaultMode: isRightOnlyTp ? 'disabled' : 'scroll',
+    rightDefaultMode: 'cursor',
+    leftLayerOverridesEnable: false,
+    leftLayerModes: {},
+    rightLayerOverridesEnable: false,
+    rightLayerModes: {},
+    leftCpi: 800,
+    rightCpi: 1000,
+    leftLayerCpiEnable: false,
+    leftLayerCpis: {},
+    rightLayerCpiEnable: false,
+    rightLayerCpis: {},
+    snipeCpi: 400,
+    cpiStep: 200,
+    scrollDivisorV: 24,
+    scrollDivisorH: 24,
+    scrollInvertV: true,
+    scrollInvertH: false,
+    scrollHorizontalEnable: true,
+    scrollAxisLock: false,
+    rightScrollDivisorV: 24,
+    rightScrollDivisorH: 24,
+    rightScrollInvertV: true,
+    rightScrollInvertH: false,
+    rightScrollHorizontalEnable: true,
+    rightScrollAxisLock: false,
+    leftRotation: 0,
+    leftInvertX: false,
+    leftInvertY: false,
+    rightRotation: 180,
+    rightInvertX: false,
+    rightInvertY: false,
   };
   const tp = Studio.settings.trackpad;
+  const tpLeftBase = tp.leftDefaultMode || (isRightOnlyTp ? 'disabled' : 'scroll');
+  const tpRightBase = tp.rightDefaultMode || 'cursor';
   if ($('tpHardwarePill')) {
     $('tpHardwarePill').textContent = isTrackpad
-      ? (isRightOnlyTp ? 'RIGHT TRACKPAD ONLY' : 'DUAL TRACKPAD (L + R)')
-      : 'PREVIEW (NON-TRACKPAD BOARD)';
+      ? (isRightOnlyTp ? 'RIGHT TRACKPAD ONLY' : pt.side === 'left' ? 'LEFT TRACKPAD ONLY' : 'DUAL TRACKPAD (L + R)')
+      : 'TRACKPAD DISABLED (INDEPENDENT CONFIG)';
   }
   if ($('tpSumDiameter')) $('tpSumDiameter').textContent = `${tp.diameterMm || 23} mm`;
   if ($('tpSumAtten')) $('tpSumAtten').textContent = tp.attenuation || '4X';
@@ -1087,51 +1143,51 @@ function renderLayerRgbSection(layerNames, layerCount) {
   if ($('tpLeftSideCard')) $('tpLeftSideCard').classList.toggle('hidden', isRightOnlyTp);
   if ($('tpSideGrid')) $('tpSideGrid').classList.toggle('single-side', isRightOnlyTp);
 
-  renderModeSelector('tpLeftDefaultModeSelector', 'left', leftBase);
+  renderModeSelector('tpLeftDefaultModeSelector', 'left', tpLeftBase);
   if ($('tpLeftModeBadge')) {
-    $('tpLeftModeBadge').textContent = MODE_META[leftBase]?.label || 'SCROLL ONLY';
-    $('tpLeftModeBadge').className = `pill ${MODE_META[leftBase]?.pill || 'pill-cyan'}`;
+    $('tpLeftModeBadge').textContent = MODE_META[tpLeftBase]?.label || 'SCROLL ONLY';
+    $('tpLeftModeBadge').className = `pill ${MODE_META[tpLeftBase]?.pill || 'pill-cyan'}`;
   }
-  if ($('tpLeftLayerOverridesEnable')) $('tpLeftLayerOverridesEnable').checked = Boolean(tb.leftLayerOverridesEnable);
-  renderLayerModeGrid('tpLeftLayerModeGrid', 'left', tb, layerCount, layerNames);
-  if ($('tpLeftCpi')) $('tpLeftCpi').value = tb.leftCpi ?? 800;
-  if ($('valTpLeftCpi')) $('valTpLeftCpi').textContent = tb.leftCpi ?? 800;
-  if ($('tpLeftLayerCpiEnable')) $('tpLeftLayerCpiEnable').checked = Boolean(tb.leftLayerCpiEnable);
-  renderLayerCpiGrid('tpLeftLayerCpiGrid', 'left', tb, layerCount, layerNames);
-  if ($('tpScrollDivisorV')) $('tpScrollDivisorV').value = tb.scrollDivisorV ?? 24;
-  if ($('valTpScrollDivisorV')) $('valTpScrollDivisorV').textContent = tb.scrollDivisorV ?? 24;
-  if ($('tpScrollDivisorH')) $('tpScrollDivisorH').value = tb.scrollDivisorH ?? 24;
-  if ($('valTpScrollDivisorH')) $('valTpScrollDivisorH').textContent = tb.scrollDivisorH ?? 24;
-  if ($('tpScrollInvertV')) $('tpScrollInvertV').checked = tb.scrollInvertV !== false;
-  if ($('tpScrollInvertH')) $('tpScrollInvertH').checked = Boolean(tb.scrollInvertH);
-  if ($('tpScrollHorizontalEnable')) $('tpScrollHorizontalEnable').checked = tb.scrollHorizontalEnable !== false;
-  if ($('tpScrollAxisLock')) $('tpScrollAxisLock').checked = Boolean(tb.scrollAxisLock);
-  if ($('tpLeftRotation')) $('tpLeftRotation').value = String(tb.leftRotation ?? 0);
-  if ($('tpLeftInvertX')) $('tpLeftInvertX').checked = Boolean(tb.leftInvertX);
-  if ($('tpLeftInvertY')) $('tpLeftInvertY').checked = Boolean(tb.leftInvertY);
+  if ($('tpLeftLayerOverridesEnable')) $('tpLeftLayerOverridesEnable').checked = Boolean(tp.leftLayerOverridesEnable);
+  renderLayerModeGrid('tpLeftLayerModeGrid', 'left', tp, layerCount, layerNames, 'trackpad');
+  if ($('tpLeftCpi')) $('tpLeftCpi').value = tp.leftCpi ?? 800;
+  if ($('valTpLeftCpi')) $('valTpLeftCpi').textContent = tp.leftCpi ?? 800;
+  if ($('tpLeftLayerCpiEnable')) $('tpLeftLayerCpiEnable').checked = Boolean(tp.leftLayerCpiEnable);
+  renderLayerCpiGrid('tpLeftLayerCpiGrid', 'left', tp, layerCount, layerNames, 'trackpad');
+  if ($('tpScrollDivisorV')) $('tpScrollDivisorV').value = tp.scrollDivisorV ?? 24;
+  if ($('valTpScrollDivisorV')) $('valTpScrollDivisorV').textContent = tp.scrollDivisorV ?? 24;
+  if ($('tpScrollDivisorH')) $('tpScrollDivisorH').value = tp.scrollDivisorH ?? 24;
+  if ($('valTpScrollDivisorH')) $('valTpScrollDivisorH').textContent = tp.scrollDivisorH ?? 24;
+  if ($('tpScrollInvertV')) $('tpScrollInvertV').checked = tp.scrollInvertV !== false;
+  if ($('tpScrollInvertH')) $('tpScrollInvertH').checked = Boolean(tp.scrollInvertH);
+  if ($('tpScrollHorizontalEnable')) $('tpScrollHorizontalEnable').checked = tp.scrollHorizontalEnable !== false;
+  if ($('tpScrollAxisLock')) $('tpScrollAxisLock').checked = Boolean(tp.scrollAxisLock);
+  if ($('tpLeftRotation')) $('tpLeftRotation').value = String(tp.leftRotation ?? 0);
+  if ($('tpLeftInvertX')) $('tpLeftInvertX').checked = Boolean(tp.leftInvertX);
+  if ($('tpLeftInvertY')) $('tpLeftInvertY').checked = Boolean(tp.leftInvertY);
 
-  renderModeSelector('tpRightDefaultModeSelector', 'right', rightBase);
+  renderModeSelector('tpRightDefaultModeSelector', 'right', tpRightBase);
   if ($('tpRightModeBadge')) {
-    $('tpRightModeBadge').textContent = MODE_META[rightBase]?.label || 'CURSOR ONLY';
-    $('tpRightModeBadge').className = `pill ${MODE_META[rightBase]?.pill || 'pill-emerald'}`;
+    $('tpRightModeBadge').textContent = MODE_META[tpRightBase]?.label || 'CURSOR ONLY';
+    $('tpRightModeBadge').className = `pill ${MODE_META[tpRightBase]?.pill || 'pill-emerald'}`;
   }
-  if ($('tpRightLayerOverridesEnable')) $('tpRightLayerOverridesEnable').checked = Boolean(tb.rightLayerOverridesEnable);
-  renderLayerModeGrid('tpRightLayerModeGrid', 'right', tb, layerCount, layerNames);
-  if ($('tpRightCpi')) $('tpRightCpi').value = tb.rightCpi ?? 1000;
-  if ($('valTpRightCpi')) $('valTpRightCpi').textContent = tb.rightCpi ?? 1000;
-  if ($('tpRightLayerCpiEnable')) $('tpRightLayerCpiEnable').checked = Boolean(tb.rightLayerCpiEnable);
-  renderLayerCpiGrid('tpRightLayerCpiGrid', 'right', tb, layerCount, layerNames);
-  if ($('tpRightScrollDivisorV')) $('tpRightScrollDivisorV').value = tb.rightScrollDivisorV ?? tb.scrollDivisorV ?? 24;
-  if ($('valTpRightScrollDivisorV')) $('valTpRightScrollDivisorV').textContent = tb.rightScrollDivisorV ?? tb.scrollDivisorV ?? 24;
-  if ($('tpRightScrollDivisorH')) $('tpRightScrollDivisorH').value = tb.rightScrollDivisorH ?? tb.scrollDivisorH ?? 24;
-  if ($('valTpRightScrollDivisorH')) $('valTpRightScrollDivisorH').textContent = tb.rightScrollDivisorH ?? tb.scrollDivisorH ?? 24;
-  if ($('tpRightScrollInvertV')) $('tpRightScrollInvertV').checked = tb.rightScrollInvertV !== false;
-  if ($('tpRightScrollInvertH')) $('tpRightScrollInvertH').checked = Boolean(tb.rightScrollInvertH);
-  if ($('tpRightScrollHorizontalEnable')) $('tpRightScrollHorizontalEnable').checked = tb.rightScrollHorizontalEnable !== false;
-  if ($('tpRightScrollAxisLock')) $('tpRightScrollAxisLock').checked = Boolean(tb.rightScrollAxisLock);
-  if ($('tpRightRotation')) $('tpRightRotation').value = String(tb.rightRotation ?? 180);
-  if ($('tpRightInvertX')) $('tpRightInvertX').checked = Boolean(tb.rightInvertX);
-  if ($('tpRightInvertY')) $('tpRightInvertY').checked = Boolean(tb.rightInvertY);
+  if ($('tpRightLayerOverridesEnable')) $('tpRightLayerOverridesEnable').checked = Boolean(tp.rightLayerOverridesEnable);
+  renderLayerModeGrid('tpRightLayerModeGrid', 'right', tp, layerCount, layerNames, 'trackpad');
+  if ($('tpRightCpi')) $('tpRightCpi').value = tp.rightCpi ?? 1000;
+  if ($('valTpRightCpi')) $('valTpRightCpi').textContent = tp.rightCpi ?? 1000;
+  if ($('tpRightLayerCpiEnable')) $('tpRightLayerCpiEnable').checked = Boolean(tp.rightLayerCpiEnable);
+  renderLayerCpiGrid('tpRightLayerCpiGrid', 'right', tp, layerCount, layerNames, 'trackpad');
+  if ($('tpRightScrollDivisorV')) $('tpRightScrollDivisorV').value = tp.rightScrollDivisorV ?? tp.scrollDivisorV ?? 24;
+  if ($('valTpRightScrollDivisorV')) $('valTpRightScrollDivisorV').textContent = tp.rightScrollDivisorV ?? tp.scrollDivisorV ?? 24;
+  if ($('tpRightScrollDivisorH')) $('tpRightScrollDivisorH').value = tp.rightScrollDivisorH ?? tp.scrollDivisorH ?? 24;
+  if ($('valTpRightScrollDivisorH')) $('valTpRightScrollDivisorH').textContent = tp.rightScrollDivisorH ?? tp.scrollDivisorH ?? 24;
+  if ($('tpRightScrollInvertV')) $('tpRightScrollInvertV').checked = tp.rightScrollInvertV !== false;
+  if ($('tpRightScrollInvertH')) $('tpRightScrollInvertH').checked = Boolean(tp.rightScrollInvertH);
+  if ($('tpRightScrollHorizontalEnable')) $('tpRightScrollHorizontalEnable').checked = tp.rightScrollHorizontalEnable !== false;
+  if ($('tpRightScrollAxisLock')) $('tpRightScrollAxisLock').checked = Boolean(tp.rightScrollAxisLock);
+  if ($('tpRightRotation')) $('tpRightRotation').value = String(tp.rightRotation ?? 180);
+  if ($('tpRightInvertX')) $('tpRightInvertX').checked = Boolean(tp.rightInvertX);
+  if ($('tpRightInvertY')) $('tpRightInvertY').checked = Boolean(tp.rightInvertY);
 
   const tpCad = Studio.settings.cad || { profile: 0, releaseMs: 140, invertOrbitX: false, invertOrbitY: false, invertPan: false };
   const tpCadProf = CAD_PROFILES[Number(tpCad.profile) || 0] || CAD_PROFILES[0];
@@ -1154,10 +1210,10 @@ function renderLayerRgbSection(layerNames, layerCount) {
   if ($('tpAmToggleKey2Row')) $('tpAmToggleKey2Row').value = am.toggleKey2Row ?? 4;
   if ($('tpAmToggleKey2Col')) $('tpAmToggleKey2Col').value = am.toggleKey2Col ?? 4;
   if ($('tpAmToggleComboFields')) $('tpAmToggleComboFields').style.opacity = am.toggleComboEnabled ? '1' : '0.45';
-  if ($('tpSnipeCpi')) $('tpSnipeCpi').value = tb.snipeCpi ?? 400;
-  if ($('valTpSnipeCpi')) $('valTpSnipeCpi').textContent = tb.snipeCpi ?? 400;
-  if ($('tpCpiStep')) $('tpCpiStep').value = tb.cpiStep ?? 200;
-  if ($('valTpCpiStep')) $('valTpCpiStep').textContent = tb.cpiStep ?? 200;
+  if ($('tpSnipeCpi')) $('tpSnipeCpi').value = tp.snipeCpi ?? 400;
+  if ($('valTpSnipeCpi')) $('valTpSnipeCpi').textContent = tp.snipeCpi ?? 400;
+  if ($('tpCpiStep')) $('tpCpiStep').value = tp.cpiStep ?? 200;
+  if ($('valTpCpiStep')) $('valTpCpiStep').textContent = tp.cpiStep ?? 200;
 
   renderLayerRgbSection(layerNames, layerCount);
 
@@ -1262,12 +1318,32 @@ function renderLayerRgbSection(layerNames, layerCount) {
 
   renderPointingDemoCard($('studioTbDemoLeft'), { ...sharedDemoLeft, uid: 'st-tb-l', kind: 'trackball' });
   renderPointingDemoCard($('studioTbDemoRight'), { ...sharedDemoRight, uid: 'st-tb-r', kind: 'trackball' });
+  const tpLeftEff = getSideEffectiveMode(tp, 'left', Studio.simLayer);
+  const tpRightEff = getSideEffectiveMode(tp, 'right', Studio.simLayer);
+  const tpLeftCpiInfo = getSideEffectiveCpi(tp, 'left', Studio.simLayer);
+  const tpRightCpiInfo = getSideEffectiveCpi(tp, 'right', Studio.simLayer);
   renderPointingDemoCard($('studioTpDemoLeft'), {
-    ...sharedDemoLeft,
     uid: 'st-tp-l',
     kind: 'trackpad',
-    rotation: Number(tb.leftRotation ?? 0),
-    invertY: Boolean(tb.leftInvertY),
+    side: 'left',
+    layer: Studio.simLayer,
+    mode: tpLeftEff,
+    cpi: tpLeftCpiInfo.cpi,
+    cpiOverride: tpLeftCpiInfo.isOverride,
+    scrollInvertV: tp.scrollInvertV !== false,
+    scrollInvertH: Boolean(tp.scrollInvertH),
+    scrollHorizontal: tp.scrollHorizontalEnable !== false,
+    scrollAxisLock: Boolean(tp.scrollAxisLock),
+    rotation: Number(tp.leftRotation ?? 0),
+    invertX: Boolean(tp.leftInvertX),
+    invertY: Boolean(tp.leftInvertY),
+    cadOrbitChord: tpCadProf.orbit,
+    cadPanChord: tpCadProf.pan,
+    cadInvertOrbitX: Boolean(tpCad.invertOrbitX),
+    cadInvertOrbitY: Boolean(tpCad.invertOrbitY),
+    cadInvertPan: Boolean(tpCad.invertPan),
+    autoMouseEnabled: am.enabled !== false,
+    autoMouseLayer: Number(am.defaultLayer ?? 4),
     diameterMm: Number(tp.diameterMm || 23),
     tapEnable: tp.tapEnable !== false,
     secondaryTapEnable: tp.secondaryTapEnable !== false,
@@ -1275,11 +1351,27 @@ function renderLayerRgbSection(layerNames, layerCount) {
     cursorGlide: Boolean(tp.cursorGlideEnable),
   });
   renderPointingDemoCard($('studioTpDemoRight'), {
-    ...sharedDemoRight,
     uid: 'st-tp-r',
     kind: 'trackpad',
-    rotation: Number(tb.rightRotation ?? 180),
-    invertY: Boolean(tb.rightInvertY),
+    side: 'right',
+    layer: Studio.simLayer,
+    mode: tpRightEff,
+    cpi: tpRightCpiInfo.cpi,
+    cpiOverride: tpRightCpiInfo.isOverride,
+    scrollInvertV: tp.rightScrollInvertV !== false,
+    scrollInvertH: Boolean(tp.rightScrollInvertH),
+    scrollHorizontal: tp.rightScrollHorizontalEnable !== false,
+    scrollAxisLock: Boolean(tp.rightScrollAxisLock),
+    rotation: Number(tp.rightRotation ?? 180),
+    invertX: Boolean(tp.rightInvertX),
+    invertY: Boolean(tp.rightInvertY),
+    cadOrbitChord: tpCadProf.orbit,
+    cadPanChord: tpCadProf.pan,
+    cadInvertOrbitX: Boolean(tpCad.invertOrbitX),
+    cadInvertOrbitY: Boolean(tpCad.invertOrbitY),
+    cadInvertPan: Boolean(tpCad.invertPan),
+    autoMouseEnabled: am.enabled !== false,
+    autoMouseLayer: Number(am.defaultLayer ?? 4),
     diameterMm: Number(tp.diameterMm || 23),
     tapEnable: tp.tapEnable !== false,
     secondaryTapEnable: tp.secondaryTapEnable !== false,
@@ -1603,6 +1695,37 @@ function bindFormControls() {
     Studio.settings.trackpad = Studio.settings.trackpad || {};
     return Studio.settings.trackpad;
   };
+  const ensurePt = () => {
+    Studio.settings.pointing = Studio.settings.pointing || { driver: 'pmw3389', side: 'right', trackballEnabled: true, trackpadEnabled: false };
+    return Studio.settings.pointing;
+  };
+  $('tbHardwareEnable')?.addEventListener('change', (e) => {
+    const pt = ensurePt();
+    if (e.target.checked) {
+      pt.trackballEnabled = true;
+      pt.trackpadEnabled = false;
+      pt.driver = 'pmw3389';
+    } else {
+      pt.trackballEnabled = false;
+      pt.driver = pt.trackpadEnabled ? 'cirque_pinnacle_spi' : 'none';
+    }
+    renderAll(); setDirty(true);
+  });
+  $('tpHardwareEnable')?.addEventListener('change', (e) => {
+    const pt = ensurePt();
+    if (e.target.checked) {
+      pt.trackpadEnabled = true;
+      pt.trackballEnabled = false;
+      pt.driver = 'cirque_pinnacle_spi';
+    } else {
+      pt.trackpadEnabled = false;
+      pt.driver = pt.trackballEnabled ? 'pmw3389' : 'none';
+    }
+    renderAll(); setDirty(true);
+  });
+  $('tbHardwareSide')?.addEventListener('change', (e) => { ensurePt().side = e.target.value; renderAll(); setDirty(true); });
+  $('tpHardwareSide')?.addEventListener('change', (e) => { ensurePt().side = e.target.value; renderAll(); setDirty(true); });
+
   bind('tpDiameterMm', (el) => (ensureTp().diameterMm = Number(el.value)));
   bind('tpAttenuation', (el) => (ensureTp().attenuation = el.value));
   bind('tpTappingTerm', (el) => (ensureTp().tappingTerm = Math.max(50, Math.min(500, Number(el.value) || 200))));
@@ -1614,69 +1737,67 @@ function bindFormControls() {
   $('tpLeftDefaultModeSelector')?.querySelectorAll('.mode-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (!Studio.settings) return;
-      Studio.settings.trackball.leftDefaultMode = btn.dataset.mode;
-      Studio.settings.trackball.leftScrollDefault = btn.dataset.mode === 'scroll';
+      ensureTp().leftDefaultMode = btn.dataset.mode;
       renderAll(); setDirty(true);
     });
   });
   $('tpRightDefaultModeSelector')?.querySelectorAll('.mode-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (!Studio.settings) return;
-      Studio.settings.trackball.rightDefaultMode = btn.dataset.mode;
-      Studio.settings.trackball.rightScrollDefault = btn.dataset.mode === 'scroll';
+      ensureTp().rightDefaultMode = btn.dataset.mode;
       renderAll(); setDirty(true);
     });
   });
   $('btnTpResetLeftLayerModes')?.addEventListener('click', () => {
     if (!Studio.settings) return;
-    Studio.settings.trackball.leftLayerModes = {};
-    Studio.settings.trackball.leftLayerOverridesEnable = false;
+    ensureTp().leftLayerModes = {};
+    ensureTp().leftLayerOverridesEnable = false;
     renderAll(); setDirty(true);
   });
   $('btnTpResetRightLayerModes')?.addEventListener('click', () => {
     if (!Studio.settings) return;
-    Studio.settings.trackball.rightLayerModes = {};
-    Studio.settings.trackball.rightLayerOverridesEnable = false;
+    ensureTp().rightLayerModes = {};
+    ensureTp().rightLayerOverridesEnable = false;
     renderAll(); setDirty(true);
   });
   $('btnTpResetLeftLayerCpis')?.addEventListener('click', () => {
     if (!Studio.settings) return;
-    Studio.settings.trackball.leftLayerCpis = {};
-    Studio.settings.trackball.leftLayerCpiEnable = false;
+    ensureTp().leftLayerCpis = {};
+    ensureTp().leftLayerCpiEnable = false;
     renderAll(); setDirty(true);
   });
   $('btnTpResetRightLayerCpis')?.addEventListener('click', () => {
     if (!Studio.settings) return;
-    Studio.settings.trackball.rightLayerCpis = {};
-    Studio.settings.trackball.rightLayerCpiEnable = false;
+    ensureTp().rightLayerCpis = {};
+    ensureTp().rightLayerCpiEnable = false;
     renderAll(); setDirty(true);
   });
 
-  bind('tpLeftLayerOverridesEnable', (el) => (Studio.settings.trackball.leftLayerOverridesEnable = el.checked));
-  bind('tpLeftCpi', (el) => (Studio.settings.trackball.leftCpi = Number(el.value)));
-  bind('tpLeftLayerCpiEnable', (el) => (Studio.settings.trackball.leftLayerCpiEnable = el.checked));
-  bind('tpScrollDivisorV', (el) => (Studio.settings.trackball.scrollDivisorV = Number(el.value)));
-  bind('tpScrollDivisorH', (el) => (Studio.settings.trackball.scrollDivisorH = Number(el.value)));
-  bind('tpScrollInvertV', (el) => (Studio.settings.trackball.scrollInvertV = el.checked));
-  bind('tpScrollInvertH', (el) => (Studio.settings.trackball.scrollInvertH = el.checked));
-  bind('tpScrollHorizontalEnable', (el) => (Studio.settings.trackball.scrollHorizontalEnable = el.checked));
-  bind('tpScrollAxisLock', (el) => (Studio.settings.trackball.scrollAxisLock = el.checked));
-  bind('tpLeftRotation', (el) => (Studio.settings.trackball.leftRotation = Number(el.value)));
-  bind('tpLeftInvertX', (el) => (Studio.settings.trackball.leftInvertX = el.checked));
-  bind('tpLeftInvertY', (el) => (Studio.settings.trackball.leftInvertY = el.checked));
+  bind('tpLeftLayerOverridesEnable', (el) => (ensureTp().leftLayerOverridesEnable = el.checked));
+  bind('tpLeftCpi', (el) => (ensureTp().leftCpi = Number(el.value)));
+  bind('tpLeftLayerCpiEnable', (el) => (ensureTp().leftLayerCpiEnable = el.checked));
+  bind('tpScrollDivisorV', (el) => (ensureTp().scrollDivisorV = Number(el.value)));
+  bind('tpScrollDivisorH', (el) => (ensureTp().scrollDivisorH = Number(el.value)));
+  bind('tpScrollInvertV', (el) => (ensureTp().scrollInvertV = el.checked));
+  bind('tpScrollInvertH', (el) => (ensureTp().scrollInvertH = el.checked));
+  bind('tpScrollHorizontalEnable', (el) => (ensureTp().scrollHorizontalEnable = el.checked));
+  bind('tpScrollAxisLock', (el) => (ensureTp().scrollAxisLock = el.checked));
+  bind('tpLeftRotation', (el) => (ensureTp().leftRotation = Number(el.value)));
+  bind('tpLeftInvertX', (el) => (ensureTp().leftInvertX = el.checked));
+  bind('tpLeftInvertY', (el) => (ensureTp().leftInvertY = el.checked));
 
-  bind('tpRightLayerOverridesEnable', (el) => (Studio.settings.trackball.rightLayerOverridesEnable = el.checked));
-  bind('tpRightCpi', (el) => (Studio.settings.trackball.rightCpi = Number(el.value)));
-  bind('tpRightLayerCpiEnable', (el) => (Studio.settings.trackball.rightLayerCpiEnable = el.checked));
-  bind('tpRightScrollDivisorV', (el) => (Studio.settings.trackball.rightScrollDivisorV = Number(el.value)));
-  bind('tpRightScrollDivisorH', (el) => (Studio.settings.trackball.rightScrollDivisorH = Number(el.value)));
-  bind('tpRightScrollInvertV', (el) => (Studio.settings.trackball.rightScrollInvertV = el.checked));
-  bind('tpRightScrollInvertH', (el) => (Studio.settings.trackball.rightScrollInvertH = el.checked));
-  bind('tpRightScrollHorizontalEnable', (el) => (Studio.settings.trackball.rightScrollHorizontalEnable = el.checked));
-  bind('tpRightScrollAxisLock', (el) => (Studio.settings.trackball.rightScrollAxisLock = el.checked));
-  bind('tpRightRotation', (el) => (Studio.settings.trackball.rightRotation = Number(el.value)));
-  bind('tpRightInvertX', (el) => (Studio.settings.trackball.rightInvertX = el.checked));
-  bind('tpRightInvertY', (el) => (Studio.settings.trackball.rightInvertY = el.checked));
+  bind('tpRightLayerOverridesEnable', (el) => (ensureTp().rightLayerOverridesEnable = el.checked));
+  bind('tpRightCpi', (el) => (ensureTp().rightCpi = Number(el.value)));
+  bind('tpRightLayerCpiEnable', (el) => (ensureTp().rightLayerCpiEnable = el.checked));
+  bind('tpRightScrollDivisorV', (el) => (ensureTp().rightScrollDivisorV = Number(el.value)));
+  bind('tpRightScrollDivisorH', (el) => (ensureTp().rightScrollDivisorH = Number(el.value)));
+  bind('tpRightScrollInvertV', (el) => (ensureTp().rightScrollInvertV = el.checked));
+  bind('tpRightScrollInvertH', (el) => (ensureTp().rightScrollInvertH = el.checked));
+  bind('tpRightScrollHorizontalEnable', (el) => (ensureTp().rightScrollHorizontalEnable = el.checked));
+  bind('tpRightScrollAxisLock', (el) => (ensureTp().rightScrollAxisLock = el.checked));
+  bind('tpRightRotation', (el) => (ensureTp().rightRotation = Number(el.value)));
+  bind('tpRightInvertX', (el) => (ensureTp().rightInvertX = el.checked));
+  bind('tpRightInvertY', (el) => (ensureTp().rightInvertY = el.checked));
 
   bind('tpCadProfileSelect', (el) => (ensureCad().profile = Number(el.value) || 0));
   bind('tpCadReleaseMs', (el) => (ensureCad().releaseMs = Number(el.value) || 140));
@@ -1694,8 +1815,8 @@ function bindFormControls() {
   bind('tpAmToggleKey1Col', (el) => (Studio.settings.autoMouse.toggleKey1Col = Math.max(0, Math.min(15, Number(el.value) || 0))));
   bind('tpAmToggleKey2Row', (el) => (Studio.settings.autoMouse.toggleKey2Row = Math.max(0, Math.min(15, Number(el.value) || 0))));
   bind('tpAmToggleKey2Col', (el) => (Studio.settings.autoMouse.toggleKey2Col = Math.max(0, Math.min(15, Number(el.value) || 0))));
-  bind('tpSnipeCpi', (el) => (Studio.settings.trackball.snipeCpi = Number(el.value)));
-  bind('tpCpiStep', (el) => (Studio.settings.trackball.cpiStep = Number(el.value)));
+  bind('tpSnipeCpi', (el) => (ensureTp().snipeCpi = Number(el.value)));
+  bind('tpCpiStep', (el) => (ensureTp().cpiStep = Number(el.value)));
   $('btnGoToTrackpadTab')?.addEventListener('click', () => switchTab('trackpad'));
 
   const ensureLrgb = () => {
@@ -1898,6 +2019,10 @@ async function saveSettings(successMsg = 'Settings saved and firmware headers up
       body: JSON.stringify({ keyboard: Studio.keyboard, keymap: Studio.keymap, settings: Studio.settings }),
     });
     Studio.previews = res.previews;
+    if (Array.isArray(res.boards)) {
+      Studio.boards = res.boards;
+      renderBoardSelectors();
+    }
     setDirty(false);
     renderAll();
     showToast(successMsg, 'success');

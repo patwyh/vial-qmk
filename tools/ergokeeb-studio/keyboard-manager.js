@@ -553,6 +553,82 @@ function loadOrSynthesizeSettings(repoRoot, keyboard, keymap) {
         rightScrollAxisLock: rawTb.rightScrollAxisLock !== undefined ? Boolean(rawTb.rightScrollAxisLock) : Boolean(rawTb.scrollAxisLock),
     };
 
+    // Normalize independent hardware pointing state (syncing from rules.mk & config.h)
+    const detectedPointingEnabled = parseRuleYesNo(rulesText, 'POINTING_DEVICE_ENABLE', false);
+    const mDrv = rulesText.match(/POINTING_DEVICE_DRIVER\s*=\s*(\S+)/);
+    const detectedDriver = !detectedPointingEnabled
+        ? 'none'
+        : mDrv && mDrv[1].trim().includes('cirque')
+          ? 'cirque_pinnacle_spi'
+          : mDrv
+            ? mDrv[1].trim()
+            : 'pmw3389';
+    const detectedSide = parseActiveDefine(configText, 'POINTING_DEVICE_COMBINED')
+        ? 'combined'
+        : parseActiveDefine(configText, 'POINTING_DEVICE_LEFT')
+          ? 'left'
+          : 'right';
+    const detectedIsCirque = detectedDriver.includes('cirque');
+    const detectedIsTb = detectedDriver !== 'none' && !detectedIsCirque;
+    const rawPt = settings.pointing && typeof settings.pointing === 'object' ? settings.pointing : {};
+    settings.pointing = {
+        driver: detectedDriver,
+        side: ['combined', 'left', 'right'].includes(rawPt.side) ? (detectedDriver !== 'none' ? detectedSide : rawPt.side) : detectedSide,
+        trackballEnabled: detectedIsTb,
+        trackpadEnabled: detectedIsCirque,
+    };
+
+    // Ensure trackpad ALWAYS has its own independent mode/CPI/scroll/orientation fields
+    // (on legacy Cirque boards before decoupling, seed once from settings.trackball)
+    const rawTp = settings.trackpad && typeof settings.trackpad === 'object' ? { ...settings.trackpad } : {};
+    const tpSeed = detectedIsCirque && rawTp.leftDefaultMode === undefined && rawTp.rightDefaultMode === undefined ? settings.trackball : {};
+    const tpIsRightOnly = detectedSide === 'right';
+    settings.trackpad = {
+        diameterMm: Number(rawTp.diameterMm) || parseNum('CIRQUE_PINNACLE_DIAMETER_MM', 23),
+        tapEnable: rawTp.tapEnable !== undefined ? Boolean(rawTp.tapEnable) : Boolean(parseActiveDefine(configText, 'CIRQUE_PINNACLE_TAP_ENABLE')),
+        secondaryTapEnable: rawTp.secondaryTapEnable !== undefined ? Boolean(rawTp.secondaryTapEnable) : Boolean(parseActiveDefine(configText, 'CIRQUE_PINNACLE_SECONDARY_TAP_ENABLE')),
+        circularScrollEnable: rawTp.circularScrollEnable !== undefined ? Boolean(rawTp.circularScrollEnable) : Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_GESTURES_SCROLL_ENABLE')),
+        cursorGlideEnable: rawTp.cursorGlideEnable !== undefined ? Boolean(rawTp.cursorGlideEnable) : Boolean(parseActiveDefine(configText, 'POINTING_DEVICE_GESTURES_CURSOR_GLIDE_ENABLE')),
+        attenuation: rawTp.attenuation || (() => {
+            const m = String(parseActiveDefine(configText, 'CIRQUE_PINNACLE_ATTENUATION') || '').match(/ADC_ATTENUATE_([1-4]X)/);
+            if (m) return m[1];
+            return parseActiveDefine(configText, 'CIRQUE_PINNACLE_CURVED_OVERLAY') ? '2X' : '4X';
+        })(),
+        tappingTerm: Number(rawTp.tappingTerm) || parseNum('CIRQUE_PINNACLE_TAPPING_TERM', 200),
+        leftDefaultMode: rawTp.leftDefaultMode || tpSeed.leftDefaultMode || (tpIsRightOnly ? 'disabled' : 'scroll'),
+        leftLayerOverridesEnable: Boolean(rawTp.leftLayerOverridesEnable ?? tpSeed.leftLayerOverridesEnable ?? false),
+        leftLayerModes: rawTp.leftLayerModes && typeof rawTp.leftLayerModes === 'object' ? { ...rawTp.leftLayerModes } : { ...(tpSeed.leftLayerModes || {}) },
+        leftCpi: rawTp.leftCpi ?? tpSeed.leftCpi ?? 800,
+        leftLayerCpiEnable: Boolean(rawTp.leftLayerCpiEnable ?? tpSeed.leftLayerCpiEnable ?? false),
+        leftLayerCpis: rawTp.leftLayerCpis && typeof rawTp.leftLayerCpis === 'object' ? { ...rawTp.leftLayerCpis } : { ...(tpSeed.leftLayerCpis || {}) },
+        rightDefaultMode: rawTp.rightDefaultMode || tpSeed.rightDefaultMode || 'cursor',
+        rightLayerOverridesEnable: Boolean(rawTp.rightLayerOverridesEnable ?? tpSeed.rightLayerOverridesEnable ?? false),
+        rightLayerModes: rawTp.rightLayerModes && typeof rawTp.rightLayerModes === 'object' ? { ...rawTp.rightLayerModes } : { ...(tpSeed.rightLayerModes || {}) },
+        rightCpi: rawTp.rightCpi ?? tpSeed.rightCpi ?? 1000,
+        rightLayerCpiEnable: Boolean(rawTp.rightLayerCpiEnable ?? tpSeed.rightLayerCpiEnable ?? false),
+        rightLayerCpis: rawTp.rightLayerCpis && typeof rawTp.rightLayerCpis === 'object' ? { ...rawTp.rightLayerCpis } : { ...(tpSeed.rightLayerCpis || {}) },
+        snipeCpi: rawTp.snipeCpi ?? tpSeed.snipeCpi ?? 400,
+        cpiStep: rawTp.cpiStep ?? tpSeed.cpiStep ?? 200,
+        scrollDivisorV: rawTp.scrollDivisorV ?? tpSeed.scrollDivisorV ?? 24,
+        scrollDivisorH: rawTp.scrollDivisorH ?? tpSeed.scrollDivisorH ?? 24,
+        scrollInvertV: rawTp.scrollInvertV !== undefined ? Boolean(rawTp.scrollInvertV) : (tpSeed.scrollInvertV !== undefined ? Boolean(tpSeed.scrollInvertV) : true),
+        scrollInvertH: rawTp.scrollInvertH !== undefined ? Boolean(rawTp.scrollInvertH) : Boolean(tpSeed.scrollInvertH ?? false),
+        scrollHorizontalEnable: rawTp.scrollHorizontalEnable !== undefined ? Boolean(rawTp.scrollHorizontalEnable) : (tpSeed.scrollHorizontalEnable !== undefined ? Boolean(tpSeed.scrollHorizontalEnable) : true),
+        scrollAxisLock: rawTp.scrollAxisLock !== undefined ? Boolean(rawTp.scrollAxisLock) : Boolean(tpSeed.scrollAxisLock ?? false),
+        rightScrollDivisorV: rawTp.rightScrollDivisorV ?? tpSeed.rightScrollDivisorV ?? 24,
+        rightScrollDivisorH: rawTp.rightScrollDivisorH ?? tpSeed.rightScrollDivisorH ?? 24,
+        rightScrollInvertV: rawTp.rightScrollInvertV !== undefined ? Boolean(rawTp.rightScrollInvertV) : (tpSeed.rightScrollInvertV !== undefined ? Boolean(tpSeed.rightScrollInvertV) : true),
+        rightScrollInvertH: rawTp.rightScrollInvertH !== undefined ? Boolean(rawTp.rightScrollInvertH) : Boolean(tpSeed.rightScrollInvertH ?? false),
+        rightScrollHorizontalEnable: rawTp.rightScrollHorizontalEnable !== undefined ? Boolean(rawTp.rightScrollHorizontalEnable) : (tpSeed.rightScrollHorizontalEnable !== undefined ? Boolean(tpSeed.rightScrollHorizontalEnable) : true),
+        rightScrollAxisLock: rawTp.rightScrollAxisLock !== undefined ? Boolean(rawTp.rightScrollAxisLock) : Boolean(tpSeed.rightScrollAxisLock ?? false),
+        leftRotation: rawTp.leftRotation !== undefined ? Number(rawTp.leftRotation) : (tpSeed.leftRotation !== undefined ? Number(tpSeed.leftRotation) : 0),
+        leftInvertX: rawTp.leftInvertX !== undefined ? Boolean(rawTp.leftInvertX) : Boolean(tpSeed.leftInvertX ?? false),
+        leftInvertY: rawTp.leftInvertY !== undefined ? Boolean(rawTp.leftInvertY) : Boolean(tpSeed.leftInvertY ?? false),
+        rightRotation: rawTp.rightRotation !== undefined ? Number(rawTp.rightRotation) : (tpSeed.rightRotation !== undefined ? Number(tpSeed.rightRotation) : 180),
+        rightInvertX: rawTp.rightInvertX !== undefined ? Boolean(rawTp.rightInvertX) : Boolean(tpSeed.rightInvertX ?? false),
+        rightInvertY: rawTp.rightInvertY !== undefined ? Boolean(rawTp.rightInvertY) : Boolean(tpSeed.rightInvertY ?? false),
+    };
+
     // Ensure display section always exists and matches detected hardware
     if (!settings.display) {
         settings.display = defaultDisplaySettings(displayType, settings.metadata?.keyboardName);

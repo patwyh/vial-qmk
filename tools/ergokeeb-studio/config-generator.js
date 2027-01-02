@@ -123,8 +123,20 @@ function buildCadDefines(settings) {
     ];
 }
 
-function buildLayerCpiDefines(settings) {
-    const tb = settings?.trackball || {};
+function getActivePointingSource(settings, rulesText = '') {
+    const pt = settings?.pointing || {};
+    const useTrackpad =
+        pt.trackpadEnabled === true ||
+        String(pt.driver || '').includes('cirque') ||
+        (pt.trackpadEnabled === undefined && pt.trackballEnabled === undefined && /cirque_pinnacle/i.test(String(rulesText || '')));
+    if (useTrackpad && settings?.trackpad) {
+        return { kind: 'trackpad', cfg: settings.trackpad };
+    }
+    return { kind: 'trackball', cfg: settings?.trackball || {} };
+}
+
+function buildLayerCpiDefines(settings, rulesText = '') {
+    const { cfg: tb } = getActivePointingSource(settings, rulesText);
     const fmtArr = (map) => {
         const vals = [];
         for (let i = 0; i < 8; i++) {
@@ -176,7 +188,7 @@ function buildLayerRgbDefines(settings) {
 }
 
 function generateConfigHeader(settings, pointingMode = 'combined') {
-    const tb = settings.trackball || {};
+    const { kind: pointingKind, cfg: tb } = getActivePointingSource(settings);
     const am = settings.autoMouse || {};
     const md = settings.metadata || {};
     const disp = settings.display || {};
@@ -199,8 +211,8 @@ function generateConfigHeader(settings, pointingMode = 'combined') {
         '// You may edit via the Studio UI or directly here.',
         '#pragma once',
         '',
-        '/* Trackball CPI & 4-Mode Configuration (CURSOR / SCROLL / BOTH / DISABLED) */',
-        `#define PMW3389_CPI ${rightCpi}`,
+        `/* ${pointingKind === 'trackpad' ? 'Trackpad' : 'Trackball'} CPI & Mode Configuration */`,
+        ...(pointingKind === 'trackball' ? [`#define PMW3389_CPI ${rightCpi}`] : []),
         `#define ERGOKEEB_LEFT_DEFAULT_MODE ${modeToMacro(leftDefaultMode, 'ERGOKEEB_TB_MODE_SCROLL')}`,
         `#define ERGOKEEB_LEFT_LAYER_OVERRIDES_ENABLE ${tb.leftLayerOverridesEnable ? 1 : 0}`,
         `#define ERGOKEEB_LEFT_LAYER_MODES ${layerModesArrayLiteral(tb.leftLayerModes)}`,
@@ -443,7 +455,7 @@ function syncHandednessInConfigH(configHPath, handednessMode, handednessPin, ski
     }
 }
 
-function syncTrackballOrientationInConfigH(configHPath, settings) {
+function syncTrackballOrientationInConfigH(configHPath, settings, rulesText = '') {
     if (!fs.existsSync(configHPath)) return;
     const raw = fs.readFileSync(configHPath, 'utf8');
     const pointingMode = detectPointingMode(raw);
@@ -485,7 +497,7 @@ function syncTrackballOrientationInConfigH(configHPath, settings) {
         return `${indent}//#define ${macro}${rest}`;
     });
 
-    const tb = settings?.trackball || {};
+    const { cfg: tb } = getActivePointingSource(settings, rulesText);
     const bodyLines = buildOrientationLines(tb, pointingMode).filter(
         (l) => l.trim().startsWith('#define ') || l.trim() === ''
     );
@@ -704,7 +716,268 @@ function syncLayerRgbInConfigH(configHPath, settings) {
     }
 }
 
-function syncLayerCpiInConfigH(configHPath, settings) {
+function stripManagedBlock(rawLines, startMarker, endMarker) {
+    const out = [];
+    let inBlock = false;
+    for (const line of rawLines) {
+        if (line.trim() === startMarker) {
+            inBlock = true;
+            if (out.length && out[out.length - 1].trim() === '') out.pop();
+            continue;
+        }
+        if (inBlock) {
+            if (line.trim() === endMarker) inBlock = false;
+            continue;
+        }
+        out.push(line);
+    }
+    return out;
+}
+
+function syncPointingModesInConfigH(configHPath, settings, rulesText = '') {
+    if (!fs.existsSync(configHPath)) return;
+    const raw = fs.readFileSync(configHPath, 'utf8');
+    if (detectPointingMode(raw) === 'none') return;
+
+    const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+    const startMarker = '/* ErgoKeeb Studio Pointing Modes */';
+    const endMarker = '/* End ErgoKeeb Studio Pointing Modes */';
+    const strippedLines = stripManagedBlock(raw.split(/\r?\n/), startMarker, endMarker);
+
+    const activeRegex = /^(\s*)#define\s+(ERGOKEEB_(?:LEFT|RIGHT)_(?:DEFAULT_MODE|LAYER_OVERRIDES_ENABLE|LAYER_MODES|CPI|SCROLL_DIVISOR_[VH]|SCROLL_INVERT_[VH]|SCROLL_HORIZONTAL_ENABLE|SCROLL_AXIS_LOCK)|ERGOKEEB_(?:SNIPE_CPI|CPI_STEP|SCROLL_DIVISOR_[VH]|SCROLL_INVERT_[VH]|SCROLL_HORIZONTAL_ENABLE|SCROLL_AXIS_LOCK))\b(.*)$/;
+    const cleanedLines = strippedLines.map((line) => {
+        const m = line.match(activeRegex);
+        if (!m) return line;
+        return `${m[1]}//#define ${m[2]}${m[3]}`;
+    });
+
+    const { cfg: tb } = getActivePointingSource(settings, rulesText);
+    const leftCpi = clampInt(tb.leftCpi, 100, 16000, 800);
+    const rightCpi = clampInt(tb.rightCpi, 100, 16000, 1000);
+    const snipeCpi = clampInt(tb.snipeCpi, 100, 4000, 400);
+    const cpiStep = clampInt(tb.cpiStep, 50, 1000, 200);
+    const divV = clampInt(tb.scrollDivisorV, 1, 128, 24);
+    const divH = clampInt(tb.scrollDivisorH, 1, 128, 24);
+    const rDivV = clampInt(tb.rightScrollDivisorV, 1, 128, divV);
+    const rDivH = clampInt(tb.rightScrollDivisorH, 1, 128, divH);
+    const leftDefaultMode = tb.leftDefaultMode || (tb.leftScrollDefault === false ? 'cursor' : 'scroll');
+    const rightDefaultMode = tb.rightDefaultMode || (tb.rightScrollDefault ? 'scroll' : 'cursor');
+
+    const blockLines = [
+        startMarker,
+        `#define ERGOKEEB_LEFT_DEFAULT_MODE ${modeToMacro(leftDefaultMode, 'ERGOKEEB_TB_MODE_SCROLL')}`,
+        `#define ERGOKEEB_LEFT_LAYER_OVERRIDES_ENABLE ${tb.leftLayerOverridesEnable ? 1 : 0}`,
+        `#define ERGOKEEB_LEFT_LAYER_MODES ${layerModesArrayLiteral(tb.leftLayerModes)}`,
+        `#define ERGOKEEB_RIGHT_DEFAULT_MODE ${modeToMacro(rightDefaultMode, 'ERGOKEEB_TB_MODE_CURSOR')}`,
+        `#define ERGOKEEB_RIGHT_LAYER_OVERRIDES_ENABLE ${tb.rightLayerOverridesEnable ? 1 : 0}`,
+        `#define ERGOKEEB_RIGHT_LAYER_MODES ${layerModesArrayLiteral(tb.rightLayerModes)}`,
+        `#define ERGOKEEB_LEFT_CPI ${leftCpi}`,
+        `#define ERGOKEEB_RIGHT_CPI ${rightCpi}`,
+        `#define ERGOKEEB_SNIPE_CPI ${snipeCpi}`,
+        `#define ERGOKEEB_CPI_STEP ${cpiStep}`,
+        `#define ERGOKEEB_SCROLL_DIVISOR_V ${divV}.0f`,
+        `#define ERGOKEEB_SCROLL_DIVISOR_H ${divH}.0f`,
+        `#define ERGOKEEB_SCROLL_INVERT_V ${tb.scrollInvertV !== false ? 1 : 0}`,
+        `#define ERGOKEEB_SCROLL_INVERT_H ${tb.scrollInvertH ? 1 : 0}`,
+        `#define ERGOKEEB_SCROLL_HORIZONTAL_ENABLE ${tb.scrollHorizontalEnable !== false ? 1 : 0}`,
+        `#define ERGOKEEB_SCROLL_AXIS_LOCK ${tb.scrollAxisLock ? 1 : 0}`,
+        `#define ERGOKEEB_RIGHT_SCROLL_DIVISOR_V ${rDivV}.0f`,
+        `#define ERGOKEEB_RIGHT_SCROLL_DIVISOR_H ${rDivH}.0f`,
+        `#define ERGOKEEB_RIGHT_SCROLL_INVERT_V ${tb.rightScrollInvertV !== false ? 1 : 0}`,
+        `#define ERGOKEEB_RIGHT_SCROLL_INVERT_H ${tb.rightScrollInvertH ? 1 : 0}`,
+        `#define ERGOKEEB_RIGHT_SCROLL_HORIZONTAL_ENABLE ${tb.rightScrollHorizontalEnable !== false ? 1 : 0}`,
+        `#define ERGOKEEB_RIGHT_SCROLL_AXIS_LOCK ${tb.rightScrollAxisLock ? 1 : 0}`,
+        endMarker,
+    ];
+
+    const eeIdx = cleanedLines.findIndex((l) => /^\s*#define\s+EECONFIG_USER_DATA_SIZE\b/.test(l));
+    if (eeIdx >= 0) {
+        const needsLeadingBlank = eeIdx > 0 && cleanedLines[eeIdx - 1].trim() !== '';
+        const toInsert = needsLeadingBlank ? ['', ...blockLines, ''] : [...blockLines, ''];
+        cleanedLines.splice(eeIdx, 0, ...toInsert);
+    } else {
+        if (cleanedLines.length && cleanedLines[cleanedLines.length - 1].trim() !== '') {
+            cleanedLines.push('');
+        }
+        cleanedLines.push(...blockLines);
+    }
+
+    const next = cleanedLines.join(eol);
+    if (next !== raw) {
+        fs.writeFileSync(configHPath, next, 'utf8');
+    }
+}
+
+function syncPointingHardwareInBoardFiles(paths, settings) {
+    const pt = settings?.pointing;
+    if (!pt || typeof pt !== 'object') return;
+
+    const tbOn = Boolean(pt.trackballEnabled);
+    const tpOn = Boolean(pt.trackpadEnabled);
+    const driver = tpOn ? 'cirque_pinnacle_spi' : tbOn ? 'pmw3389' : 'none';
+    const side = ['combined', 'left', 'right'].includes(pt.side) ? pt.side : 'right';
+
+    // Check if board uses managed headers or custom keymap pointing handlers
+    const configRaw = fs.existsSync(paths.configHPath) ? fs.readFileSync(paths.configHPath, 'utf8') : '';
+    const hasManagedInclude = configRaw.includes('ergokeeb_generated_config.h');
+
+    // 1. Update rules.mk
+    if (fs.existsSync(paths.rulesMkPath)) {
+        const rawRules = fs.readFileSync(paths.rulesMkPath, 'utf8');
+        const eol = rawRules.includes('\r\n') ? '\r\n' : '\n';
+        const lines = rawRules.split(/\r?\n/);
+        let sawEnable = false;
+        let sawDriver = false;
+        let sawSplit = false;
+        let sawAutoMouse = false;
+        let sawRuntimeSrc = false;
+
+        const updated = lines.map((line) => {
+            const t = line.trim();
+            if (/^(?:#\s*)?POINTING_DEVICE_ENABLE\s*=/.test(t)) {
+                sawEnable = true;
+                return driver === 'none' ? 'POINTING_DEVICE_ENABLE = no' : 'POINTING_DEVICE_ENABLE = yes';
+            }
+            if (/^(?:#\s*)?POINTING_DEVICE_DRIVER\s*=/.test(t)) {
+                sawDriver = true;
+                return driver === 'none' ? '#POINTING_DEVICE_DRIVER = pmw3389' : `POINTING_DEVICE_DRIVER = ${driver}`;
+            }
+            if (/^(?:#\s*)?SPLIT_POINTING_ENABLE\s*=/.test(t)) {
+                sawSplit = true;
+                return driver === 'none' ? '#SPLIT_POINTING_ENABLE = yes' : 'SPLIT_POINTING_ENABLE = yes';
+            }
+            if (/^(?:#\s*)?AUTO_MOUSE_ENABLE\s*=/.test(t)) {
+                sawAutoMouse = true;
+                return driver === 'none' ? '#AUTO_MOUSE_ENABLE = yes' : 'AUTO_MOUSE_ENABLE = yes';
+            }
+            if (/^(?:#\s*)?SRC\s*\+=\s*keyboards\/ergokeeb\/lib\/ergokeeb_trackball_runtime\.c\b/.test(t)) {
+                sawRuntimeSrc = true;
+                return driver === 'none'
+                    ? '#SRC += keyboards/ergokeeb/lib/ergokeeb_trackball_runtime.c'
+                    : 'SRC += keyboards/ergokeeb/lib/ergokeeb_trackball_runtime.c';
+            }
+            return line;
+        });
+
+        if (!sawEnable) updated.push(driver === 'none' ? 'POINTING_DEVICE_ENABLE = no' : 'POINTING_DEVICE_ENABLE = yes');
+        if (!sawDriver && driver !== 'none') updated.push(`POINTING_DEVICE_DRIVER = ${driver}`);
+        if (!sawSplit && driver !== 'none') updated.push('SPLIT_POINTING_ENABLE = yes');
+        if (!sawAutoMouse && driver !== 'none') updated.push('AUTO_MOUSE_ENABLE = yes');
+        // Never inject shared runtime into managed boards that already compile their own trackball_scroll.h handler
+        if (!sawRuntimeSrc && driver !== 'none' && !hasManagedInclude) {
+            updated.push('SRC += keyboards/ergokeeb/lib/ergokeeb_trackball_runtime.c');
+        }
+
+        const nextRules = updated.join(eol);
+        if (nextRules !== rawRules) {
+            fs.writeFileSync(paths.rulesMkPath, nextRules, 'utf8');
+        }
+    }
+
+    // 2. Update config.h placement and driver-specific pins/defines
+    if (fs.existsSync(paths.configHPath)) {
+        const raw = fs.readFileSync(paths.configHPath, 'utf8');
+        const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+        let lines = raw.split(/\r?\n/);
+
+        // If switching away from trackpad, strip managed Trackpad Config block
+        if (driver !== 'cirque_pinnacle_spi') {
+            lines = stripManagedBlock(lines, '/* ErgoKeeb Studio Trackpad Config */', '/* End ErgoKeeb Studio Trackpad Config */');
+        }
+
+        const targetPlacement =
+            driver === 'none'
+                ? null
+                : side === 'combined'
+                  ? 'POINTING_DEVICE_COMBINED'
+                  : side === 'left'
+                    ? 'POINTING_DEVICE_LEFT'
+                    : 'POINTING_DEVICE_RIGHT';
+        let placed = targetPlacement === null;
+        let hasSplitPointing = false;
+        let hasPmwCs = false;
+        let hasPmwCsRight = false;
+        let hasCirqueCs = false;
+        let hasCirqueCsRight = false;
+
+        lines = lines.map((line) => {
+            const mPlace = line.match(/^(\s*)(?:\/\/\s*)?#define\s+(POINTING_DEVICE_(?:COMBINED|RIGHT|LEFT))\b(.*)$/);
+            if (mPlace) {
+                const [, indent, macro, rest] = mPlace;
+                if (targetPlacement && macro === targetPlacement && !placed) {
+                    placed = true;
+                    return `${indent}#define ${macro}${rest}`;
+                }
+                if (/^\s*#define\s+/.test(line)) {
+                    return `${indent}//#define ${macro}${rest}`;
+                }
+                return line;
+            }
+            const mSplit = line.match(/^(\s*)(?:\/\/\s*)?#define\s+(SPLIT_POINTING_ENABLE)\b(.*)$/);
+            if (mSplit) {
+                hasSplitPointing = true;
+                return driver === 'none' ? `${mSplit[1]}//#define ${mSplit[2]}${mSplit[3]}` : `${mSplit[1]}#define ${mSplit[2]}${mSplit[3]}`;
+            }
+
+            if (driver === 'pmw3389') {
+                const mCirque = line.match(/^(\s*)#define\s+(CIRQUE_PINNACLE_\w+|POINTING_DEVICE_GESTURES_\w+|ERGOKEEB_TP_CURSOR_GLIDE_DEFAULT)\b(.*)$/);
+                if (mCirque) return `${mCirque[1]}//#define ${mCirque[2]}${mCirque[3]}`;
+
+                const mPmwR = line.match(/^(\s*)(?:\/\/\s*)?#define\s+(PMW33XX_CS_PIN_RIGHT)\b(.*)$/);
+                if (mPmwR) {
+                    hasPmwCsRight = true;
+                    return side === 'combined' ? `${mPmwR[1]}#define ${mPmwR[2]}${mPmwR[3]}` : `${mPmwR[1]}//#define ${mPmwR[2]}${mPmwR[3]}`;
+                }
+                const mPmw = line.match(/^(\s*)(?:\/\/\s*)?#define\s+(PMW33XX_CS_PIN)\b(.*)$/);
+                if (mPmw) {
+                    hasPmwCs = true;
+                    return `${mPmw[1]}#define ${mPmw[2]}${mPmw[3]}`;
+                }
+            } else if (driver === 'cirque_pinnacle_spi') {
+                const mPmwAny = line.match(/^(\s*)#define\s+(PMW33XX_CS_PIN(?:_RIGHT)?|PMW3389_CPI)\b(.*)$/);
+                if (mPmwAny) return `${mPmwAny[1]}//#define ${mPmwAny[2]}${mPmwAny[3]}`;
+
+                const mCqR = line.match(/^(\s*)(?:\/\/\s*)?#define\s+(CIRQUE_PINNACLE_SPI_CS_PIN_RIGHT)\b(.*)$/);
+                if (mCqR) {
+                    hasCirqueCsRight = true;
+                    return side === 'combined' ? `${mCqR[1]}#define ${mCqR[2]}${mCqR[3]}` : `${mCqR[1]}//#define ${mCqR[2]}${mCqR[3]}`;
+                }
+                const mCq = line.match(/^(\s*)(?:\/\/\s*)?#define\s+(CIRQUE_PINNACLE_SPI_CS_PIN)\b(.*)$/);
+                if (mCq) {
+                    hasCirqueCs = true;
+                    return `${mCq[1]}#define ${mCq[2]}${mCq[3]}`;
+                }
+            }
+            return line;
+        });
+
+        const insertBeforeEe = (addLines) => {
+            if (!addLines.length) return;
+            const eeIdx = lines.findIndex((l) => /^\s*#define\s+EECONFIG_USER_DATA_SIZE\b/.test(l));
+            if (eeIdx >= 0) {
+                lines.splice(eeIdx, 0, ...addLines, '');
+            } else {
+                lines.push(...addLines);
+            }
+        };
+
+        const toAdd = [];
+        if (targetPlacement && !placed) toAdd.push(`#define ${targetPlacement}`);
+        if (driver !== 'none' && !hasSplitPointing) toAdd.push('#define SPLIT_POINTING_ENABLE');
+        if (driver === 'pmw3389' && !hasPmwCs) toAdd.push('#define PMW33XX_CS_PIN GP5');
+        if (driver === 'pmw3389' && side === 'combined' && !hasPmwCsRight) toAdd.push('#define PMW33XX_CS_PIN_RIGHT GP5');
+        if (driver === 'cirque_pinnacle_spi' && !hasCirqueCs) toAdd.push('#define CIRQUE_PINNACLE_SPI_CS_PIN GP5');
+        if (driver === 'cirque_pinnacle_spi' && side === 'combined' && !hasCirqueCsRight) toAdd.push('#define CIRQUE_PINNACLE_SPI_CS_PIN_RIGHT GP5');
+        insertBeforeEe(toAdd);
+
+        const nextCfg = lines.join(eol);
+        if (nextCfg !== raw) {
+            fs.writeFileSync(paths.configHPath, nextCfg, 'utf8');
+        }
+    }
+}
+
+function syncLayerCpiInConfigH(configHPath, settings, rulesText = '') {
     if (!fs.existsSync(configHPath)) return;
     const raw = fs.readFileSync(configHPath, 'utf8');
     const eol = raw.includes('\r\n') ? '\r\n' : '\n';
@@ -712,22 +985,7 @@ function syncLayerCpiInConfigH(configHPath, settings) {
     const endMarker = '/* End ErgoKeeb Studio Layer CPI */';
 
     const rawLines = raw.split(/\r?\n/);
-    const strippedLines = [];
-    let inManagedBlock = false;
-    for (const line of rawLines) {
-        if (line.trim() === startMarker) {
-            inManagedBlock = true;
-            if (strippedLines.length && strippedLines[strippedLines.length - 1].trim() === '') {
-                strippedLines.pop();
-            }
-            continue;
-        }
-        if (inManagedBlock) {
-            if (line.trim() === endMarker) inManagedBlock = false;
-            continue;
-        }
-        strippedLines.push(line);
-    }
+    const strippedLines = stripManagedBlock(rawLines, startMarker, endMarker);
 
     const activeRegex = /^(\s*)#define\s+(ERGOKEEB_(?:LEFT|RIGHT)_LAYER_CPI(?:_ENABLE|S))\b(.*)$/;
     const cleanedLines = strippedLines.map((line) => {
@@ -736,7 +994,7 @@ function syncLayerCpiInConfigH(configHPath, settings) {
         return `${m[1]}//#define ${m[2]}${m[3]}`;
     });
 
-    const blockLines = [startMarker, ...buildLayerCpiDefines(settings), endMarker];
+    const blockLines = [startMarker, ...buildLayerCpiDefines(settings, rulesText), endMarker];
     const eeIdx = cleanedLines.findIndex((l) => /^\s*#define\s+EECONFIG_USER_DATA_SIZE\b/.test(l));
     if (eeIdx >= 0) {
         const needsLeadingBlank = eeIdx > 0 && cleanedLines[eeIdx - 1].trim() !== '';
@@ -887,7 +1145,13 @@ function applySettingsToKeyboard(repoRoot, keyboard, keymap, settings) {
         fs.writeFileSync(paths.editableKeyboardJsonPath, JSON.stringify(kbJson, null, 4) + '\n', 'utf8');
     }
 
-    // 3b. Sync split handedness & trackball orientation directly into config.h for non-managed boards (e.g. EKBOX family)
+    // 3a. Sync independent Trackball vs Trackpad hardware driver & placement first
+    if (settings.pointing) {
+        syncPointingHardwareInBoardFiles(paths, settings);
+    }
+
+    // 3b. Sync split handedness & trackball/trackpad settings directly into config.h for non-managed boards (e.g. EKBOX family)
+    const rulesTxtNow = fs.existsSync(paths.rulesMkPath) ? fs.readFileSync(paths.rulesMkPath, 'utf8') : '';
     if (!hasManagedInclude && settings.metadata?.handednessMode) {
         let hasKbJsonHandedness = false;
         if (fs.existsSync(paths.editableKeyboardJsonPath)) {
@@ -901,21 +1165,21 @@ function applySettingsToKeyboard(repoRoot, keyboard, keymap, settings) {
             hasKbJsonHandedness
         );
     }
-    if (!hasManagedInclude && settings.trackball) {
-        syncTrackballOrientationInConfigH(paths.configHPath, settings);
+    if (!hasManagedInclude && (settings.trackball || settings.trackpad)) {
+        syncTrackballOrientationInConfigH(paths.configHPath, settings, rulesTxtNow);
+        syncPointingModesInConfigH(paths.configHPath, settings, rulesTxtNow);
     }
     if (!hasManagedInclude && settings.autoMouse) {
         syncAutoMouseToggleInConfigH(paths.configHPath, settings);
     }
-    if (!hasManagedInclude && settings.trackpad) {
-        const rulesTxt = fs.existsSync(paths.rulesMkPath) ? fs.readFileSync(paths.rulesMkPath, 'utf8') : '';
-        syncTrackpadConfigInConfigH(paths.configHPath, settings, rulesTxt);
+    if (!hasManagedInclude && settings.trackpad && settings.pointing?.driver !== 'pmw3389' && settings.pointing?.driver !== 'none') {
+        syncTrackpadConfigInConfigH(paths.configHPath, settings, rulesTxtNow);
     }
     if (!hasManagedInclude && settings.layerRgb) {
         syncLayerRgbInConfigH(paths.configHPath, settings);
     }
-    if (!hasManagedInclude && settings.trackball) {
-        syncLayerCpiInConfigH(paths.configHPath, settings);
+    if (!hasManagedInclude && (settings.trackball || settings.trackpad)) {
+        syncLayerCpiInConfigH(paths.configHPath, settings, rulesTxtNow);
     }
     if (!hasManagedInclude && settings.cad) {
         syncCadConfigInConfigH(paths.configHPath, settings);
@@ -974,6 +1238,8 @@ module.exports = {
     syncTrackpadConfigInConfigH,
     syncLayerRgbInConfigH,
     syncLayerCpiInConfigH,
+    syncPointingModesInConfigH,
+    syncPointingHardwareInBoardFiles,
     syncCadConfigInConfigH,
     applySettingsToKeyboard,
 };
