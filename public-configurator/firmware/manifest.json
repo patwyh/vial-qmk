@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2027-01-02T12:28:48.577Z",
+  "updatedAt": "2027-01-02T13:10:21.632Z",
   "releases": [
     {
       "id": "ergokeeb_ekbox",
@@ -340,34 +340,29 @@
       "history": []
     },
     {
-      "id": "ergokeeb_ekcorne_tb_r",
-      "keyboard": "ergokeeb/ekcorne_tb_r",
+      "id": "ergokeeb_ekcone_tb_r",
+      "keyboard": "ergokeeb/ekcone_tb_r",
       "keymap": "default",
       "displayName": "EKCorne v4 Trackpad Right",
-      "version": "manual",
+      "version": "v2027.01.02",
       "notes": "",
       "pointingType": "trackpad",
       "processor": "RP2040",
       "eeHands": false,
-      "publishedAt": "2027-01-02T12:28:48.577Z",
-      "files": [],
-      "manual": {
-        "title": "EKCorne v4 Trackpad Right — Quick Setup Guide",
-        "language": "en",
-        "style": "customer_card",
-        "engine": "local",
-        "updatedAt": "2027-01-02T12:28:48.576Z",
-        "htmlFilename": "ergokeeb_ekcorne_tb_r_manual.html",
-        "htmlRelPath": "manuals/ergokeeb_ekcorne_tb_r_manual.html",
-        "htmlUrl": "./firmware/manuals/ergokeeb_ekcorne_tb_r_manual.html",
-        "htmlSizeBytes": 98971,
-        "htmlSha256Short": "cd089ac38d8a",
-        "mdFilename": "ergokeeb_ekcorne_tb_r_manual.md",
-        "mdRelPath": "manuals/ergokeeb_ekcorne_tb_r_manual.md",
-        "mdUrl": "./firmware/manuals/ergokeeb_ekcorne_tb_r_manual.md",
-        "mdSizeBytes": 4162,
-        "mdSha256Short": "636781818d62"
-      },
+      "publishedAt": "2027-01-02T13:10:21.632Z",
+      "files": [
+        {
+          "filename": "ergokeeb_ekcone_tb_r_default.uf2",
+          "relPath": "ergokeeb_ekcone_tb_r_default.uf2",
+          "role": "standard",
+          "label": "Standard UF2",
+          "url": "./firmware/ergokeeb_ekcone_tb_r_default.uf2",
+          "sizeBytes": 189440,
+          "sha256": "b392a42cbb20f380ed5c7cbc91baa6eba0c525099a35a74386ef84b92bcc2c2f",
+          "sha256Short": "b392a42cbb20"
+        }
+      ],
+      "manual": null,
       "history": []
     }
   ]
